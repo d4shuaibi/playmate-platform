@@ -30,7 +30,7 @@ export class FilesController {
   /**
    * POST /api/files/upload-url
    * 返回对象存储直传凭证（mode=cos）；云托管对象存储不可用时返回 mode=direct，
-   * 由前端回退到 /api/files/upload 内存直传（本地联调）。
+   * 商品图片走 /api/files/product-image 持久化接口，其他上传保留原流程。
    */
   @Post("upload-url")
   @UseGuards(AdminAuthGuard, AdminPermissionGuard)
@@ -69,6 +69,36 @@ export class FilesController {
     }
     const url = await this.cosStorage.getDownloadUrl(fileId);
     res.redirect(302, url);
+  }
+
+  @Post("product-image")
+  @UseGuards(AdminAuthGuard, AdminPermissionGuard)
+  @RequireAdminPermissions("product.write")
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: 5 * 1024 * 1024 } }))
+  async uploadProductImage(
+    @Req() req: Request,
+    @UploadedFile() file?: { buffer: Buffer; originalname: string }
+  ) {
+    if (!file?.buffer.length) return { code: 400, message: "请选择商品图片", data: null };
+    const image = await this.filesService.saveProductImage(file.buffer);
+    return {
+      code: 0,
+      message: "ok",
+      data: {
+        ...image,
+        originalName: file.originalname,
+        url: this.publicBase(req) + "/api/files/products/" + image.id
+      }
+    };
+  }
+
+  @Get("products/:id")
+  async productImage(@Param("id") id: string, @Res() res: Response) {
+    const image = await this.filesService.readProductImage(id);
+    if (!image) throw new NotFoundException("商品图片不存在");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.type(image.mimeType).send(Buffer.from(image.content));
   }
 
   /**

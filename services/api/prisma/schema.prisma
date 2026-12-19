@@ -121,6 +121,14 @@ model ProductCategory {
   products Product[]
 }
 
+/// COS 未启用时保存商品公开图片，列表查询只读取 URL。
+model ProductImage {
+  id String @id @db.Char(64)
+  mimeType String @db.VarChar(32)
+  content Bytes @db.MediumBlob
+  createdAt DateTime @default(now())
+}
+
 model Product {
   soldOut Boolean @default(false)
   id        String               @id

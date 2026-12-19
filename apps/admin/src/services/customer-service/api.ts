@@ -75,9 +75,13 @@ type UploadUrlData =
 /**
  * 上传文件。优先走云托管对象存储直传（绕开服务网关 1MB 请求体限制）：
  * 先向后端换取直传凭证，再把文件直接 POST 到对象存储；后端不可用对象存储时
- * 自动回退到 /files/upload 内存直传（本地联调）。
+ * 商品图片回退到持久化接口，其他业务沿用原上传接口。
  */
-export const requestUploadFile = async (accessToken: string, file: File): Promise<UploadResult> => {
+export const requestUploadFile = async (
+  accessToken: string,
+  file: File,
+  purpose: "product" | "general" = "general"
+): Promise<UploadResult> => {
   const token = ensureAccessToken(accessToken);
 
   const metaResponse = await fetch(buildUrl("/files/upload-url"), {
@@ -110,16 +114,24 @@ export const requestUploadFile = async (accessToken: string, file: File): Promis
     };
   }
 
-  // 本地回退：直接 multipart 上传到后端内存存储。
+  // 商品只能回退到持久化接口，避免云服务重启后丢图。
+  if (purpose === "product" && file.size > 5 * 1024 * 1024)
+    throw new Error("商品图片最大 5 MB，请压缩后上传");
   const formData = new FormData();
   formData.append("file", file);
-  const response = await fetch(buildUrl("/files/upload"), {
-    method: "POST",
-    headers: {
-      ...buildAuthHeader(token)
-    },
-    body: formData
-  });
+  const response = await fetch(
+    buildUrl(purpose === "product" ? "/files/product-image" : "/files/upload"),
+    {
+      method: "POST",
+      headers: {
+        ...buildAuthHeader(token)
+      },
+      body: formData
+    }
+  );
+  if (purpose === "product" && response.status === 404)
+    throw new Error("云端尚未启用商品图片持久化，请部署新版 API 或启用 COS");
+  if (response.status === 413) throw new Error("图片超过上传限制，请压缩或启用 COS");
   return unwrapEnvelope<UploadResult>(response);
 };
 

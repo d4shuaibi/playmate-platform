@@ -73,6 +73,10 @@ const normalizeOptionalPrice = (value: unknown): number | null => {
   return Math.round(num * 100) / 100;
 };
 
+/** 拒绝进程内存文件和浏览器临时地址，避免旧客户端继续保存易失图片。 */
+const isTemporaryImage = (url: string) =>
+  /^(?:blob|data|file):/i.test(url) || /\/api\/files\/[a-f0-9-]{36}\/?(?:[?#]|$)/i.test(url);
+
 const normalizeStringArray = (value: unknown): string[] => {
   if (!Array.isArray(value)) return [];
   return value
@@ -222,6 +226,12 @@ export class ProductService {
 
     if (!name) return { code: 400, message: "name is required", data: null };
     if (!imageUrl) return { code: 400, message: "imageUrl is required", data: null };
+    if ([imageUrl, ...heroImages].some(isTemporaryImage))
+      return {
+        code: 400,
+        message: "商品图片为临时地址，请刷新后台并重新上传封面和轮播图",
+        data: null
+      };
     if (heroImages.length === 0)
       return { code: 400, message: "heroImages is required", data: null };
     if (!categoryId) return { code: 400, message: "categoryId is required", data: null };
@@ -297,6 +307,12 @@ export class ProductService {
 
     if (!name) return { code: 400, message: "name is required", data: null };
     if (!imageUrl) return { code: 400, message: "imageUrl is required", data: null };
+    if ([imageUrl, ...heroImages].some(isTemporaryImage))
+      return {
+        code: 400,
+        message: "商品图片为临时地址，请刷新后台并重新上传封面和轮播图",
+        data: null
+      };
     if (heroImages.length === 0)
       return { code: 400, message: "heroImages is required", data: null };
     if (!categoryId) return { code: 400, message: "categoryId is required", data: null };

@@ -134,7 +134,11 @@ export const ProductManagementPage = () => {
       dataIndex: "imageUrl",
       key: "imageUrl",
       width: 110,
-      render: (_, row) => <Avatar shape="square" size={52} src={row.imageUrl} />
+      render: (_, row) => (
+        <Avatar key={row.imageUrl} shape="square" size={52} src={row.imageUrl} alt={row.name}>
+          图片失效
+        </Avatar>
+      )
     },
     {
       title: "所属大类",

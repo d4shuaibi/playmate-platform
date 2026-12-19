@@ -356,6 +356,9 @@ export class OrderService {
   public async confirmCloseOrderMini(userId: string, orderId: string): Promise<ApiEnvelope<Order>> {
     const row = await this.prisma.bizOrder.findUnique({ where: { id: orderId } });
     if (!row) return { code: 404, message: "order not found", data: null };
+    if (row.userId === userId && row.assignedWorkerId === userId) {
+      return { code: 403, message: "下单人不能为自己提供服务，请联系客服处理", data: null };
+    }
     if ((row.userId ?? "") !== userId) return { code: 403, message: "forbidden", data: null };
     if (toOrderStatus(row.status) !== "pendingDone") {
       return { code: 400, message: "当前订单状态不可结单", data: null };
@@ -507,6 +510,9 @@ export class OrderService {
   ): Promise<ApiEnvelope<Order & { workerStage: WorkerOrderStage }>> {
     const row = await this.prisma.bizOrder.findUnique({ where: { id: orderId } });
     if (!row) return { code: 404, message: "order not found", data: null };
+    if (row.userId === workerId && row.assignedWorkerId === workerId) {
+      return { code: 403, message: "下单人不能为自己提供服务，请联系客服处理", data: null };
+    }
 
     const order = mapRowToOrder(row);
     if (order.assignedWorkerId !== workerId) {
@@ -540,6 +546,9 @@ export class OrderService {
   ): Promise<ApiEnvelope<Order & { workerStage: WorkerOrderStage }>> {
     const row = await this.prisma.bizOrder.findUnique({ where: { id: orderId } });
     if (!row) return { code: 404, message: "order not found", data: null };
+    if (row.userId === workerId && row.assignedWorkerId === workerId) {
+      return { code: 403, message: "下单人不能为自己提供服务，请联系客服处理", data: null };
+    }
 
     const order = mapRowToOrder(row);
     if (order.assignedWorkerId !== workerId) return { code: 403, message: "forbidden", data: null };
@@ -927,7 +936,7 @@ export class OrderService {
     revision: string,
     operator = "系统"
   ): Promise<ApiEnvelope<Order>> {
-    const targetUserId = (workerUserId ?? "").trim();
+    let targetUserId = (workerUserId ?? "").trim();
     if (!targetUserId) return { code: 400, message: "workerId is required", data: null };
 
     const row = await this.prisma.bizOrder.findUnique({ where: { id: orderId } });
@@ -937,8 +946,7 @@ export class OrderService {
     if (
       !["pendingTake", "serving"].includes(found.status) ||
       found.revision !== revision ||
-      found.assignedWorkerId === targetUserId ||
-      row.userId === targetUserId
+      found.assignedWorkerId === targetUserId
     ) {
       return { code: 400, message: "请刷新订单并选择其他打手", data: null };
     }
@@ -955,6 +963,11 @@ export class OrderService {
     });
     if (!worker) {
       return { code: 400, message: "打手不存在或未启用", data: null };
+    }
+    // 使用数据库返回的实际账号，避免不同大小写的输入被 MySQL 匹配到同一人。
+    targetUserId = worker.userId;
+    if (row.userId === targetUserId) {
+      return { code: 403, message: "不能将订单指派给下单人本人", data: null };
     }
     const profile = await this.prisma.user.findUnique({
       where: { id: targetUserId },

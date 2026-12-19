@@ -9,8 +9,8 @@ import { getValidAdminAccessToken } from "../../services/auth/token";
 import { requestProductCategories } from "../../services/product-category/api";
 import { type ProductCategory } from "../../services/product-category/types";
 import { requestCreateProduct } from "../../services/product/api";
-import { requestUploadFile } from "../../services/customer-service/api";
 import {
+  prepareProductImages,
   getOriginFileFromList,
   parseNoticesText,
   normalizeUploadFiles,
@@ -85,34 +85,11 @@ export const CreateProductPage = () => {
           return;
         }
 
-        let imageUrl = resolveUploadUrlFromFileList(values.imageFiles);
-        const originFile = getOriginFileFromList(values.imageFiles);
-        if (!imageUrl && originFile) {
-          const uploaded = await requestUploadFile(accessToken, originFile);
-          imageUrl = uploaded.url;
-        }
-        if (!imageUrl) {
-          message.error("请上传商品图片");
-          return;
-        }
-
-        const heroOrigins = (values.heroImageFiles ?? [])
-          .map((item) => item.originFileObj)
-          .filter((item): item is File => item instanceof File);
-        const heroExistingUrls = (values.heroImageFiles ?? [])
-          .map((item) => item.url)
-          .filter((item): item is string => typeof item === "string" && item.length > 0);
-        const heroUploaded = await Promise.all(
-          heroOrigins.map((file) => requestUploadFile(accessToken, file))
+        const { imageUrl, heroImages } = await prepareProductImages(
+          accessToken,
+          values.imageFiles,
+          values.heroImageFiles
         );
-        const heroImages = [...heroExistingUrls, ...heroUploaded.map((item) => item.url)].filter(
-          (item) => item.length > 0
-        );
-        if (heroImages.length === 0) {
-          message.error("请至少上传 1 张轮播图");
-          return;
-        }
-
         const badges = splitLines(values.badgesText ?? "");
         const descriptionLines = splitLines(values.descriptionText ?? "");
         const notices = parseNoticesText(values.noticesText ?? "");
@@ -221,6 +198,7 @@ export const CreateProductPage = () => {
                 ]}
               >
                 <Upload
+                  accept="image/jpeg,image/png,image/webp,image/gif"
                   listType="picture-card"
                   maxCount={1}
                   beforeUpload={() => {
@@ -249,6 +227,7 @@ export const CreateProductPage = () => {
                 ]}
               >
                 <Upload
+                  accept="image/jpeg,image/png,image/webp,image/gif"
                   listType="picture-card"
                   multiple
                   maxCount={6}
