@@ -11,7 +11,7 @@ type RequestWithAdmin = Request & {
 export class AdminAuthGuard implements CanActivate {
   constructor(private readonly adminAuthService: AdminAuthService) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<RequestWithAdmin>();
     const authorization = request.headers?.authorization;
     if (!authorization || !authorization.startsWith("Bearer ")) {
@@ -23,7 +23,7 @@ export class AdminAuthGuard implements CanActivate {
       throw new UnauthorizedException("Missing access token");
     }
 
-    request.adminAuth = this.adminAuthService.parseAccessToken(token);
+    request.adminAuth = await this.adminAuthService.parseAccessToken(token);
     return true;
   }
 }

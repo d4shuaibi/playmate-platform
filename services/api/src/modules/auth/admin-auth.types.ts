@@ -29,6 +29,7 @@ export type AdminAccount = {
 };
 
 export type AdminAccessPayload = {
+  accountId: string;
   sub: string;
   role: AdminRole;
   permissions: AdminPermission[];

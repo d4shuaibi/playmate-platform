@@ -81,6 +81,7 @@ type ChallengeRecord = {
 };
 
 type RefreshRecord = {
+  accountId: string;
   username: string;
   role: AdminRole;
   permissions: AdminPermission[];
@@ -143,66 +144,7 @@ export class AdminAuthService {
   private readonly challenges = new Map<string, ChallengeRecord>();
   private readonly refreshTokens = new Map<string, RefreshRecord>();
 
-  // owner 账号硬编码（不入库），manager 账号存数据库
-  private readonly ownerAccounts: AdminAccount[] = this.loadOwnerAccountsFromEnv();
-  private readonly authConfigured = this.ownerAccounts.length > 0;
-
   constructor(private readonly prisma: PrismaService) {}
-
-  private loadOwnerAccountsFromEnv(): AdminAccount[] {
-    const envRaw = process.env.ADMIN_AUTH_ACCOUNTS_JSON?.trim();
-    if (envRaw) {
-      try {
-        const parsed = JSON.parse(envRaw) as AdminAccount[];
-        return parsed
-          .filter((item) => item.role === "owner")
-          .map((item) => ({
-            id: item.id?.trim() || "OWN-ENV",
-            username: normalizeUsername(item.username),
-            displayName: item.displayName?.trim() || item.username,
-            passwordHash: item.passwordHash?.trim().toLowerCase(),
-            role: item.role,
-            permissions: this.resolveRolePermissions("owner"),
-            status: item.status ?? "active",
-            createdAt: item.createdAt ?? new Date().toISOString().slice(0, 10)
-          }));
-      } catch {
-        throw new Error("ADMIN_AUTH_ACCOUNTS_JSON is invalid JSON");
-      }
-    }
-
-    if (process.env.NODE_ENV === "production") return [];
-
-    // dev default account: owner(admin) / Admin#2026
-    return [
-      {
-        id: "OWN-0001",
-        username: "admin",
-        displayName: "平台老板",
-        passwordHash: sha256Hex("Admin#2026"),
-        role: "owner",
-        permissions: this.resolveRolePermissions("owner"),
-        status: "active",
-        createdAt: "2023-01-01"
-      }
-    ];
-  }
-
-  private async ensureConfigured() {
-    if (!this.authConfigured) {
-      const owner = await this.prisma.adminAccount.findFirst({
-        where: { role: "owner", status: "active" },
-        select: { id: true }
-      });
-      if (owner) return null;
-      return {
-        code: 503,
-        message: "Admin auth is not configured (no active owner)",
-        data: null
-      } as const;
-    }
-    return null;
-  }
 
   private resolveRolePermissions(role: AdminRole): AdminPermission[] {
     if (role === "owner") {
@@ -263,10 +205,6 @@ export class AdminAuthService {
 
   private async findAccount(username: string): Promise<AdminAccount | null> {
     const normalized = normalizeUsername(username);
-    // owner 账号优先（in-memory）
-    const owner = this.ownerAccounts.find((item) => item.username === normalized);
-    if (owner) return owner;
-    // manager 账号从数据库查
     const row = await this.prisma.adminAccount.findUnique({ where: { username: normalized } });
     if (!row) return null;
     return {
@@ -295,6 +233,7 @@ export class AdminAuthService {
       sub: account.username,
       role: account.role,
       permissions: account.permissions,
+      accountId: account.id,
       typ: "admin_access"
     };
     const refreshPayload: Omit<AdminRefreshPayload, "iat" | "exp"> = {
@@ -311,6 +250,7 @@ export class AdminAuthService {
       expiresIn: this.refreshExpiresInSec
     });
     this.refreshTokens.set(sha256Hex(refreshToken), {
+      accountId: account.id,
       username: account.username,
       role: account.role,
       permissions: account.permissions,
@@ -351,8 +291,6 @@ export class AdminAuthService {
   }
 
   async createChallenge(body: { username?: string }): Promise<ApiEnvelope<AdminChallengeData>> {
-    const notConfigured = await this.ensureConfigured();
-    if (notConfigured) return notConfigured;
     this.cleanExpiredState();
     const username = normalizeUsername(body?.username ?? "");
     const challengeId = randomUUID();
@@ -377,8 +315,6 @@ export class AdminAuthService {
   }
 
   async adminLogin(body: AdminLoginRequest): Promise<ApiEnvelope<AdminAuthResponseData>> {
-    const notConfigured = await this.ensureConfigured();
-    if (notConfigured) return notConfigured;
     this.cleanExpiredState();
     const username = normalizeUsername(body?.username ?? "");
     const proof = (body?.proof ?? "").trim().toLowerCase();
@@ -419,8 +355,6 @@ export class AdminAuthService {
   }
 
   async adminRefresh(body: AdminRefreshRequest): Promise<ApiEnvelope<AdminAuthResponseData>> {
-    const notConfigured = await this.ensureConfigured();
-    if (notConfigured) return notConfigured;
     this.cleanExpiredState();
     const refreshToken = body?.refreshToken?.trim();
     if (!refreshToken) {
@@ -439,7 +373,7 @@ export class AdminAuthService {
       }
 
       const account = await this.findAccount(record.username);
-      if (!account) {
+      if (!account || account.id !== record.accountId) {
         return { code: 401, message: "Account not found", data: null };
       }
       if (account.status !== "active") {
@@ -462,8 +396,6 @@ export class AdminAuthService {
   }
 
   async adminLogout(body: AdminLogoutRequest): Promise<ApiEnvelope<{ success: true }>> {
-    const notConfigured = await this.ensureConfigured();
-    if (notConfigured) return notConfigured;
     const refreshToken = body?.refreshToken?.trim();
     if (!refreshToken) {
       return { code: 400, message: "Missing refresh token", data: null };
@@ -483,9 +415,6 @@ export class AdminAuthService {
   async listAdminManagers(
     filters: AdminManagerListFilters = {}
   ): Promise<ApiEnvelope<{ items: AdminManagerItem[] }>> {
-    const notConfigured = await this.ensureConfigured();
-    if (notConfigured) return notConfigured;
-
     const rows = await this.prisma.adminAccount.findMany({
       where: {
         ...(filters.name ? { displayName: { contains: filters.name } } : {}),
@@ -511,9 +440,6 @@ export class AdminAuthService {
   }
 
   async getAdminManager(id: string): Promise<ApiEnvelope<AdminManagerItem>> {
-    const notConfigured = await this.ensureConfigured();
-    if (notConfigured) return notConfigured;
-
     const row = await this.prisma.adminAccount.findUnique({ where: { id } });
     if (!row) {
       return { code: 404, message: "Admin manager not found", data: null };
@@ -535,9 +461,6 @@ export class AdminAuthService {
   async createAdminManager(
     body: AdminManagerCreateRequest
   ): Promise<ApiEnvelope<AdminManagerItem>> {
-    const notConfigured = await this.ensureConfigured();
-    if (notConfigured) return notConfigured;
-
     const name = body?.name?.trim();
     const username = normalizeUsername(body?.username ?? "");
     const passwordHash = body?.passwordHash?.trim().toLowerCase() ?? "";
@@ -580,9 +503,6 @@ export class AdminAuthService {
     id: string,
     body: AdminManagerUpdateRequest
   ): Promise<ApiEnvelope<AdminManagerItem>> {
-    const notConfigured = await this.ensureConfigured();
-    if (notConfigured) return notConfigured;
-
     const existing = await this.prisma.adminAccount.findUnique({ where: { id } });
     if (!existing) {
       return { code: 404, message: "Admin manager not found", data: null };
@@ -619,9 +539,6 @@ export class AdminAuthService {
     id: string,
     status: "active" | "disabled"
   ): Promise<ApiEnvelope<AdminManagerItem>> {
-    const notConfigured = await this.ensureConfigured();
-    if (notConfigured) return notConfigured;
-
     const existing = await this.prisma.adminAccount.findUnique({ where: { id } });
     if (!existing) {
       return { code: 404, message: "Admin manager not found", data: null };
@@ -647,7 +564,11 @@ export class AdminAuthService {
     };
   }
 
-  parseAccessToken(accessToken: string): AdminAccessPayload {
-    return this.verifyAccessToken(accessToken);
+  async parseAccessToken(accessToken: string): Promise<AdminAccessPayload> {
+    const payload = this.verifyAccessToken(accessToken);
+    const account = await this.findAccount(payload.sub);
+    if (!account || account.id !== payload.accountId || account.status !== "active")
+      throw new UnauthorizedException("账号已变更，请重新登录");
+    return { ...payload, role: account.role, permissions: account.permissions };
   }
 }

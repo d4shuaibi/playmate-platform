@@ -1,6 +1,7 @@
+import { appEnv } from "../../config/env";
 import { type AdminAuthProfile, type AdminAuthSession, type AdminPermission } from "./types";
 
-const ADMIN_AUTH_SESSION_KEY = "playmate_admin_auth_session";
+const ADMIN_AUTH_SESSION_KEY = "playmate_admin_auth_session:" + appEnv.apiBaseUrl;
 
 const getStorage = () => {
   if (typeof window === "undefined") return null;
