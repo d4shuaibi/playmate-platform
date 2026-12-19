@@ -219,6 +219,7 @@ model WorkerAccount {
 enum AdminManagerRole {
   admin
   customer_service
+  owner
 }
 
 enum AdminAccountStatus {
@@ -226,7 +227,7 @@ enum AdminAccountStatus {
   disabled
 }
 
-/// 老板在后台创建的管理员账号（owner 账号硬编码在服务里，不入库）
+/// 后台账号（包括数据库 owner 和管理员）
 model AdminAccount {
   id           String             @id @default(cuid())
   createdAt    DateTime           @default(now())

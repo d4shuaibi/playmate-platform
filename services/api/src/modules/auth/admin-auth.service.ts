@@ -186,11 +186,16 @@ export class AdminAuthService {
     ];
   }
 
-  private ensureConfigured() {
+  private async ensureConfigured() {
     if (!this.authConfigured) {
+      const owner = await this.prisma.adminAccount.findFirst({
+        where: { role: "owner", status: "active" },
+        select: { id: true }
+      });
+      if (owner) return null;
       return {
         code: 503,
-        message: "Admin auth is not configured (missing ADMIN_AUTH_ACCOUNTS_JSON)",
+        message: "Admin auth is not configured (no active owner)",
         data: null
       } as const;
     }
@@ -343,8 +348,8 @@ export class AdminAuthService {
     return payload;
   }
 
-  createChallenge(body: { username?: string }): ApiEnvelope<AdminChallengeData> {
-    const notConfigured = this.ensureConfigured();
+  async createChallenge(body: { username?: string }): Promise<ApiEnvelope<AdminChallengeData>> {
+    const notConfigured = await this.ensureConfigured();
     if (notConfigured) return notConfigured;
     this.cleanExpiredState();
     const username = normalizeUsername(body?.username ?? "");
@@ -370,7 +375,7 @@ export class AdminAuthService {
   }
 
   async adminLogin(body: AdminLoginRequest): Promise<ApiEnvelope<AdminAuthResponseData>> {
-    const notConfigured = this.ensureConfigured();
+    const notConfigured = await this.ensureConfigured();
     if (notConfigured) return notConfigured;
     this.cleanExpiredState();
     const username = normalizeUsername(body?.username ?? "");
@@ -412,7 +417,7 @@ export class AdminAuthService {
   }
 
   async adminRefresh(body: AdminRefreshRequest): Promise<ApiEnvelope<AdminAuthResponseData>> {
-    const notConfigured = this.ensureConfigured();
+    const notConfigured = await this.ensureConfigured();
     if (notConfigured) return notConfigured;
     this.cleanExpiredState();
     const refreshToken = body?.refreshToken?.trim();
@@ -454,8 +459,8 @@ export class AdminAuthService {
     }
   }
 
-  adminLogout(body: AdminLogoutRequest): ApiEnvelope<{ success: true }> {
-    const notConfigured = this.ensureConfigured();
+  async adminLogout(body: AdminLogoutRequest): Promise<ApiEnvelope<{ success: true }>> {
+    const notConfigured = await this.ensureConfigured();
     if (notConfigured) return notConfigured;
     const refreshToken = body?.refreshToken?.trim();
     if (!refreshToken) {
@@ -476,7 +481,7 @@ export class AdminAuthService {
   async listAdminManagers(
     filters: AdminManagerListFilters = {}
   ): Promise<ApiEnvelope<{ items: AdminManagerItem[] }>> {
-    const notConfigured = this.ensureConfigured();
+    const notConfigured = await this.ensureConfigured();
     if (notConfigured) return notConfigured;
 
     const rows = await this.prisma.adminAccount.findMany({
@@ -503,7 +508,7 @@ export class AdminAuthService {
   }
 
   async getAdminManager(id: string): Promise<ApiEnvelope<AdminManagerItem>> {
-    const notConfigured = this.ensureConfigured();
+    const notConfigured = await this.ensureConfigured();
     if (notConfigured) return notConfigured;
 
     const row = await this.prisma.adminAccount.findUnique({ where: { id } });
@@ -526,7 +531,7 @@ export class AdminAuthService {
   async createAdminManager(
     body: AdminManagerCreateRequest
   ): Promise<ApiEnvelope<AdminManagerItem>> {
-    const notConfigured = this.ensureConfigured();
+    const notConfigured = await this.ensureConfigured();
     if (notConfigured) return notConfigured;
 
     const name = body?.name?.trim();
@@ -562,7 +567,7 @@ export class AdminAuthService {
     id: string,
     body: AdminManagerUpdateRequest
   ): Promise<ApiEnvelope<AdminManagerItem>> {
-    const notConfigured = this.ensureConfigured();
+    const notConfigured = await this.ensureConfigured();
     if (notConfigured) return notConfigured;
 
     const existing = await this.prisma.adminAccount.findUnique({ where: { id } });
@@ -600,13 +605,15 @@ export class AdminAuthService {
     id: string,
     status: "active" | "disabled"
   ): Promise<ApiEnvelope<AdminManagerItem>> {
-    const notConfigured = this.ensureConfigured();
+    const notConfigured = await this.ensureConfigured();
     if (notConfigured) return notConfigured;
 
     const existing = await this.prisma.adminAccount.findUnique({ where: { id } });
     if (!existing) {
       return { code: 404, message: "Admin manager not found", data: null };
     }
+    if (existing.role === "owner" && status === "disabled")
+      return { code: 400, message: "Cannot disable owner", data: null };
 
     const row = await this.prisma.adminAccount.update({
       where: { id },
