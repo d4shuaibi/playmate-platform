@@ -25,7 +25,7 @@ const config = {
     ),
     __CLOUD_ENV_ID__: JSON.stringify(
       process.env.NODE_ENV === "production"
-        ? "prod-d8gzdqzmobb83f4c9"
+        ? "prod-d8gj7o7j36886a3ef"
         : process.env.TARO_APP_CLOUD_ENV_ID || ""
     ),
     __CLOUD_SERVICE_NAME__: JSON.stringify(
