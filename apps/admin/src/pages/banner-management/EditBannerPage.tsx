@@ -26,6 +26,7 @@ import {
 
 type BannerFormValues = {
   title: string;
+  linkUrl?: string;
   subtitle: string;
   imageFiles: UploadFile[];
   sortOrder?: number;
@@ -48,6 +49,7 @@ export const EditBannerPage = () => {
         const banner = await requestBannerDetail(accessToken, id);
         form.setFieldsValue({
           title: banner.title,
+          linkUrl: banner.linkUrl ?? undefined,
           subtitle: banner.subtitle,
           imageFiles: banner.imageUrl
             ? [buildDoneUploadFileFromUrl({ uid: banner.id, url: banner.imageUrl })]
@@ -83,6 +85,7 @@ export const EditBannerPage = () => {
       }
       await requestUpdateBanner(accessToken, id, {
         title: values.title,
+        linkUrl: values.linkUrl?.trim() || null,
         subtitle: values.subtitle,
         imageUrl,
         sortOrder: values.sortOrder ?? 0,
@@ -165,6 +168,16 @@ export const EditBannerPage = () => {
             </Upload>
           </Form.Item>
 
+          <Form.Item
+            name="linkUrl"
+            label="小程序跳转路径"
+            extra="可填 /pages/guide/index 或 /pages/goods-detail/index?id=商品编号"
+            rules={[
+              { pattern: /^\/?pages\/[\w-]+\/index(?:\?\S+)?$/, message: "请填写小程序内页面路径" }
+            ]}
+          >
+            <Input allowClear placeholder="/pages/category/index" />
+          </Form.Item>
           <Form.Item label="排序（数字越小越靠前）" name="sortOrder">
             <InputNumber min={0} className="w-full" />
           </Form.Item>

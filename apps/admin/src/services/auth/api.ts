@@ -145,7 +145,7 @@ export const requestAdminManagerDetail = (accessToken: string, managerId: string
 
 export const requestCreateAdminManager = (
   accessToken: string,
-  body: { name: string; username: string; passwordHash: string }
+  body: { role: "admin" | "customer_service"; name: string; username: string; passwordHash: string }
 ) => {
   return postAuthed<AdminManager>("/auth/admin/managers", accessToken, body);
 };

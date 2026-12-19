@@ -48,13 +48,22 @@ export class MiniOrderController {
   }
 
   /**
-   * POST /api/mini/orders  body: `{ productId: string }`
+   * 老板本人提交订单评价或投诉。
    */
+  @Post(":id/feedback") async feedback(
+    @Req() req: RequestWithMini,
+    @Param("id") id: string,
+    @Body() body: Record<string, unknown>
+  ) {
+    const uid = req.miniAuth?.sub;
+    if (!uid) throw new UnauthorizedException();
+    return this.orderService.feedback(uid, id, body);
+  }
   @Post()
-  async create(@Req() req: RequestWithMini, @Body() body: { productId?: string }) {
+  async create(@Req() req: RequestWithMini, @Body() body: Record<string, unknown>) {
     const userId = req.miniAuth?.sub;
     if (!userId) throw new UnauthorizedException();
-    return this.orderService.createMiniOrder(userId, body.productId ?? "");
+    return this.orderService.createMiniOrder(userId, body);
   }
 
   /**

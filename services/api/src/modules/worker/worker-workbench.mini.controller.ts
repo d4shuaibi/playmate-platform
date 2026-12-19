@@ -90,6 +90,15 @@ export class WorkerWorkbenchMiniController {
   /**
    * POST /api/worker/orders/:id/start  接单并开始执行
    */
+  @Post("orders/:id/decline") async decline(
+    @Req() req: RequestWithMini,
+    @Param("id") id: string,
+    @Body() body: { reason: string }
+  ) {
+    const uid = req.miniAuth?.sub;
+    if (!uid) throw new UnauthorizedException();
+    return this.orderService.decline(uid, id, body?.reason);
+  }
   @Post("orders/:id/start")
   async start(@Req() req: RequestWithMini, @Param("id") id: string) {
     const workerId = req.miniAuth?.sub;

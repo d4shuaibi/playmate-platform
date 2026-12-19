@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import "./index.scss";
 import { getRole } from "../../utils/role";
 import {
+  declineOrder,
   completeWorkerOrder,
   fetchWorkerOrderDetail,
   startWorkerOrder,
@@ -28,22 +29,22 @@ const STAGE_PRESENTATION: Record<WorkerOrderStage, WorkerStatusPresentation> = {
   pool: {
     title: "待开始",
     description: "订单已指派给你，点击开始执行后进入执行阶段。",
-    sessionText: "READY TO START"
+    sessionText: "等待确认"
   },
   serving: {
     title: "进行中",
     description: "订单执行中，请按任务目标推进并保持与用户沟通。",
-    sessionText: "ACTIVE SESSION"
+    sessionText: "正在服务"
   },
   pending_done: {
     title: "待验收",
     description: "您已提交完成，等待老板确认结单与结算。",
-    sessionText: "WAITING CONFIRM"
+    sessionText: "等待验收"
   },
   done: {
     title: "已完成",
     description: "订单已完结，收益计入统计。如有争议请联系客服。",
-    sessionText: "MISSION COMPLETE"
+    sessionText: "服务完成"
   }
 };
 
@@ -193,10 +194,12 @@ const WorkerOrderDetailPage = () => {
   const directives = detail.deliveries.map((d) => d.text).filter(Boolean);
 
   const renderPrimaryAction = () => {
+    if (detail.refundStatus === "pending")
+      return <Text className="workerOrderDetail__secondaryBtnText">退款处理中</Text>;
     if (stage === "pool") {
       return (
         <View className="workerOrderDetail__primaryBtn" onClick={() => void handleStartOrder()}>
-          <Text className="workerOrderDetail__primaryBtnText">开始执行</Text>
+          <Text className="workerOrderDetail__primaryBtnText">确认接单</Text>
         </View>
       );
     }
@@ -290,6 +293,41 @@ const WorkerOrderDetailPage = () => {
         </View>
 
         <View className="workerOrderDetail__section">
+          <View className="flow-copy">
+            {detail.gameId} · {detail.region} {detail.note}
+          </View>
+          {stage === "pool" && detail.refundStatus !== "pending" && (
+            <View
+              className="flow-action"
+              onClick={async () => {
+                const reasons = [
+                  "当前时间冲突",
+                  "区服不匹配",
+                  "无法满足服务要求",
+                  "其他原因，需客服协调"
+                ];
+                const res = await Taro.showActionSheet({ itemList: reasons }).catch(() => null);
+                if (!res) return;
+                const reason = reasons[res.tapIndex];
+                if (
+                  !(await Taro.showModal({ title: "确认拒单并退回客服？", content: reason }))
+                    .confirm
+                )
+                  return;
+                try {
+                  await declineOrder(detail.id, reason);
+                  void Taro.navigateBack();
+                } catch (e) {
+                  void Taro.showToast({
+                    title: e instanceof Error ? e.message : "拒单失败",
+                    icon: "none"
+                  });
+                }
+              }}
+            >
+              拒单并说明原因
+            </View>
+          )}
           <View className="workerOrderDetail__sectionTitleRow">
             <Text className="workerOrderDetail__sectionIcon">ⓘ</Text>
             <Text className="workerOrderDetail__sectionTitle">订单信息</Text>

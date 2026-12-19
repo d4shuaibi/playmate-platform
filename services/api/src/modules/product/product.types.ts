@@ -22,6 +22,9 @@ export type Product = {
   /** 可选：原价，用于详情页展示划线价 */
   originPrice: number | null;
   /** 可选：库存/活动文案（mini 端 stockText） */
+  soldOut: boolean;
+  sales: number;
+  rules: string;
   stockText: string;
   /** mini 端 badges */
   badges: string[];

@@ -155,9 +155,16 @@ export class AuthController {
   @UseGuards(AdminAuthGuard, AdminPermissionGuard)
   @RequireAdminPermissions("admin.manage")
   async createAdminManager(
-    @Body() body: { name?: string; username?: string; passwordHash?: string }
+    @Body()
+    body: {
+      role?: "admin" | "customer_service";
+      name?: string;
+      username?: string;
+      passwordHash?: string;
+    }
   ) {
     return this.adminAuthService.createAdminManager({
+      role: body?.role,
       name: body?.name ?? "",
       username: body?.username ?? "",
       passwordHash: body?.passwordHash ?? ""

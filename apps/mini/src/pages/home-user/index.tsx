@@ -1,3 +1,4 @@
+import { QueryParams } from "../../utils/query-params";
 import { View, Text, Swiper, SwiperItem, ScrollView, Input, Image } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { Notice, Search, Star, HeartFill } from "@nutui/icons-react-taro";
@@ -25,6 +26,9 @@ type ServiceItem = {
   categoryName: string;
   title: string;
   subtitle: string;
+  old: string;
+  amount: number;
+  sales: number;
   price: string;
   coverClassName: string;
   chip: string;
@@ -34,6 +38,17 @@ type ServiceItem = {
 
 const DEFAULT_TABS: ServiceTab[] = [{ key: "all", label: "全部类型" }];
 
+function openPage(link?: string | null) {
+  if (!link) return;
+  const url = "/" + link.trim().replace(/^\//, "");
+  if (!/^\/pages\/[\w-]+\/index(?:\?|$)/.test(url)) {
+    void Taro.showToast({ title: "仅支持小程序内页面", icon: "none" });
+    return;
+  }
+  void Taro.navigateTo({ url }).catch(() =>
+    Taro.showToast({ title: "页面暂不可用", icon: "none" })
+  );
+}
 const UserHomePage = () => {
   const role = getRole();
   const [tabs, setTabs] = useState<ServiceTab[]>(DEFAULT_TABS);
@@ -85,11 +100,13 @@ const UserHomePage = () => {
   }, []);
 
   useEffect(() => {
+    let current = true;
     void (async () => {
       try {
         const items = await fetchMiniProducts({
           categoryId: activeTypeKey === "all" ? undefined : activeTypeKey
         });
+        if (!current) return;
         setServices(
           items.map((item, index) => {
             const coverClassName =
@@ -107,9 +124,15 @@ const UserHomePage = () => {
               categoryName: item.categoryName,
               title: item.name,
               subtitle: item.descriptionLines?.[0] ?? item.stockText ?? "",
+              old:
+                item.originPrice && item.originPrice > item.price
+                  ? "¥" + item.originPrice.toFixed(2)
+                  : "",
+              amount: item.price,
+              sales: item.sales,
               price: `¥${item.price.toFixed(2)}`,
               coverClassName,
-              chip: item.categoryName,
+              chip: item.soldOut ? "已售罄" : item.categoryName,
               chipClassName: "userHome__coverChip--brand",
               imageUrl: resolvedImageUrl
             };
@@ -122,19 +145,27 @@ const UserHomePage = () => {
         });
       }
     })();
+    return () => {
+      current = false;
+    };
   }, [activeTypeKey]);
 
+  const [sort, sortBy] = useState("综合");
   const visibleServices = useMemo(
     () =>
-      activeTypeKey === "all"
-        ? services
-        : services.filter((service) => service.categoryKey === activeTypeKey),
-    [activeTypeKey, services]
+      services
+        .filter((s) => activeTypeKey === "all" || s.categoryKey === activeTypeKey)
+        .sort((x, y) =>
+          sort === "销量"
+            ? y.sales - x.sales
+            : sort === "价格↑"
+              ? x.amount - y.amount
+              : sort === "价格↓"
+                ? y.amount - x.amount
+                : 0
+        ),
+    [activeTypeKey, services, sort]
   );
-
-  const handleGoWorkerHome = () => {
-    void Taro.navigateTo({ url: "/pages/home-worker/index" });
-  };
 
   const handleSelectTypeTab = (typeKey: string) => {
     setActiveTypeKey(typeKey);
@@ -142,7 +173,7 @@ const UserHomePage = () => {
 
   /** 构造分类页路径，与列表筛选参数一致 */
   const buildCategoryListUrl = () => {
-    const query = new URLSearchParams();
+    const query = new QueryParams();
     const trimmedKeyword = searchDraft.trim();
     if (trimmedKeyword.length > 0) {
       query.set("keyword", trimmedKeyword);
@@ -183,7 +214,11 @@ const UserHomePage = () => {
             <Text className="userHome__brandName">澜动电竞</Text>
           </View>
           <View className="userHome__brandRight">
-            <View className="userHome__iconBtn" aria-label="通知">
+            <View
+              className="userHome__iconBtn"
+              aria-label="通知"
+              onClick={() => openPage("/pages/announcements/index")}
+            >
               <AppIconFont className="userHome__iconText" name="notice" />
             </View>
           </View>
@@ -218,7 +253,7 @@ const UserHomePage = () => {
           >
             {banners.map((banner) => (
               <SwiperItem key={banner.id}>
-                <View className="userHome__banner">
+                <View className="userHome__banner" onClick={() => openPage(banner.linkUrl)}>
                   {banner.imageUrl ? (
                     <Image
                       className="userHome__bannerImage"
@@ -247,7 +282,10 @@ const UserHomePage = () => {
             >
               {notices.map((notice) => (
                 <SwiperItem key={notice.id}>
-                  <View className="userHome__noticeItem">
+                  <View
+                    className="userHome__noticeItem"
+                    onClick={() => openPage("/pages/announcements/index?id=" + notice.id)}
+                  >
                     <Text className="userHome__noticeText">{notice.content}</Text>
                   </View>
                 </SwiperItem>
@@ -256,19 +294,25 @@ const UserHomePage = () => {
           </View>
 
           <View className="userHome__quickGrid">
-            <View className="userHome__quickCard userHome__quickCard--left">
+            <View
+              className="userHome__quickCard userHome__quickCard--left"
+              onClick={() => openPage("/pages/guide/index")}
+            >
               <View className="userHome__quickTitleRow">
                 <Star className="userHome__quickTitleIcon" />
-                <Text className="userHome__quickTitle">好评榜</Text>
+                <Text className="userHome__quickTitle">下单必看</Text>
               </View>
-              <Text className="userHome__quickDesc">最高评分</Text>
+              <Text className="userHome__quickDesc">派单与售后规则</Text>
             </View>
-            <View className="userHome__quickCard userHome__quickCard--right">
+            <View
+              className="userHome__quickCard userHome__quickCard--right"
+              onClick={() => openPage("/pages/category/index?sort=sales")}
+            >
               <View className="userHome__quickTitleRow">
                 <HeartFill className="userHome__quickTitleIcon" />
-                <Text className="userHome__quickTitle">热销榜</Text>
+                <Text className="userHome__quickTitle">热销服务</Text>
               </View>
-              <Text className="userHome__quickDesc">火爆稳定</Text>
+              <Text className="userHome__quickDesc">按销量浏览</Text>
             </View>
           </View>
         </View>
@@ -306,6 +350,13 @@ const UserHomePage = () => {
           </View>
         </ScrollView>
 
+        <View className="flow-links">
+          {["综合", "销量", "价格↑", "价格↓"].map((k) => (
+            <Text key={k} className={sort === k ? "flow-active" : ""} onClick={() => sortBy(k)}>
+              {k}
+            </Text>
+          ))}
+        </View>
         <View className="userHome__cardGrid">
           {visibleServices.map((service) => (
             <View
@@ -330,6 +381,8 @@ const UserHomePage = () => {
               <Text className="userHome__serviceSub">{service.subtitle}</Text>
               <View className="userHome__serviceBottom">
                 <Text className="userHome__servicePrice">{service.price}</Text>
+                <Text className="flow-old">{service.old}</Text>
+                <Text style={{ fontSize: "20rpx", color: "#bbb" }}>已售{service.sales}</Text>
               </View>
             </View>
           ))}
@@ -343,10 +396,6 @@ const UserHomePage = () => {
 
       <BottomBar role={role} activeKey="home" />
       <ContactSupportFab from="home-user" role={role} />
-
-      <View className="userHome__roleSwitch" onClick={handleGoWorkerHome} aria-label="切换到打手端">
-        <Text className="userHome__roleSwitchText">打手端</Text>
-      </View>
 
       <LoginModal visible={loginOpen} onClose={() => setLoginOpen(false)} />
     </View>

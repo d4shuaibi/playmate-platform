@@ -1,3 +1,4 @@
+import { QueryParams } from "../utils/query-params";
 import { request } from "./http";
 import { apiPaths } from "./api-paths";
 import type { MiniOrder } from "./orders";
@@ -65,7 +66,7 @@ export type FetchWorkerOrdersParams = {
 export const fetchWorkerOrders = async (
   params?: FetchWorkerOrdersParams
 ): Promise<{ items: MiniOrder[]; total: number; counts: WorkerOrderTabCounts }> => {
-  const search = new URLSearchParams();
+  const search = new QueryParams();
   if (params?.bucket) search.set("bucket", params.bucket);
   if (params?.page != null) search.set("page", String(params.page));
   if (params?.pageSize != null) search.set("pageSize", String(params.pageSize));
@@ -102,3 +103,9 @@ export const completeWorkerOrder = async (orderId: string): Promise<WorkerOrderD
   );
   return res.data;
 };
+
+export const declineOrder = (id: string, reason: string) =>
+  request(apiPaths.workerOrders + "/" + encodeURIComponent(id) + "/decline", {
+    method: "POST",
+    body: { reason }
+  });

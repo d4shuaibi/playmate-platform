@@ -32,7 +32,7 @@ const bootstrap = async () => {
     "Bootstrap"
   );
   /** 监听 0.0.0.0，便于真机用局域网 IP 访问本机 API */
-  await app.listen(port, "0.0.0.0");
+  await app.listen(port, process.env.HOST?.trim() || "0.0.0.0");
 };
 
 void bootstrap();

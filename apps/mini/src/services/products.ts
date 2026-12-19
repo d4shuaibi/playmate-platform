@@ -1,3 +1,4 @@
+import { QueryParams } from "../utils/query-params";
 import { request } from "./http";
 import { apiPaths } from "./api-paths";
 
@@ -22,6 +23,9 @@ export type MiniProduct = {
   categoryName: string;
   price: number;
   originPrice: number | null;
+  soldOut: boolean;
+  sales: number;
+  rules: string;
   stockText: string;
   badges: string[];
   descriptionLines: string[];
@@ -37,13 +41,19 @@ export const fetchMiniProductCategories = async () => {
 };
 
 export const fetchMiniProducts = async (params?: { keyword?: string; categoryId?: string }) => {
-  const search = new URLSearchParams();
+  const search = new QueryParams();
   if (params?.keyword?.trim()) search.set("keyword", params.keyword.trim());
   if (params?.categoryId?.trim()) search.set("categoryId", params.categoryId.trim());
-  const query = search.toString();
-  const path = query ? `${apiPaths.miniProducts}?${query}` : apiPaths.miniProducts;
-  const res = await request<{ items: MiniProduct[]; total: number }>(path, { skipAuth: true });
-  return res.data.items;
+  const items: MiniProduct[] = [];
+  for (let page = 1; ; page++) {
+    search.set("page", String(page));
+    const { data } = await request<{ items: MiniProduct[]; total: number }>(
+      apiPaths.miniProducts + "?" + search.toString(),
+      { skipAuth: true }
+    );
+    items.push(...data.items);
+    if (!data.items.length || items.length >= data.total) return items;
+  }
 };
 
 export const fetchMiniProductDetail = async (id: string) => {

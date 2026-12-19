@@ -6,6 +6,7 @@ import { getAdminAuthSession } from "../../services/auth/session";
 import { requestNoticeDetail, requestUpdateNotice } from "../../services/home-content/api";
 
 type NoticeFormValues = {
+  imageUrl?: string;
   content: string;
   sortOrder?: number;
   enabled?: boolean;
@@ -26,6 +27,7 @@ export const EditNoticePage = () => {
       try {
         const notice = await requestNoticeDetail(accessToken, id);
         form.setFieldsValue({
+          imageUrl: notice.imageUrl,
           content: notice.content,
           sortOrder: notice.sortOrder,
           enabled: notice.enabled
@@ -47,6 +49,7 @@ export const EditNoticePage = () => {
     setSubmitting(true);
     try {
       await requestUpdateNotice(accessToken, id, {
+        imageUrl: values.imageUrl?.trim() || "",
         content: values.content,
         sortOrder: values.sortOrder ?? 0,
         enabled: values.enabled ?? true
@@ -94,6 +97,13 @@ export const EditNoticePage = () => {
             <Input.TextArea rows={3} placeholder="请输入通知内容" />
           </Form.Item>
 
+          <Form.Item
+            label="公告配图地址"
+            name="imageUrl"
+            rules={[{ pattern: /^https:\/\//, message: "请填写 HTTPS 图片地址" }]}
+          >
+            <Input placeholder="https://" />
+          </Form.Item>
           <Form.Item label="排序（数字越小越靠前）" name="sortOrder">
             <InputNumber min={0} className="w-full" />
           </Form.Item>

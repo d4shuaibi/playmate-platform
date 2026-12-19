@@ -49,6 +49,7 @@ export type AdminAuthSession = {
 export type AdminManagerStatus = "active" | "disabled";
 
 export type AdminManager = {
+  role: AdminRole;
   id: string;
   name: string;
   username: string;

@@ -21,6 +21,17 @@ export type OrderDeliveryItem = {
 };
 
 export type Order = {
+  gameId: string;
+  region: string;
+  note: string;
+  rules?: string | null;
+  workerName: string;
+  revision: string;
+  dispatchLog?: string | null;
+  rating?: number | null;
+  review?: string | null;
+  complaint?: string | null;
+  resolution?: string | null;
   id: string;
   orderNo: string;
   status: OrderStatus;

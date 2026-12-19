@@ -1,3 +1,4 @@
+import { QueryParams } from "../utils/query-params";
 import { request } from "./http";
 import { apiPaths } from "./api-paths";
 
@@ -26,6 +27,17 @@ export type MiniOrderDeliveryItem = {
 
 /** 小程序订单行（与后端 Order 一致） */
 export type MiniOrder = {
+  gameId: string;
+  region: string;
+  note: string;
+  rules?: string | null;
+  workerName: string;
+  revision: string;
+  dispatchLog?: string | null;
+  rating?: number | null;
+  review?: string | null;
+  complaint?: string | null;
+  resolution?: string | null;
   id: string;
   orderNo: string;
   status: MiniOrderStatus;
@@ -83,7 +95,7 @@ export type FetchMiniOrdersParams = {
 export const fetchMiniOrders = async (
   params?: FetchMiniOrdersParams
 ): Promise<{ items: MiniOrder[]; total: number; counts: MiniOrderTabCounts }> => {
-  const search = new URLSearchParams();
+  const search = new QueryParams();
   if (params?.keyword?.trim()) search.set("keyword", params.keyword.trim());
   if (params?.status) search.set("status", params.status);
   if (params?.page != null) search.set("page", String(params.page));
@@ -104,10 +116,18 @@ export const fetchMiniOrderDetail = async (orderId: string): Promise<MiniOrder> 
 };
 
 /** 创建订单（待付款），返回完整订单 */
-export const createMiniOrder = async (productId: string): Promise<MiniOrder> => {
+export const createMiniOrder = async (body: {
+  productId: string;
+  gameId: string;
+  region: string;
+  note: string;
+  accepted: boolean;
+  price: number;
+  rules: string;
+}): Promise<MiniOrder> => {
   const res = await request<MiniOrder>(apiPaths.miniOrders, {
     method: "POST",
-    body: { productId }
+    body
   });
   return res.data;
 };
@@ -166,3 +186,17 @@ export const syncMiniOrderPayState = async (orderId: string): Promise<MiniOrder>
   );
   return res.data;
 };
+
+export async function sendFeedback(
+  id: string,
+  kind: "review" | "complaint",
+  text: string,
+  rating?: number
+) {
+  return (
+    await request<MiniOrder>(apiPaths.miniOrders + "/" + encodeURIComponent(id) + "/feedback", {
+      method: "POST",
+      body: { kind, text, rating }
+    })
+  ).data;
+}

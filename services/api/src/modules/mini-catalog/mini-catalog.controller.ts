@@ -28,12 +28,16 @@ export class MiniCatalogController {
    * 小程序端商品列表（仅返回已上架商品）
    */
   @Get("products")
-  async listProducts(@Query("keyword") keyword?: string, @Query("categoryId") categoryId?: string) {
+  async listProducts(
+    @Query("page") page: string,
+    @Query("keyword") keyword?: string,
+    @Query("categoryId") categoryId?: string
+  ) {
     return this.productService.listProducts({
       name: keyword ?? "",
       categoryId: categoryId ?? "",
       status: "enabled",
-      page: 1,
+      page: Number(page) || 1,
       pageSize: 100
     });
   }

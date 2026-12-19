@@ -9,7 +9,6 @@ import type { MiniOrder } from "../../services/orders";
 import {
   fetchWorkerWorkbench,
   patchWorkerPresence,
-  startWorkerOrder,
   type WorkerPresenceMode,
   type WorkerWorkbenchSummary
 } from "../../services/worker-workbench";
@@ -77,10 +76,6 @@ const WorkerHomePage = () => {
     void loadWorkbench();
   });
 
-  const handleGoUserHome = () => {
-    void Taro.navigateTo({ url: "/pages/home-user/index" });
-  };
-
   const handleStatusActionClick = async (mode: WorkerPresenceMode) => {
     try {
       const res = await patchWorkerPresence(mode);
@@ -103,7 +98,7 @@ const WorkerHomePage = () => {
 
   const handleStartOrder = async (orderId: string) => {
     try {
-      await startWorkerOrder(orderId);
+      // 先核对履约要求，再确认接单。
       void Taro.navigateTo({
         url: `/pages/worker-order-detail/index?id=${encodeURIComponent(orderId)}`
       });
@@ -209,7 +204,7 @@ const WorkerHomePage = () => {
 
           <View className="workerCommand__sectionHeader">
             <View className="workerCommand__sectionLeft">
-              <Text className="workerCommand__sectionTitle">待开始订单</Text>
+              <Text className="workerCommand__sectionTitle">待确认派单</Text>
               <Text className="workerCommand__sectionCount">
                 {!loading ? `${pendingOrders.length} Active` : "…"}
               </Text>
@@ -250,7 +245,7 @@ const WorkerHomePage = () => {
                       onClick={() => void handleStartOrder(card.id)}
                       aria-label={`执行${card.title}`}
                     >
-                      <Text className="workerCommand__orderActionText">开始执行</Text>
+                      <Text className="workerCommand__orderActionText">查看派单</Text>
                     </View>
                   </View>
                 );
@@ -267,14 +262,6 @@ const WorkerHomePage = () => {
 
       <BottomBar role={role} activeKey="home" />
       <ContactSupportFab from="home-worker" role={role} />
-
-      <View
-        className="workerCommand__roleSwitch"
-        onClick={handleGoUserHome}
-        aria-label="切换到用户端"
-      >
-        <Text className="workerCommand__roleSwitchText">用户端</Text>
-      </View>
     </View>
   );
 };

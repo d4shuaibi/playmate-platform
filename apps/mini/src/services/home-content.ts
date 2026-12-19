@@ -12,6 +12,7 @@ export type MiniBanner = {
 
 export type MiniNotice = {
   id: string;
+  imageUrl?: string;
   content: string;
   sortOrder: number;
 };

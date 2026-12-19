@@ -1,5 +1,6 @@
 export default defineAppConfig({
-  cloud: true,
+  // 微信云托管配置，Taro AppConfig 未声明该扩展字段。
+  ...{ cloud: true },
   lazyCodeLoading: "requiredComponents",
   pages: [
     "pages/home-user/index",
@@ -18,6 +19,9 @@ export default defineAppConfig({
     "pages/worker-join-progress/index",
     "pages/me/index",
     "pages/agreement/index",
+    "pages/checkout/index",
+    "pages/guide/index",
+    "pages/announcements/index",
     "pages/blank/index"
   ],
   window: {
@@ -27,7 +31,7 @@ export default defineAppConfig({
     backgroundColorTop: "#0b0c10",
     backgroundColorBottom: "#0b0c10",
     navigationBarBackgroundColor: "#0b0c10",
-    navigationBarTitleText: "Playmate",
+    navigationBarTitleText: "澜动电竞",
     navigationBarTextStyle: "white"
   }
 });

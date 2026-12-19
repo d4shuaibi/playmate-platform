@@ -9,7 +9,8 @@ export type MiniUserSession = {
   role: "user" | "worker";
 };
 
-const SESSION_STORAGE_KEY = "playmate.wechat.user";
+const SESSION_STORAGE_KEY =
+  __APP_ENV__ === "development" ? "dev." + "playmate.wechat.user" : "playmate.wechat.user";
 
 /** 兼容旧版：曾使用 tokenId / standbyToken 结构 */
 type LegacyWechatShape = {

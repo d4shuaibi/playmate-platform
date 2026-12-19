@@ -26,6 +26,7 @@ type CreateProductRequest = {
   categoryName: string;
   price: number;
   originPrice?: number | null;
+  soldOut?: boolean;
   stockText?: string;
   badges?: string[];
   descriptionLines?: string[];
@@ -42,6 +43,7 @@ type UpdateProductRequest = {
   categoryName: string;
   price: number;
   originPrice?: number | null;
+  soldOut?: boolean;
   stockText?: string;
   badges?: string[];
   descriptionLines?: string[];
@@ -114,6 +116,7 @@ const mapRowToProduct = (row: {
   categoryName: string;
   price: unknown;
   originPrice: unknown | null;
+  soldOut: boolean;
   stockText: string;
   badges: Prisma.JsonValue;
   descriptionLines: Prisma.JsonValue;
@@ -131,6 +134,16 @@ const mapRowToProduct = (row: {
   categoryName: row.categoryName,
   price: decimalLikeToNumber(row.price),
   originPrice: row.originPrice === null ? null : decimalLikeToNumber(row.originPrice),
+  sales: 0,
+  soldOut: row.soldOut,
+  rules: [
+    "支付后由客服统一派单，打手确认后开始服务。",
+    "保底目标、服务时长及物资归属请以本商品说明为准，未注明时请先向客服确认。",
+    "如遇炸单、未达目标或需换人，请保留对局记录并联系客服核实，确认结果后再结单。",
+    "退款可在订单详情申请。请勿提供密码、验证码或私下转账。",
+    ...(row.descriptionLines as string[]),
+    ...parseNoticesJson(row.notices).map((n) => n.text)
+  ].join("\n"),
   stockText: row.stockText,
   badges: row.badges as string[],
   descriptionLines: row.descriptionLines as string[],
@@ -172,11 +185,21 @@ export class ProductService {
       })
     ]);
 
+    const counts = await this.prisma.bizOrder.groupBy({
+      by: ["productId"],
+      where: {
+        productId: { in: rows.map((r) => r.id) },
+        status: "done",
+        refundStatus: { not: "approved" }
+      },
+      _count: { _all: true }
+    });
+    const sales = new Map(counts.map((r) => [r.productId, r._count._all]));
     return {
       code: 0,
       message: "ok",
       data: {
-        items: rows.map(mapRowToProduct),
+        items: rows.map((row) => ({ ...mapRowToProduct(row), sales: sales.get(row.id) ?? 0 })),
         total
       }
     };
@@ -235,6 +258,8 @@ export class ProductService {
         categoryName,
         price,
         originPrice,
+
+        soldOut: body.soldOut === true,
         stockText,
         badges,
         descriptionLines,
@@ -295,6 +320,8 @@ export class ProductService {
           categoryName,
           price,
           originPrice,
+
+          soldOut: body.soldOut === true,
           stockText,
           badges,
           descriptionLines,

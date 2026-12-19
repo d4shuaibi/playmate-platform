@@ -171,6 +171,7 @@ export class HomeContentService {
 
     const row = await this.prisma.homeNotice.create({
       data: {
+        imageUrl: body.imageUrl?.trim() || null,
         content,
         sortOrder,
         enabled,
@@ -201,6 +202,7 @@ export class HomeContentService {
       const row = await this.prisma.homeNotice.update({
         where: { id },
         data: {
+          imageUrl: body.imageUrl?.trim() || null,
           content,
           sortOrder,
           enabled
@@ -249,6 +251,7 @@ export class HomeContentService {
 
   private mapNotice(row: {
     id: string;
+    imageUrl: string | null;
     content: string;
     sortOrder: number;
     enabled: boolean;
@@ -257,6 +260,7 @@ export class HomeContentService {
   }): HomeNotice {
     return {
       id: row.id,
+      imageUrl: row.imageUrl ?? "",
       content: row.content,
       sortOrder: row.sortOrder,
       enabled: row.enabled,

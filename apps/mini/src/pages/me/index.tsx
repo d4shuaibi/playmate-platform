@@ -29,10 +29,8 @@ import pendingTakeIcon from "../../assets/font/待接单.svg";
 import servingIcon from "../../assets/font/服务中.svg";
 import doneIcon from "../../assets/font/待结单.svg";
 import refundIcon from "../../assets/font/退款售后.svg";
-import benefitIcon from "../../assets/font/福利活动.svg";
+
 import joinIcon from "../../assets/font/入驻.svg";
-import settingIcon from "../../assets/font/系统设置.svg";
-import aboutIcon from "../../assets/font/关于我们.svg";
 
 /** 订单快捷入口：展示 Tab 数量键与后端 MiniOrderTabCounts 对齐 */
 const ORDER_STATE_DEFS: Array<{
@@ -49,12 +47,7 @@ const ORDER_STATE_DEFS: Array<{
 ];
 
 /** 菜单仍为本地静态配置（运营配置可后置接入） */
-const STATIC_MENUS: MenuItem[] = [
-  { key: "benefit", iconSrc: benefitIcon, label: "福利活动" },
-  { key: "join", iconSrc: joinIcon, label: "打手入驻" },
-  { key: "setting", iconSrc: settingIcon, label: "系统设置" },
-  { key: "about", iconSrc: aboutIcon, label: "关于我们" }
-];
+const STATIC_MENUS: MenuItem[] = [{ key: "join", iconSrc: joinIcon, label: "打手入驻" }];
 
 /**
  * 余额展示（元）
@@ -148,14 +141,6 @@ const MePage = () => {
     })();
   };
 
-  const handleFeatureClick = (label: string) => {
-    if (!loggedIn) {
-      setLoginOpen(true);
-      return;
-    }
-    void Taro.showToast({ title: `${label}功能开发中`, icon: "none" });
-  };
-
   const handleOpenOrders = () => {
     if (!loggedIn) {
       setLoginOpen(true);
@@ -199,7 +184,6 @@ const MePage = () => {
       handleOpenWorkerJoin();
       return;
     }
-    handleFeatureClick(menu.label);
   };
 
   const handleChooseAvatar = (e: BaseEventOrig<{ avatarUrl?: string }>) => {
@@ -317,11 +301,7 @@ const MePage = () => {
             ) : null}
           </View>
           {!loggedIn ? (
-            <View
-              className="mePage__balanceAction"
-              onClick={() => setLoginOpen(true)}
-              aria-label="登录或注册"
-            >
+            <View className="mePage__balanceAction" onClick={() => setLoginOpen(true)}>
               <Text className="mePage__balanceActionText">登录/注册</Text>
             </View>
           ) : null}
@@ -346,13 +326,6 @@ const MePage = () => {
           <View className="mePage__balanceLeft">
             <Text className="mePage__balanceLabel">可用余额</Text>
             <Text className="mePage__balanceAmount">{balanceText}</Text>
-          </View>
-          <View
-            className="mePage__balanceAction"
-            onClick={() => handleFeatureClick("提现/充值")}
-            aria-label="提现或充值"
-          >
-            <Text className="mePage__balanceActionText">提现/充值</Text>
           </View>
         </View>
 

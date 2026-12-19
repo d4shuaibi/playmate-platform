@@ -3,7 +3,6 @@ import Taro from "@tarojs/taro";
 import { useEffect, useMemo, useState } from "react";
 import "./index.scss";
 import { fetchMiniProductDetail } from "../../services/products";
-import { createMiniOrder } from "../../services/orders";
 import { getToken } from "../../utils/session";
 import { isFavoriteProductId, toggleFavoriteProductId } from "../../utils/product-favorites";
 
@@ -14,6 +13,8 @@ const GoodsDetailPage = () => {
   const [isFavorite, setIsFavorite] = useState(false);
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<{
+    rules: string;
+    soldOut: boolean;
     heroImages: string[];
     priceText: string;
     originPriceText: string;
@@ -38,6 +39,8 @@ const GoodsDetailPage = () => {
         setLoading(true);
         const product = await fetchMiniProductDetail(productId);
         setDetail({
+          rules: product.rules,
+          soldOut: product.soldOut,
           heroImages: product.heroImages,
           priceText: `¥${product.price.toFixed(2)}`,
           originPriceText: product.originPrice ? `¥${product.originPrice.toFixed(2)}` : "",
@@ -86,17 +89,8 @@ const GoodsDetailPage = () => {
       void Taro.showToast({ title: "缺少商品信息", icon: "none" });
       return;
     }
-    try {
-      const order = await createMiniOrder(productId);
-      void Taro.navigateTo({
-        url: `/pages/order-detail/index?id=${encodeURIComponent(order.id)}`
-      });
-    } catch (error: unknown) {
-      void Taro.showToast({
-        title: error instanceof Error ? error.message : "下单失败",
-        icon: "none"
-      });
-    }
+    if (!detail?.soldOut)
+      void Taro.navigateTo({ url: "/pages/checkout/index?id=" + encodeURIComponent(productId) });
   };
 
   if (loading || !detail) {
@@ -196,6 +190,7 @@ const GoodsDetailPage = () => {
               <Text className="goodsDetail__sectionTitle">下单须知</Text>
             </View>
             <View className="goodsDetail__noticeList">
+              <View className="flow-copy">{detail.rules.split("\n").slice(0, 4).join("\n")}</View>
               {detail.notices.map((notice) => (
                 <View key={notice.id} className="goodsDetail__noticeItem">
                   <View
@@ -219,7 +214,9 @@ const GoodsDetailPage = () => {
             <Text className="goodsDetail__smallBtnText">🎧</Text>
           </View>
           <View className="goodsDetail__orderBtn" onClick={handlePlaceOrder} aria-label="立即下单">
-            <Text className="goodsDetail__orderBtnText">立即下单</Text>
+            <Text className="goodsDetail__orderBtnText">
+              {detail.soldOut ? "已售罄" : "立即下单"}
+            </Text>
             <Text className="goodsDetail__orderBtnArrow">›</Text>
           </View>
         </View>

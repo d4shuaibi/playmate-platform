@@ -7,9 +7,13 @@ type WorkerPermissionPayload = {
   hasWorkerPermission?: boolean;
 };
 
-const ROLE_STORAGE_KEY = "playmate.role";
-const LEGACY_TOKEN_STORAGE_KEY = "playmate.token";
-const WORKER_PERMISSION_STORAGE_KEY = "playmate.worker.permission";
+const ROLE_STORAGE_KEY = __APP_ENV__ === "development" ? "dev." + "playmate.role" : "playmate.role";
+const LEGACY_TOKEN_STORAGE_KEY =
+  __APP_ENV__ === "development" ? "dev." + "playmate.token" : "playmate.token";
+const WORKER_PERMISSION_STORAGE_KEY =
+  __APP_ENV__ === "development"
+    ? "dev." + "playmate.worker.permission"
+    : "playmate.worker.permission";
 
 /** 启动时迁移旧版仅 token 字符串的存储 */
 const migrateLegacyTokenIfNeeded = () => {

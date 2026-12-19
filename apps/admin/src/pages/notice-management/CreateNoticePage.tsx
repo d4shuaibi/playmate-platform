@@ -17,6 +17,7 @@ export const CreateNoticePage = () => {
   };
 
   const handleSubmit = async (values: {
+    imageUrl?: string;
     content: string;
     sortOrder?: number;
     enabled?: boolean;
@@ -25,6 +26,7 @@ export const CreateNoticePage = () => {
     setSubmitting(true);
     try {
       await requestCreateNotice(accessToken, {
+        imageUrl: values.imageUrl?.trim() || "",
         content: values.content,
         sortOrder: values.sortOrder ?? 0,
         enabled: values.enabled ?? true
@@ -53,7 +55,7 @@ export const CreateNoticePage = () => {
         <Form
           form={form}
           layout="vertical"
-          onFinish={handleSubmit}
+          onFinish={(values: Parameters<typeof handleSubmit>[0]) => void handleSubmit(values)}
           initialValues={{ sortOrder: 0, enabled: true }}
           className="max-w-2xl"
         >
@@ -65,6 +67,13 @@ export const CreateNoticePage = () => {
             <Input.TextArea rows={3} placeholder="请输入通知内容" />
           </Form.Item>
 
+          <Form.Item
+            label="公告配图地址"
+            name="imageUrl"
+            rules={[{ pattern: /^https:\/\//, message: "请填写 HTTPS 图片地址" }]}
+          >
+            <Input placeholder="https://" />
+          </Form.Item>
           <Form.Item label="排序（数字越小越靠前）" name="sortOrder">
             <InputNumber min={0} className="w-full" />
           </Form.Item>

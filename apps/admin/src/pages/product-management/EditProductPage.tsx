@@ -1,3 +1,4 @@
+import { Switch as SoldSwitch } from "antd";
 import { ArrowLeftOutlined, CameraOutlined } from "@ant-design/icons";
 import {
   Button,
@@ -36,6 +37,7 @@ type EditProductFormValues = {
   categoryId: string;
   price: number;
   originPrice?: number;
+  soldOut?: boolean;
   stockText?: string;
   titleAccent?: string;
   imageFiles: UploadFile[];
@@ -103,6 +105,7 @@ export const EditProductPage = () => {
           categoryId: product.categoryId,
           price: product.price,
           originPrice: product.originPrice ?? undefined,
+          soldOut: product.soldOut,
           stockText: product.stockText,
           titleAccent: product.titleAccent,
           badgesText: joinLines(product.badges),
@@ -193,6 +196,7 @@ export const EditProductPage = () => {
           categoryName: category.name,
           price: values.price,
           originPrice: values.originPrice ?? null,
+          soldOut: !!values.soldOut,
           stockText: values.stockText?.trim() ?? "",
           badges,
           descriptionLines,
@@ -260,6 +264,9 @@ export const EditProductPage = () => {
                   <InputNumber min={0} precision={2} className="!w-full" placeholder="请输入原价" />
                 </Form.Item>
 
+                <Form.Item label="售罄（暂停新订单）" name="soldOut" valuePropName="checked">
+                  <SoldSwitch />
+                </Form.Item>
                 <Form.Item label="库存/活动文案（可选）" name="stockText">
                   <Input placeholder="例如：LIMITED STOCK" />
                 </Form.Item>

@@ -189,6 +189,7 @@ export const requestNoticeDetail = async (accessToken: string, noticeId: string)
 export const requestCreateNotice = async (
   accessToken: string,
   body: {
+    imageUrl?: string;
     content: string;
     sortOrder?: number;
     enabled?: boolean;
@@ -211,6 +212,7 @@ export const requestUpdateNotice = async (
   accessToken: string,
   noticeId: string,
   body: {
+    imageUrl?: string;
     content: string;
     sortOrder?: number;
     enabled?: boolean;

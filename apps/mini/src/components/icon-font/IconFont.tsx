@@ -17,7 +17,7 @@ export const AppIconFont = ({ name, className, size, color, style }: AppIconFont
       size={size}
       color={color}
       style={style}
-      tag={"view" as unknown as string}
+      tag={"view" as keyof React.ReactHTML}
     />
   );
 };

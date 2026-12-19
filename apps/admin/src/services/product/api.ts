@@ -80,6 +80,7 @@ export const requestCreateProduct = async (
     categoryName: string;
     price: number;
     originPrice: number | null;
+    soldOut: boolean;
     stockText: string;
     badges: string[];
     descriptionLines: string[];
@@ -124,6 +125,7 @@ export const requestUpdateProduct = async (
     categoryName: string;
     price: number;
     originPrice: number | null;
+    soldOut: boolean;
     stockText: string;
     badges: string[];
     descriptionLines: string[];

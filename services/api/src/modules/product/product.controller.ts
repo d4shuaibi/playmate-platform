@@ -51,6 +51,7 @@ export class ProductController {
       categoryName?: string;
       price?: number;
       originPrice?: number | null;
+      soldOut?: boolean;
       stockText?: string;
       badges?: string[];
       descriptionLines?: string[];
@@ -67,6 +68,7 @@ export class ProductController {
       categoryName: body?.categoryName ?? "",
       price: body?.price ?? 0,
       originPrice: body?.originPrice ?? null,
+      soldOut: body?.soldOut,
       stockText: body?.stockText ?? "",
       badges: body?.badges ?? [],
       descriptionLines: body?.descriptionLines ?? [],
@@ -106,6 +108,7 @@ export class ProductController {
       categoryName?: string;
       price?: number;
       originPrice?: number | null;
+      soldOut?: boolean;
       stockText?: string;
       badges?: string[];
       descriptionLines?: string[];
@@ -121,6 +124,7 @@ export class ProductController {
       categoryName: body?.categoryName ?? "",
       price: body?.price ?? 0,
       originPrice: body?.originPrice ?? null,
+      soldOut: body?.soldOut,
       stockText: body?.stockText ?? "",
       badges: body?.badges ?? [],
       descriptionLines: body?.descriptionLines ?? [],

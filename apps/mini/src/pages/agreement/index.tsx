@@ -23,7 +23,16 @@ const AgreementPage = () => {
       <Text className="agreementPage__paragraph">
         我们仅在实现产品功能所必需的范围内使用您的信息，并采取合理可行的安全措施保护数据安全。除非法律法规另有规定或获得您的授权，我们不会向无关第三方提供您的个人信息。
       </Text>
-      <Text className="agreementPage__subtitle">3. 联系我们</Text>
+      <Text className="agreementPage__subtitle">3. 下单与客服派单</Text>
+      <Text className="agreementPage__paragraph">
+        请准确填写游戏 ID 和区服。客服和受派打手可查看本单的游戏
+        ID、区服与备注，用于核对并提供服务。换人后由新打手继续处理。请勿在备注中填写密码或验证码。
+      </Text>
+      <Text className="agreementPage__subtitle">4. 验收与反馈</Text>
+      <Text className="agreementPage__paragraph">
+        下单时的服务说明随订单保存。出现争议可联系平台客服，在订单详情中申请退款或提交投诉。客服可查看评价、投诉并反馈处理结果。
+      </Text>
+      <Text className="agreementPage__subtitle">5. 联系我们</Text>
       <Text className="agreementPage__paragraph">
         若您对本说明有疑问或需行使相关权利，可通过小程序内客服入口或平台公布的联系方式与我们联系。
       </Text>

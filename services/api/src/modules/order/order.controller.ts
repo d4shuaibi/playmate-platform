@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { AdminAuthGuard } from "../auth/admin-auth.guard";
 import { AdminPermissionGuard } from "../auth/admin-permission.guard";
 import { RequireAdminPermissions } from "../auth/admin-permission.decorator";
@@ -16,12 +16,14 @@ export class OrderController {
   @Get()
   @RequireAdminPermissions("order.read")
   async list(
+    @Query("queue") queue?: string,
     @Query("keyword") keyword?: string,
     @Query("status") status?: OrderStatus,
     @Query("page") page?: string,
     @Query("pageSize") pageSize?: string
   ) {
     return this.orderService.listOrders({
+      queue,
       keyword: keyword ?? "",
       status,
       page: page ? Number(page) : undefined,
@@ -32,6 +34,9 @@ export class OrderController {
   /**
    * GET /api/orders/:id
    */
+  @Get("dispatch-workers") @RequireAdminPermissions("order.dispatch") async workers() {
+    return this.orderService.dispatchWorkers();
+  }
   @Get(":id")
   @RequireAdminPermissions("order.read")
   async detail(@Param("id") id: string) {
@@ -65,21 +70,38 @@ export class OrderController {
     return this.orderService.cancelOrderAdmin(id);
   }
 
-  /**
-   * POST /api/orders/:id/assign  指派 / 改派订单给打手  body: `{ workerId }`
-   */
+  /** 客服回复投诉并办结。 */
+  @Post(":id/resolve") @RequireAdminPermissions("order.dispatch") async resolve(
+    @Param("id") id: string,
+    @Body() body: { result: string }
+  ) {
+    return this.orderService.resolveComplaint(id, body?.result);
+  }
   @Post(":id/assign")
-  @RequireAdminPermissions("order.write")
-  async assign(@Param("id") id: string, @Body() body: { workerId?: string }) {
-    return this.orderService.assignOrderToWorker(id, body?.workerId ?? "");
+  @RequireAdminPermissions("order.dispatch")
+  async assign(
+    @Req() req: { adminAuth: { sub: string } },
+    @Param("id") id: string,
+    @Body() body: { workerId?: string; revision: string }
+  ) {
+    return this.orderService.assignOrderToWorker(
+      id,
+      body?.workerId ?? "",
+      body?.revision,
+      req.adminAuth.sub
+    );
   }
 
   /**
    * POST /api/orders/:id/unassign  撤销指派
    */
   @Post(":id/unassign")
-  @RequireAdminPermissions("order.write")
-  async unassign(@Param("id") id: string) {
-    return this.orderService.unassignOrder(id);
+  @RequireAdminPermissions("order.dispatch")
+  async unassign(
+    @Req() req: { adminAuth: { sub: string } },
+    @Param("id") id: string,
+    @Body() body: { revision: string }
+  ) {
+    return this.orderService.unassignOrder(id, body?.revision, req.adminAuth.sub);
   }
 }

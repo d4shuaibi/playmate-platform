@@ -1,15 +1,22 @@
 services:
-  postgres:
-    image: docker.io/postgres:16-alpine
-    container_name: playmate-postgres
+  mysql:
+    image: mysql:8.4
+    container_name: playmate-mysql
     environment:
-      POSTGRES_USER: playmate
-      POSTGRES_PASSWORD: playmate
-      POSTGRES_DB: playmate
+      MYSQL_DATABASE: playmate
+      MYSQL_USER: playmate
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-playmate}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-playmate-root}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:3306:3306"
     volumes:
-      - playmate_pgdata:/var/lib/postgresql/data
+      - playmate_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h 127.0.0.1 -uplaymate playmate -e 'SELECT 1'"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
 
   redis:
     image: docker.io/redis:7-alpine
@@ -29,11 +36,14 @@ services:
       # 先设 SEED_DEMO=true，再在 api 容器外或一次性任务里执行 `pnpm prisma db seed`（勿在线上生产库执行）。
       NODE_ENV: production
       PORT: "3000"
-      DATABASE_URL: postgresql://playmate:playmate@postgres:5432/playmate?schema=public
+      HOST: "0.0.0.0"
+      DATABASE_URL: mysql://playmate:${MYSQL_PASSWORD:-playmate}@mysql:3306/playmate
       REDIS_URL: redis://redis:6379
     depends_on:
-      - postgres
-      - redis
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
     ports:
       - "3000:3000"
 
@@ -51,5 +61,5 @@ services:
       - ./infra/nginx/certs:/etc/nginx/certs:ro
 
 volumes:
-  playmate_pgdata:
+  playmate_mysql_data:
 

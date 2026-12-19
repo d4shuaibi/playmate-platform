@@ -18,6 +18,9 @@ export type Product = {
   categoryName: string;
   price: number;
   originPrice: number | null;
+  soldOut: boolean;
+  sales: number;
+  rules: string;
   stockText: string;
   badges: string[];
   descriptionLines: string[];

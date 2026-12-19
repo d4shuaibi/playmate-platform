@@ -43,6 +43,7 @@ type AdminAuthResponseData = AdminTokenBundle & {
 };
 
 type AdminManagerItem = {
+  role: AdminRole;
   id: string;
   name: string;
   username: string;
@@ -51,6 +52,7 @@ type AdminManagerItem = {
 };
 
 type AdminManagerCreateRequest = {
+  role?: "customer_service" | "admin";
   name: string;
   username: string;
   passwordHash: string;
@@ -499,6 +501,7 @@ export class AdminAuthService {
         items: rows.map((row) => ({
           id: row.id,
           name: row.displayName,
+          role: row.role,
           username: row.username,
           status: row.status as "active" | "disabled",
           createdAt: row.createdAt.toISOString().slice(0, 10)
@@ -521,6 +524,7 @@ export class AdminAuthService {
       data: {
         id: row.id,
         name: row.displayName,
+        role: row.role,
         username: row.username,
         status: row.status as "active" | "disabled",
         createdAt: row.createdAt.toISOString().slice(0, 10)
@@ -547,8 +551,16 @@ export class AdminAuthService {
       return { code: 409, message: "Username already exists", data: null };
     }
 
+    if (body.role !== undefined && body.role !== "admin" && body.role !== "customer_service")
+      return { code: 400, message: "账号角色无效", data: null };
     const row = await this.prisma.adminAccount.create({
-      data: { username, displayName: name, passwordHash, role: "admin", status: "active" }
+      data: {
+        username,
+        displayName: name,
+        passwordHash,
+        role: body.role ?? "admin",
+        status: "active"
+      }
     });
     return {
       code: 0,
@@ -556,6 +568,7 @@ export class AdminAuthService {
       data: {
         id: row.id,
         name: row.displayName,
+        role: row.role,
         username: row.username,
         status: row.status as "active" | "disabled",
         createdAt: row.createdAt.toISOString().slice(0, 10)
@@ -594,6 +607,7 @@ export class AdminAuthService {
       data: {
         id: row.id,
         name: row.displayName,
+        role: row.role,
         username: row.username,
         status: row.status as "active" | "disabled",
         createdAt: row.createdAt.toISOString().slice(0, 10)
@@ -625,6 +639,7 @@ export class AdminAuthService {
       data: {
         id: row.id,
         name: row.displayName,
+        role: row.role,
         username: row.username,
         status: row.status as "active" | "disabled",
         createdAt: row.createdAt.toISOString().slice(0, 10)

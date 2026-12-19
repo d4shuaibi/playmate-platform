@@ -1,3 +1,4 @@
+import { QueryParams } from "../../utils/query-params";
 import { View, Text } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { Service } from "@nutui/icons-react-taro";
@@ -12,7 +13,7 @@ type ContactSupportFabProps = {
 
 export const ContactSupportFab = ({ from, role, bizId }: ContactSupportFabProps) => {
   const handleClick = () => {
-    const query = new URLSearchParams();
+    const query = new QueryParams();
     query.set("from", from);
     if (role) query.set("role", role);
     if (bizId) query.set("id", bizId);

@@ -92,7 +92,12 @@ const formatMoney = (amount: number): string => {
 /** 将接口订单映射为卡片展示模型 */
 const mapOrderToCard = (order: MiniOrder): OrderCard => {
   const statusKey = order.status;
-  const actionLabel = statusKey === "pendingPay" ? "去支付" : "查看详情";
+  const actionLabel =
+    statusKey === "pendingPay"
+      ? "去支付"
+      : statusKey === "done" && !order.rating
+        ? "查看与评价"
+        : "查看详情";
   // 退款申请处理中/已退款时，状态文案优先展示退款进度
   const refundLabel =
     order.refundStatus === "pending"
@@ -104,7 +109,9 @@ const mapOrderToCard = (order: MiniOrder): OrderCard => {
     id: order.id,
     orderNo: order.orderNo,
     statusKey,
-    statusLabel: refundLabel ?? STATUS_LABEL[statusKey],
+    statusLabel:
+      refundLabel ??
+      (statusKey === "pendingTake" && !order.assignedWorkerId ? "待分配" : STATUS_LABEL[statusKey]),
     title: order.serviceTitle,
     createdAtText: `下单时间：${order.createdAt}`,
     amountText: formatMoney(order.amount),

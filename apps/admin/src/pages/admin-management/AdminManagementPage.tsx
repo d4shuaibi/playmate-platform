@@ -16,6 +16,7 @@ import { type AdminManager, type AdminManagerStatus } from "../../services/auth/
 type DrawerMode = "create" | "edit" | "view";
 
 type AdminManagerFormValues = {
+  role: "admin" | "customer_service";
   name: string;
   username: string;
   password: string;
@@ -69,6 +70,7 @@ export const AdminManagementPage = () => {
     setDrawerMode("create");
     setCurrentRow(null);
     form.setFieldsValue({
+      role: "customer_service",
       name: "",
       username: "",
       password: ""
@@ -105,6 +107,7 @@ export const AdminManagementPage = () => {
         if (drawerMode === "create") {
           const passwordHash = sha256Hex(values.password);
           await requestCreateAdminManager(accessToken, {
+            role: values.role,
             name: values.name.trim(),
             username: values.username.trim(),
             passwordHash
@@ -169,6 +172,12 @@ export const AdminManagementPage = () => {
       title: "管理员名称",
       dataIndex: "name",
       key: "name"
+    },
+    {
+      title: "角色",
+      key: "role",
+      render: (_, row) =>
+        row.role === "owner" ? "所有者" : row.role === "admin" ? "管理员" : "派单客服"
     },
     {
       title: "状态",
@@ -281,6 +290,16 @@ export const AdminManagementPage = () => {
         }
       >
         <Form form={form} layout="vertical">
+          {isCreateMode && (
+            <Form.Item name="role" label="账号角色" rules={[{ required: true }]}>
+              <Select
+                options={[
+                  { label: "派单客服", value: "customer_service" },
+                  { label: "管理员", value: "admin" }
+                ]}
+              />
+            </Form.Item>
+          )}
           <Form.Item
             label="管理员名称"
             name="name"

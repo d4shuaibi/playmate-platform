@@ -30,10 +30,17 @@ const unwrapEnvelope = async <TData>(response: Response) => {
 
 export const requestOrders = async (
   accessToken: string,
-  filters?: { keyword?: string; status?: OrderStatus; page?: number; pageSize?: number }
+  filters?: {
+    queue?: string;
+    keyword?: string;
+    status?: OrderStatus;
+    page?: number;
+    pageSize?: number;
+  }
 ) => {
   const token = ensureAccessToken(accessToken);
   const search = new URLSearchParams();
+  if (filters?.queue) search.set("queue", filters.queue);
   if (filters?.keyword?.trim()) search.set("keyword", filters.keyword.trim());
   if (filters?.status) search.set("status", filters.status);
   if (filters?.page) search.set("page", String(filters.page));
@@ -111,7 +118,8 @@ export const requestCancelOrder = async (accessToken: string, orderId: string) =
 export const requestAssignOrder = async (
   accessToken: string,
   orderId: string,
-  workerId: string
+  workerId: string,
+  revision: string
 ) => {
   const token = ensureAccessToken(accessToken);
   const response = await fetch(buildUrl(`/orders/${encodeURIComponent(orderId)}/assign`), {
@@ -120,17 +128,22 @@ export const requestAssignOrder = async (
       "Content-Type": "application/json",
       ...buildAuthHeader(token)
     },
-    body: JSON.stringify({ workerId })
+    body: JSON.stringify({ workerId, revision })
   });
 
   return unwrapEnvelope<Order>(response);
 };
 
 /** 撤销指派 */
-export const requestUnassignOrder = async (accessToken: string, orderId: string) => {
+export const requestUnassignOrder = async (
+  accessToken: string,
+  orderId: string,
+  revision: string
+) => {
   const token = ensureAccessToken(accessToken);
   const response = await fetch(buildUrl(`/orders/${encodeURIComponent(orderId)}/unassign`), {
     method: "POST",
+    body: JSON.stringify({ revision }),
     headers: {
       "Content-Type": "application/json",
       ...buildAuthHeader(token)
@@ -139,3 +152,27 @@ export const requestUnassignOrder = async (accessToken: string, orderId: string)
 
   return unwrapEnvelope<Order>(response);
 };
+
+export async function resolveComplaint(token: string, id: string, result: string) {
+  return unwrapEnvelope<Order>(
+    await fetch(buildUrl("/orders/" + encodeURIComponent(id) + "/resolve"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...buildAuthHeader(ensureAccessToken(token)) },
+      body: JSON.stringify({ result })
+    })
+  );
+}
+
+export type DispatchWorker = {
+  userId: string;
+  realName: string;
+  presenceMode: string;
+  active: number;
+};
+export async function requestDispatchWorkers(token: string) {
+  return unwrapEnvelope<DispatchWorker[]>(
+    await fetch(buildUrl("/orders/dispatch-workers"), {
+      headers: buildAuthHeader(ensureAccessToken(token))
+    })
+  );
+}

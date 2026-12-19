@@ -1,0 +1,93 @@
+import { View, Input, Textarea, CheckboxGroup, Checkbox, Text } from "@tarojs/components";
+import Taro, { useRouter } from "@tarojs/taro";
+import { useEffect, useState, useRef } from "react";
+import { fetchMiniProductDetail, type MiniProduct } from "../../services/products";
+import { createMiniOrder } from "../../services/orders";
+export default function Checkout() {
+  const id = useRouter().params.id || "";
+  const [p, set] = useState<MiniProduct>(),
+    [gameId, game] = useState(""),
+    [region, zone] = useState(""),
+    [note, memo] = useState(""),
+    [accepted, agree] = useState(false),
+    [error, fail] = useState("");
+  const lock = useRef(false);
+  useEffect(() => {
+    fetchMiniProductDetail(id)
+      .then(set)
+      .catch(() => fail("商品不可用，请返回重新选择"));
+  }, [id]);
+  async function submit() {
+    if (!p || p.soldOut || lock.current) return;
+    if (!gameId.trim() || !region.trim() || !accepted)
+      return void Taro.showToast({ title: "请填写游戏ID、区服并确认规则", icon: "none" });
+    lock.current = true;
+    try {
+      const order = await createMiniOrder({
+        productId: p.id,
+        price: p.price,
+        rules: p.rules,
+        gameId,
+        region,
+        note,
+        accepted
+      });
+      await Taro.redirectTo({
+        url: "/pages/order-detail/index?id=" + encodeURIComponent(order.id)
+      }).catch(() => fail("订单已创建，请在我的订单中支付"));
+    } catch (e) {
+      lock.current = false;
+      fail(e instanceof Error ? e.message : "下单失败");
+    }
+  }
+  return (
+    <View className="flow-page">
+      {p ? (
+        <>
+          <View className="flow-card">
+            <View className="flow-title">{p.name} × 1</View>客服统一派单 · ¥{p.price.toFixed(2)}
+          </View>
+          <View className="flow-card">
+            <View className="flow-title">服务信息</View>游戏 ID *
+            <Input
+              className="flow-field"
+              maxlength={64}
+              placeholder="填写游戏内的角色 ID"
+              onInput={(e) => game(e.detail.value)}
+            />
+            区服 *
+            <Input
+              className="flow-field"
+              maxlength={64}
+              placeholder="如微信区 / QQ 区"
+              onInput={(e) => zone(e.detail.value)}
+            />
+            备注（选填）
+            <Textarea
+              className="flow-field multi"
+              maxlength={300}
+              placeholder="地图、时间或其他需求，请勿填写密码"
+              onInput={(e) => memo(e.detail.value)}
+            />
+          </View>
+          <View className="flow-card">
+            <View className="flow-title">下单须知</View>
+            <View className="flow-copy">{p.rules}</View>
+            <View style={{ display: "flex", alignItems: "center" }}>
+              <CheckboxGroup onChange={(e) => agree(e.detail.value.includes("ok"))}>
+                <Checkbox checked={accepted} value="ok" color="#7947dd" />
+              </CheckboxGroup>
+              <Text onClick={() => agree(!accepted)}>我已阅读并同意服务规则</Text>
+            </View>
+          </View>
+          <View className="flow-action" onClick={submit}>
+            {p.soldOut ? "已售罄" : "提交订单 · ¥" + p.price.toFixed(2)}
+          </View>
+        </>
+      ) : !error ? (
+        "加载中…"
+      ) : null}
+      {error && <View className="flow-copy">{error}</View>}
+    </View>
+  );
+}

@@ -25,6 +25,7 @@ export const CreateBannerPage = () => {
 
   const handleSubmit = async (values: {
     title: string;
+    linkUrl?: string;
     subtitle: string;
     imageFiles: UploadFile[];
     sortOrder?: number;
@@ -45,6 +46,7 @@ export const CreateBannerPage = () => {
       }
       await requestCreateBanner(accessToken, {
         title: values.title,
+        linkUrl: values.linkUrl?.trim() || null,
         subtitle: values.subtitle,
         imageUrl,
         sortOrder: values.sortOrder ?? 0,
@@ -74,7 +76,7 @@ export const CreateBannerPage = () => {
         <Form
           form={form}
           layout="vertical"
-          onFinish={handleSubmit}
+          onFinish={(values: Parameters<typeof handleSubmit>[0]) => void handleSubmit(values)}
           initialValues={{ sortOrder: 0, enabled: true }}
           className="max-w-2xl"
         >
@@ -120,6 +122,16 @@ export const CreateBannerPage = () => {
             </Upload>
           </Form.Item>
 
+          <Form.Item
+            name="linkUrl"
+            label="小程序跳转路径"
+            extra="可填 /pages/guide/index 或 /pages/goods-detail/index?id=商品编号"
+            rules={[
+              { pattern: /^\/?pages\/[\w-]+\/index(?:\?\S+)?$/, message: "请填写小程序内页面路径" }
+            ]}
+          >
+            <Input allowClear placeholder="/pages/category/index" />
+          </Form.Item>
           <Form.Item label="排序（数字越小越靠前）" name="sortOrder">
             <InputNumber min={0} className="w-full" />
           </Form.Item>

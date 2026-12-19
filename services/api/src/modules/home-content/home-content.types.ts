@@ -12,6 +12,7 @@ export type HomeBanner = {
 
 export type HomeNotice = {
   id: string;
+  imageUrl?: string;
   content: string;
   sortOrder: number;
   enabled: boolean;
@@ -39,6 +40,7 @@ export type UpdateHomeBannerRequest = {
 };
 
 export type CreateHomeNoticeRequest = {
+  imageUrl?: string;
   content: string;
   sortOrder?: number;
   enabled?: boolean;
@@ -46,6 +48,7 @@ export type CreateHomeNoticeRequest = {
 };
 
 export type UpdateHomeNoticeRequest = {
+  imageUrl?: string;
   content: string;
   sortOrder?: number;
   enabled?: boolean;

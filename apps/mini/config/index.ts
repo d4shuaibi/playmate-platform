@@ -21,7 +21,7 @@ const config = {
     __API_BASE_URL__: JSON.stringify(
       process.env.NODE_ENV === "production"
         ? "https://landongdj.cn"
-        : process.env.TARO_APP_API_BASE_URL || "http://localhost:3000"
+        : process.env.TARO_APP_API_BASE_URL || "http://127.0.0.1:3000"
     ),
     __CLOUD_ENV_ID__: JSON.stringify(
       process.env.NODE_ENV === "production"

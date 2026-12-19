@@ -1,3 +1,4 @@
+import { QueryParams } from "../utils/query-params";
 import { request } from "./http";
 import { apiPaths } from "./api-paths";
 
@@ -46,7 +47,7 @@ export type WorkerIncomeDetail = WorkerIncomeLedgerItem & {
 export const fetchWorkerIncomeSummary = async (
   yearMonth?: string
 ): Promise<WorkerIncomeSummary> => {
-  const search = new URLSearchParams();
+  const search = new QueryParams();
   if (yearMonth?.trim()) search.set("yearMonth", yearMonth.trim());
   const q = search.toString();
   const path = q ? `${apiPaths.workerIncomeSummary}?${q}` : apiPaths.workerIncomeSummary;
@@ -71,7 +72,7 @@ export type FetchWorkerIncomeLedgerParams = {
 export const fetchWorkerIncomeLedger = async (
   params?: FetchWorkerIncomeLedgerParams
 ): Promise<{ items: WorkerIncomeLedgerItem[]; total: number }> => {
-  const search = new URLSearchParams();
+  const search = new QueryParams();
   if (params?.yearMonth?.trim()) search.set("yearMonth", params.yearMonth.trim());
   if (params?.keyword?.trim()) search.set("keyword", params.keyword.trim());
   if (params?.page != null) search.set("page", String(params.page));

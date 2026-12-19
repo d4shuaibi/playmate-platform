@@ -16,5 +16,5 @@ URLs:
 
 - Admin: http://localhost/
 - API health: http://localhost/api/health
-- Postgres: localhost:5432 (user/pass/db: playmate)
+- MySQL 8.4 监听 127.0.0.1:3306，用户名和库名均为 playmate，密码见本地配置。
 - Redis: localhost:6379

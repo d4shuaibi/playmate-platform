@@ -18,7 +18,7 @@ if (!process.env.DATABASE_URL?.trim()) {
     [
       "[playmate/api] 未设置 DATABASE_URL。请执行：",
       `  cp .env.example .env   （在 services/api 目录下）`,
-      "并在 .env 中配置 Postgres 连接串，或先在 shell 中 export DATABASE_URL。",
+      "并在 .env 中配置 MySQL 连接串，或先在 shell 中 export DATABASE_URL。",
       "示例见 .env.example。"
     ].join("\n")
   );

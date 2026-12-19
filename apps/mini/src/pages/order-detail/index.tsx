@@ -1,8 +1,9 @@
-import { View, Text, ScrollView, Image } from "@tarojs/components";
+import { Textarea, View, Text, ScrollView, Image } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "./index.scss";
 import {
+  sendFeedback,
   confirmMiniOrderClose,
   fetchMiniOrderDetail,
   requestMiniOrderRefund,
@@ -29,33 +30,33 @@ const STATUS_PRESENTATION: Record<MiniOrderStatus, StatusPresentation> = {
   pendingPay: {
     statusText: "待付款",
     statusDesc: "订单尚未完成支付，请尽快支付以便安排陪玩接单。",
-    sessionText: "PENDING PAYMENT"
+    sessionText: "等待支付"
   },
   pendingTake: {
     statusText: "待接单",
-    statusDesc: "已提交订单，系统正在为您匹配可用陪玩，请耐心等待。",
-    sessionText: "MATCHING AGENT"
+    statusDesc: "客服已派单，正在等待打手确认。",
+    sessionText: "客服已派单"
   },
   serving: {
     statusText: "进行中",
     statusDesc: "专业陪玩正在全力为您获取预期战利品，请保持通信畅通。",
-    sessionText: "ACTIVE SESSION"
+    sessionText: "正在服务"
   },
   pendingDone: {
     statusText: "待验收",
     statusDesc:
       "陪玩已提交完成，请您核对服务结果；确认无误后可点击下方「确认结单」结束订单（非实体发货场景）。",
-    sessionText: "WAITING CONFIRM"
+    sessionText: "等待验收"
   },
   done: {
     statusText: "已完成",
     statusDesc: "订单已完成，感谢使用。欢迎再次下单继续体验高阶服务。",
-    sessionText: "MISSION COMPLETE"
+    sessionText: "服务完成"
   },
   cancelled: {
     statusText: "已取消",
     statusDesc: "该订单已取消，如需继续服务可重新下单。",
-    sessionText: "ORDER CLOSED"
+    sessionText: "订单关闭"
   }
 };
 
@@ -81,6 +82,22 @@ const OrderDetailPage = () => {
   const router = useRouter();
   const orderId = String(router.params?.id ?? "").trim();
 
+  const [rating, rate] = useState(0),
+    [text, change] = useState(""),
+    [kind, choose] = useState<"review" | "complaint">();
+  async function submitFeedback() {
+    if (!detail || !kind) return;
+    if (!text.trim() || (kind === "review" && !rating))
+      return void Taro.showToast({ title: "请完善反馈信息", icon: "none" });
+    try {
+      setDetail(await sendFeedback(detail.id, kind, text, rating));
+      choose(undefined);
+      change("");
+      void Taro.showToast({ title: "提交成功" });
+    } catch (e) {
+      void Taro.showToast({ title: e instanceof Error ? e.message : "提交失败", icon: "none" });
+    }
+  }
   const [detail, setDetail] = useState<MiniOrder | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -110,7 +127,14 @@ const OrderDetailPage = () => {
   }, [loadDetail]);
 
   const runtimeStatus = detail?.status ?? "pendingPay";
-  const statusInfo = STATUS_PRESENTATION[runtimeStatus];
+  const statusInfo =
+    runtimeStatus === "pendingTake" && !detail?.assignedWorkerId
+      ? {
+          statusText: "待分配",
+          sessionText: "客服派单",
+          statusDesc: "支付成功，客服正在为您安排打手。"
+        }
+      : STATUS_PRESENTATION[runtimeStatus];
   const progressSteps: ProgressStep[] =
     detail?.progress?.map((step) => ({
       key: step.key,
@@ -297,20 +321,96 @@ const OrderDetailPage = () => {
           </View>
           <View className="orderDetail__productBottom">
             <View>
-              <Text className="orderDetail__smallLabel">Quantity</Text>
+              <Text className="orderDetail__smallLabel">服务数量</Text>
               <Text className="orderDetail__quantity">{detail.quantityText}</Text>
-            </View>
-            <View className="orderDetail__badgeStack">
-              <View className="orderDetail__badge orderDetail__badge--mvp">MVP</View>
-              <View className="orderDetail__badge orderDetail__badge--pro">PRO</View>
             </View>
           </View>
         </View>
 
+        <View className="flow-card">
+          <View className="flow-title">服务安排</View>
+          {detail.gameId && (
+            <View>
+              游戏 ID {detail.gameId} · {detail.region}
+            </View>
+          )}
+          {detail.note && <View>备注 {detail.note}</View>}
+          <View>
+            服务人员
+            {detail.workerName ||
+              (detail.assignedWorkerId
+                ? "认证打手 · " + detail.assignedWorkerId.slice(-6)
+                : "客服统一安排")}
+          </View>
+          {detail.rules && <View className="flow-copy">{detail.rules}</View>}
+          <View className="flow-links">
+            <Text onClick={() => void loadDetail()}>刷新进度</Text>
+            {detail.status === "done" && !detail.rating && (
+              <Text
+                onClick={() => {
+                  change("");
+                  choose("review");
+                }}
+              >
+                评价服务
+              </Text>
+            )}
+            {detail.paidAmount > 0 && !detail.complaint && (
+              <Text
+                onClick={() => {
+                  change("");
+                  choose("complaint");
+                }}
+              >
+                提交投诉
+              </Text>
+            )}
+          </View>
+          {detail.rating && (
+            <View>
+              我的评价 · {detail.rating} 星 {detail.review}
+            </View>
+          )}
+          {detail.complaint && (
+            <View>
+              投诉内容 {detail.complaint}
+              <View>处理结果 {detail.resolution || "等待客服处理"}</View>
+            </View>
+          )}
+          {kind && (
+            <View>
+              <View className="flow-title">{kind === "review" ? "服务评价" : "订单投诉"}</View>
+              {kind === "review" && (
+                <View className="flow-links">
+                  {[1, 2, 3, 4, 5].map((i) => (
+                    <Text
+                      key={i}
+                      className={rating === i ? "flow-active" : ""}
+                      onClick={() => rate(i)}
+                    >
+                      {i}星
+                    </Text>
+                  ))}
+                </View>
+              )}
+              <Textarea
+                className="flow-field multi"
+                maxlength={500}
+                value={text}
+                onInput={(e) => change(e.detail.value)}
+                placeholder={kind === "review" ? "请描述服务体验" : "请说明问题、发生时间及诉求"}
+              />
+              <View className="flow-action" onClick={submitFeedback}>
+                确认提交
+              </View>
+              <Text onClick={() => choose(undefined)}>取消</Text>
+            </View>
+          )}
+        </View>
         <View className="orderDetail__deliveryWrap">
           <View className="orderDetail__deliveryHeader">
             <Text className="orderDetail__smallLabel">预期结果交付</Text>
-            <Text className="orderDetail__liveText">LIVE UPDATE</Text>
+            <Text className="orderDetail__liveText">服务清单</Text>
           </View>
           <View className="orderDetail__section orderDetail__deliverySection">
             {detail.deliveries.length === 0 ? (
@@ -333,7 +433,7 @@ const OrderDetailPage = () => {
         <View className="orderDetail__section orderDetail__manifestSection">
           <View className="orderDetail__manifestTitleRow">
             <Text className="orderDetail__manifestIcon">ⓘ</Text>
-            <Text className="orderDetail__smallLabel">Order Manifest</Text>
+            <Text className="orderDetail__smallLabel">订单信息</Text>
           </View>
 
           <View
@@ -378,7 +478,7 @@ const OrderDetailPage = () => {
           </View>
         ) : null}
 
-        {detail.status === "pendingDone" ? (
+        {detail.status === "pendingDone" && detail.refundStatus !== "pending" ? (
           <View
             className="orderDetail__confirmCloseBtn"
             onClick={() => void handleConfirmCloseOrder()}

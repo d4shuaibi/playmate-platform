@@ -4,6 +4,7 @@ import {
   Card,
   Descriptions,
   Image,
+  Input,
   Popconfirm,
   Space,
   Spin,
@@ -16,6 +17,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { getAdminAuthSession } from "../../services/auth/session";
 import {
   requestApproveRefund,
+  resolveComplaint,
   requestCancelOrder,
   requestOrderDetail,
   requestRejectRefund
@@ -60,6 +62,8 @@ export const OrderDetailPage = () => {
   const session = getAdminAuthSession();
   const accessToken = session?.accessToken ?? "";
   const [loading, setLoading] = useState(true);
+  const [reply, setReply] = useState(""),
+    [saving, setSaving] = useState(false);
   const [detail, setDetail] = useState<Order | null>(null);
   const [refundSubmitting, setRefundSubmitting] = useState(false);
   const [cancelSubmitting, setCancelSubmitting] = useState(false);
@@ -160,8 +164,13 @@ export const OrderDetailPage = () => {
                       {refundStatusLabelMap[detail.refundStatus]}
                     </Tag>
                   ) : null}
-                  <Tag color={statusColorMap[detail.status]}>{statusLabelMap[detail.status]}</Tag>
-                  {detail.status === "pendingPay" ? (
+                  <Tag color={statusColorMap[detail.status]}>
+                    {detail.status === "pendingTake" && !detail.assignedWorkerId
+                      ? "待分配"
+                      : statusLabelMap[detail.status]}
+                  </Tag>
+                  {session?.profile.permissions.includes("order.write") &&
+                  detail.status === "pendingPay" ? (
                     <Popconfirm
                       title="确认取消该订单？"
                       description="取消后订单将变为已取消状态，且无法恢复。"
@@ -177,7 +186,8 @@ export const OrderDetailPage = () => {
                 </Space>
               </div>
 
-              {detail.refundStatus === "pending" ? (
+              {session?.profile.permissions.includes("order.write") &&
+              detail.refundStatus === "pending" ? (
                 <Card
                   className="rounded-2xl border border-amber-200 bg-amber-50"
                   bodyStyle={{ padding: 16 }}
@@ -192,14 +202,14 @@ export const OrderDetailPage = () => {
                         description="将调用微信退款并把订单置为已取消，确认通过？"
                         okText="确认通过"
                         cancelText="取消"
-                        onConfirm={() => handleRefundDecision("approve")}
+                        onConfirm={() => void handleRefundDecision("approve")}
                       >
                         <Button type="primary" danger loading={refundSubmitting}>
                           通过退款
                         </Button>
                       </Popconfirm>
                       <Button
-                        onClick={() => handleRefundDecision("reject")}
+                        onClick={() => void handleRefundDecision("reject")}
                         loading={refundSubmitting}
                       >
                         驳回
@@ -222,6 +232,56 @@ export const OrderDetailPage = () => {
                 </div>
                 <div className="space-y-3">
                   <Descriptions bordered size="middle" column={1}>
+                    <Descriptions.Item label="履约信息">
+                      {detail.gameId || "未填写"} · {detail.region} · {detail.note || "无备注"}
+                    </Descriptions.Item>
+                    <Descriptions.Item label="下单规则">
+                      <div style={{ whiteSpace: "pre-wrap" }}>{detail.rules || "无历史快照"}</div>
+                    </Descriptions.Item>
+                    <Descriptions.Item label="派单记录">
+                      <div style={{ whiteSpace: "pre-wrap" }}>
+                        {detail.dispatchLog || detail.assignedWorkerId || "未派单"}
+                      </div>
+                    </Descriptions.Item>
+                    <Descriptions.Item label="评价">
+                      {detail.rating ? detail.rating + " 星 · " + detail.review : "暂无"}
+                    </Descriptions.Item>
+                    {detail.complaint && (
+                      <Descriptions.Item label="投诉">
+                        {detail.complaint}
+                        <div>
+                          {detail.resolution || (
+                            <>
+                              <Input.TextArea
+                                placeholder="填写反馈给老板的处理结果"
+                                maxLength={500}
+                                showCount
+                                value={reply}
+                                onChange={(e) => setReply(e.target.value)}
+                              />
+                              <Button
+                                className="mt-3"
+                                loading={saving}
+                                disabled={!reply.trim()}
+                                onClick={() => {
+                                  setSaving(true);
+                                  void resolveComplaint(accessToken, detail.id, reply.trim())
+                                    .then((updated) => {
+                                      setDetail(updated);
+                                      setReply("");
+                                      message.success("已回复并办结");
+                                    })
+                                    .catch(() => message.error("提交失败，请刷新后重试"))
+                                    .finally(() => setSaving(false));
+                                }}
+                              >
+                                回复并办结
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </Descriptions.Item>
+                    )}
                     <Descriptions.Item label="套餐">{detail.packageTag}</Descriptions.Item>
                     <Descriptions.Item label="数量">{detail.quantityText}</Descriptions.Item>
                     <Descriptions.Item label="订单金额">{`¥${detail.amount.toFixed(2)}`}</Descriptions.Item>

@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, Input } from "@tarojs/components";
+import { View, Text, ScrollView, Input, Image } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./index.scss";
@@ -14,11 +14,19 @@ type ServiceCard = {
   title: string;
   desc: string;
   priceText: string;
+  image: string;
+  sales: number;
+  price: number;
+  old: string;
+  soldOut: boolean;
   soldText: string;
 };
 
 const CategoryPage = () => {
   const role = getRole();
+  const [sort, sortBy] = useState(
+    Taro.getCurrentInstance().router?.params.sort === "sales" ? "销量" : "综合"
+  );
   const categoriesRef = useRef<ServiceCategory[]>([]);
   const [categories, setCategories] = useState<ServiceCategory[]>([]);
   const [services, setServices] = useState<ServiceCard[]>([]);
@@ -34,6 +42,7 @@ const CategoryPage = () => {
           label: item.name,
           subtitle: item.name
         }));
+        nextCats.unshift({ key: "", label: "全部", subtitle: "全部服务" });
         setCategories(nextCats);
         categoriesRef.current = nextCats;
         const routeParams = Taro.getCurrentInstance().router?.params ?? {};
@@ -77,12 +86,14 @@ const CategoryPage = () => {
   }, [categories]);
 
   useEffect(() => {
+    let current = true;
     void (async () => {
       try {
         const items = await fetchMiniProducts({
           keyword,
           categoryId: activeCategoryKey || undefined
         });
+        if (!current) return;
         setServices(
           items.map((item) => ({
             id: item.id,
@@ -90,7 +101,15 @@ const CategoryPage = () => {
             title: item.name,
             desc: item.descriptionLines?.[0] ?? "",
             priceText: `¥${item.price.toFixed(2)}`,
-            soldText: ""
+            image: item.heroImages?.[0] || item.imageUrl,
+            sales: item.sales,
+            price: item.price,
+            old:
+              item.originPrice && item.originPrice > item.price
+                ? "¥" + item.originPrice.toFixed(2)
+                : "",
+            soldOut: item.soldOut,
+            soldText: "已售 " + item.sales
           }))
         );
       } catch (error) {
@@ -100,6 +119,9 @@ const CategoryPage = () => {
         });
       }
     })();
+    return () => {
+      current = false;
+    };
   }, [activeCategoryKey, keyword]);
 
   const activeCategory = useMemo(
@@ -107,13 +129,19 @@ const CategoryPage = () => {
     [activeCategoryKey, categories]
   );
 
-  const visibleServices = useMemo(() => {
-    const trimmedKeyword = keyword.trim();
-    if (trimmedKeyword.length > 0) {
-      return services;
-    }
-    return services.filter((s) => s.categoryKey === activeCategoryKey);
-  }, [activeCategoryKey, keyword, services]);
+  const visibleServices = useMemo(
+    () =>
+      [...services].sort((x, y) =>
+        sort === "销量"
+          ? y.sales - x.sales
+          : sort === "价格↑"
+            ? x.price - y.price
+            : sort === "价格↓"
+              ? y.price - x.price
+              : 0
+      ),
+    [services, sort]
+  );
 
   const handleBuy = (service: ServiceCard) => {
     void Taro.navigateTo({ url: `/pages/goods-detail/index?id=${encodeURIComponent(service.id)}` });
@@ -132,12 +160,6 @@ const CategoryPage = () => {
               placeholder="搜索服务内容..."
               placeholderClass="categoryPage__searchPlaceholder"
             />
-          </View>
-        </View>
-        <View className="categoryPage__topRight">
-          <Text className="categoryPage__topTitle">SEARCH_SERVICES</Text>
-          <View className="categoryPage__cartBtn" aria-label="购物车">
-            <Text className="categoryPage__cartIcon">🛒</Text>
           </View>
         </View>
       </View>
@@ -164,14 +186,26 @@ const CategoryPage = () => {
         <ScrollView className="categoryPage__content" scrollY enhanced showScrollbar={false}>
           <View className="categoryPage__contentHeader">
             <Text className="categoryPage__contentTitle">{activeCategory?.subtitle ?? "服务"}</Text>
-            <Text className="categoryPage__contentDesc">Elite services for high-tier players.</Text>
+            <View className="flow-links">
+              {["综合", "销量", "价格↑", "价格↓"].map((k) => (
+                <Text key={k} className={sort === k ? "flow-active" : ""} onClick={() => sortBy(k)}>
+                  {k}
+                </Text>
+              ))}
+            </View>
           </View>
 
           <View className="categoryPage__grid">
             {visibleServices.map((service) => (
               <View key={service.id} className="categoryPage__card">
+                <Image
+                  className="flow-cover"
+                  mode="aspectFill"
+                  src={service.image}
+                  onClick={() => handleBuy(service)}
+                />
                 <View className="categoryPage__cardTop">
-                  <View />
+                  <Text className="flow-old">{service.old}</Text>
                   <Text className="categoryPage__sold">{service.soldText}</Text>
                 </View>
 
@@ -180,11 +214,12 @@ const CategoryPage = () => {
 
                 <View className="categoryPage__cardBottom">
                   <View className="categoryPage__priceBlock">
-                    <Text className="categoryPage__priceLabel">Starting at</Text>
                     <Text className="categoryPage__price">{service.priceText}</Text>
                   </View>
                   <View className="categoryPage__buyBtn" onClick={() => handleBuy(service)}>
-                    <Text className="categoryPage__buyBtnText">立即购</Text>
+                    <Text className="categoryPage__buyBtnText">
+                      {service.soldOut ? "已售罄" : "查看服务"}
+                    </Text>
                   </View>
                 </View>
               </View>

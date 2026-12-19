@@ -1,4 +1,4 @@
-import { View, Text, Button, Checkbox } from "@tarojs/components";
+import { View, Text, Button, CheckboxGroup, Checkbox } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { useEffect, useState } from "react";
 import { loginWithPhoneCode } from "../../services/auth";
@@ -37,6 +37,25 @@ export const LoginModal = (props: LoginModalProps) => {
     setIsAgreementChecked((prev) => !prev);
   };
 
+  const chooseTestUser = async () => {
+    const roles = ["老板", "打手甲", "打手乙", "入驻申请人"];
+    const choice = await Taro.showActionSheet({ itemList: roles }).catch(() => null);
+    if (!choice) return;
+    setIsSubmitting(true);
+    try {
+      const code = "local-playmate-" + choice.tapIndex;
+      const data = await loginWithPhoneCode(code, code);
+      onLoginSuccess?.();
+      onClose();
+      await Taro.reLaunch({
+        url: data.role === "worker" ? "/pages/home-worker/index" : "/pages/home-user/index"
+      });
+    } catch (e) {
+      void Taro.showToast({ title: e instanceof Error ? e.message : "本地登录失败", icon: "none" });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
   const handleOpenAgreement = () => {
     void Taro.navigateTo({ url: "/pages/agreement/index" });
   };
@@ -45,7 +64,7 @@ export const LoginModal = (props: LoginModalProps) => {
     if (!isAgreementChecked) {
       setIsAgreementChecked(true);
     }
-    console.log("phone e", e);
+
     const phoneCode = e.detail?.code;
     if (!phoneCode) {
       void Taro.showToast({ title: "需要授权手机号才能登录", icon: "none" });
@@ -91,18 +110,31 @@ export const LoginModal = (props: LoginModalProps) => {
           </Text>
 
           <View className="loginModal__checkRow">
-            <Checkbox
-              checked={isAgreementChecked}
-              onChange={handleToggleAgreement}
-              className="loginModal__checkbox"
-              color="#a78bfa"
-            />
+            <CheckboxGroup
+              onChange={(e) => setIsAgreementChecked(e.detail.value.includes("agreement"))}
+            >
+              <Checkbox
+                value="agreement"
+                checked={isAgreementChecked}
+                className="loginModal__checkbox"
+                color="#a78bfa"
+              />
+            </CheckboxGroup>
             <Text className="loginModal__checkLabel" onClick={handleToggleAgreement}>
               我已阅读并同意上述协议
             </Text>
           </View>
         </View>
 
+        {__APP_ENV__ === "development" &&
+          /^http:\/\/(127\.0\.0\.1|localhost):3000$/.test(__API_BASE_URL__) && (
+            <Button
+              disabled={isSubmitting || !isAgreementChecked}
+              onClick={() => void chooseTestUser()}
+            >
+              本地联调 · 选择身份
+            </Button>
+          )}
         <View className="loginModal__actions">
           <Button className="loginModal__btn loginModal__btn--ghost" onClick={onClose}>
             不同意

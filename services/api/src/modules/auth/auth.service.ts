@@ -352,7 +352,7 @@ export class AuthService {
       }
 
       this.logger.warn(
-        "Using dev fallback (no DB). Start Postgres and run prisma migrate — see services/api/.env.example"
+        "Using dev fallback (no DB). Start MySQL and run prisma db push — see services/api/.env.example"
       );
 
       const stableSeed = wechatOpenId || phoneNumber;
