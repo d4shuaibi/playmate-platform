@@ -18,21 +18,9 @@ const config = {
     __APP_ENV__: JSON.stringify(
       process.env.NODE_ENV === "production" ? "production" : "development"
     ),
-    __API_BASE_URL__: JSON.stringify(
-      process.env.NODE_ENV === "production"
-        ? "https://landongdj.cn"
-        : process.env.TARO_APP_API_BASE_URL || "http://127.0.0.1:3000"
-    ),
-    __CLOUD_ENV_ID__: JSON.stringify(
-      process.env.NODE_ENV === "production"
-        ? "prod-d8gj7o7j36886a3ef"
-        : process.env.TARO_APP_CLOUD_ENV_ID || ""
-    ),
-    __CLOUD_SERVICE_NAME__: JSON.stringify(
-      process.env.NODE_ENV === "production"
-        ? "api"
-        : process.env.TARO_APP_CLOUD_SERVICE_NAME || "api"
-    )
+    __API_BASE_URL__: JSON.stringify("https://api-368798-12-1425509748.sh.run.tcloudbase.com"),
+    __CLOUD_ENV_ID__: JSON.stringify("prod-d8gj7o7j36886a3ef"),
+    __CLOUD_SERVICE_NAME__: JSON.stringify("api")
   },
   mini: {},
   h5: {}

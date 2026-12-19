@@ -37,25 +37,6 @@ export const LoginModal = (props: LoginModalProps) => {
     setIsAgreementChecked((prev) => !prev);
   };
 
-  const chooseTestUser = async () => {
-    const roles = ["老板", "打手甲", "打手乙", "入驻申请人"];
-    const choice = await Taro.showActionSheet({ itemList: roles }).catch(() => null);
-    if (!choice) return;
-    setIsSubmitting(true);
-    try {
-      const code = "local-playmate-" + choice.tapIndex;
-      const data = await loginWithPhoneCode(code, code);
-      onLoginSuccess?.();
-      onClose();
-      await Taro.reLaunch({
-        url: data.role === "worker" ? "/pages/home-worker/index" : "/pages/home-user/index"
-      });
-    } catch (e) {
-      void Taro.showToast({ title: e instanceof Error ? e.message : "本地登录失败", icon: "none" });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
   const handleOpenAgreement = () => {
     void Taro.navigateTo({ url: "/pages/agreement/index" });
   };
@@ -126,15 +107,6 @@ export const LoginModal = (props: LoginModalProps) => {
           </View>
         </View>
 
-        {__APP_ENV__ === "development" &&
-          /^http:\/\/(127\.0\.0\.1|localhost):3000$/.test(__API_BASE_URL__) && (
-            <Button
-              disabled={isSubmitting || !isAgreementChecked}
-              onClick={() => void chooseTestUser()}
-            >
-              本地联调 · 选择身份
-            </Button>
-          )}
         <View className="loginModal__actions">
           <Button className="loginModal__btn loginModal__btn--ghost" onClick={onClose}>
             不同意

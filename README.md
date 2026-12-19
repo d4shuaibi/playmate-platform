@@ -16,11 +16,9 @@
 - ESLint 9 + Prettier 3
 - Ant Design 5（管理端）
 
-## 本地 MySQL 联调
+## 腾讯云联调
 
-在仓库根目录运行 docker compose up -d --wait mysql redis。MySQL 8.4 数据保存在独立卷中。services/api/.env 里的 DATABASE_URL 应连接 127.0.0.1:3306/playmate，密码和根目录 .env 中的 MYSQL_PASSWORD 一致。使用 MySQL 的 Prisma schema，通过 pnpm --filter @playmate/api exec prisma db push 同步开发库，不使用遗留的 PostgreSQL 迁移文件。
-
-分别运行 pnpm --filter @playmate/api dev、pnpm --filter @playmate/admin dev --host 127.0.0.1、pnpm --filter @playmate/mini dev:weapp。后台开发地址通过 apps/admin/.env.development.local 设置 VITE_API_BASE_URL=http://127.0.0.1:3000/api。微信开发者工具导入 apps/mini。在没有配置微信密钥及支付商户参数的本地开发环境中，登录弹窗可选择固定测试身份，支付走模拟流程。新库中的打手须先完成入驻审核。开发包仅限联调使用。
+管理后台和小程序共用腾讯云 API，无需启动本地数据库和后端。分别运行 pnpm --filter @playmate/admin dev 和 pnpm --filter @playmate/mini dev:weapp，微信开发者工具导入 apps/mini。小程序使用微信手机号授权登录。开发版的下单、支付和退款操作会影响真实业务，请谨慎操作。
 
 ## 快速开始
 
