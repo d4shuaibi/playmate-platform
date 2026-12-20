@@ -14,7 +14,7 @@ export type StoredFile = {
 export class FilesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // 仅供公开商品素材使用，按内容去重，避免反复提交产生相同的图片。
+  // 仅供公开展示的素材和头像使用，按内容去重，避免反复提交产生相同的图片。
   private imageType(buffer: Buffer) {
     if (!buffer.length || buffer.length > 5 * 1024 * 1024)
       throw new BadRequestException("图片需在 5 MB 以内");
@@ -55,7 +55,7 @@ export class FilesService {
       (await this.prisma.workerAccount.findFirst({ where, select: { id: true } }))
     );
   }
-  async saveProductImage(buffer: Buffer) {
+  async savePublicImage(buffer: Buffer) {
     const mimeType = this.imageType(buffer);
     const id = createHash("sha256").update(buffer).digest("hex");
     await this.prisma.productImage.upsert({
@@ -67,7 +67,7 @@ export class FilesService {
     return { id, mimeType };
   }
 
-  async readProductImage(id: string) {
+  async readPublicImage(id: string) {
     if (!/^[a-f0-9]{64}$/.test(id)) return null;
     return this.prisma.productImage.findUnique({
       where: { id },

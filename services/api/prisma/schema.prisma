@@ -262,6 +262,7 @@ model AdminAccount {
 }
 
 model BizOrder {
+  buyerReadState String? @db.VarChar(48)
   refundNo String?
   refundProviderId String?
   paymentAlert String?

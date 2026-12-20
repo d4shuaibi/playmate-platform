@@ -1,0 +1,263 @@
+.workerJoin {
+  background: #121416;
+  color: #e2e2e5;
+}
+
+.workerJoin--embedded {
+  height: 100%;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.workerJoin__scroll {
+  background-color: #121416;
+  flex: 1;
+  height: 0;
+}
+
+.workerJoin__topBar {
+  padding: 8px 16px 12px;
+  box-sizing: border-box;
+  background: #121416;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.workerJoin__topLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.workerJoin__iconBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: rgba(40, 42, 44, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.workerJoin__iconText {
+  font-size: 16px;
+  color: #d0bcff;
+}
+
+.workerJoin__topTitle {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+
+.workerJoin__content {
+  padding-top: 12px;
+}
+
+.workerJoin__hero {
+  margin: 0 16px 14px;
+  position: relative;
+  padding-left: 10px;
+}
+
+.workerJoin__heroAccent {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 4px;
+  height: 46px;
+  border-radius: 999px;
+  background: #d0bcff;
+}
+
+.workerJoin__heroTitleWrap,
+.workerJoin__heroDescWrap {
+  display: block;
+  width: 100%;
+}
+
+.workerJoin__heroTitle {
+  font-size: 24px;
+  line-height: 1.1;
+  font-weight: 900;
+}
+
+.workerJoin__heroDesc {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: rgba(203, 195, 215, 0.85);
+}
+
+.workerJoin__form {
+  margin: 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.workerJoin__field {
+  background: #1a1c1e;
+  border-radius: 16px;
+  padding: 14px 14px 12px;
+  box-sizing: border-box;
+}
+
+.workerJoin__label {
+  display: block;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+  color: #d0bcff;
+  text-transform: uppercase;
+}
+
+.workerJoin__input {
+  margin-top: 10px;
+  font-size: 18px;
+  color: #e2e2e5;
+}
+
+.workerJoin__input--phone {
+  margin-top: 0;
+}
+
+.workerJoin__placeholder {
+  color: rgba(203, 195, 215, 0.25);
+}
+
+.workerJoin__phoneRow {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.workerJoin__phonePrefix {
+  font-size: 18px;
+  color: rgba(203, 195, 215, 0.7);
+}
+
+.workerJoin__select {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.workerJoin__selectText {
+  font-size: 18px;
+  color: rgba(203, 195, 215, 0.45);
+}
+
+.workerJoin__selectText--active {
+  color: #e2e2e5;
+}
+
+.workerJoin__selectArrow {
+  color: rgba(203, 195, 215, 0.7);
+}
+
+.workerJoin__idCardRow {
+  margin-top: 10px;
+  display: flex;
+  gap: 12px;
+}
+
+.workerJoin__idCardBox {
+  flex: 1;
+  height: 96px;
+  border-radius: 12px;
+  border: 1px dashed rgba(208, 188, 255, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  overflow: hidden;
+  position: relative;
+}
+
+.workerJoin__idCardBoxIcon {
+  font-size: 22px;
+  color: rgba(208, 188, 255, 0.6);
+}
+
+.workerJoin__idCardBoxText {
+  font-size: 11px;
+  color: rgba(203, 195, 215, 0.55);
+}
+
+.workerJoin__idCardPreview {
+  width: 100%;
+  height: 100%;
+}
+
+.workerJoin__idCardBoxMask {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 4px 0;
+  text-align: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.workerJoin__idCardBoxMaskText {
+  font-size: 10px;
+  color: #f5f5f7;
+}
+
+.workerJoin__agreementHintWrap {
+  width: 100%;
+  margin-bottom: 14px;
+}
+
+.workerJoin__agreementHint {
+  display: block;
+  width: 100%;
+  padding: 0 8px;
+  box-sizing: border-box;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+  color: rgba(203, 195, 215, 0.55);
+}
+
+.workerJoin__footer {
+  padding: 18px 16px 24px;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+}
+
+.workerJoin--embedded .workerJoin__footer {
+  padding-bottom: 24px;
+}
+
+.workerJoin__submitBtn {
+  width: 100%;
+  height: 48px;
+  border-radius: 16px;
+  background: #373346;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.workerJoin__submitBtn--active {
+  background: linear-gradient(135deg, #d0bcff 0%, #a078ff 100%);
+}
+
+.workerJoin__submitBtnText {
+  font-size: 18px;
+  font-weight: 900;
+  color: #c2b9d6;
+  letter-spacing: 0.8px;
+}
+
+.workerJoin__submitBtn--active .workerJoin__submitBtnText {
+  color: #121416;
+}

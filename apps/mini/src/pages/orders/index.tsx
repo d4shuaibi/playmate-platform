@@ -6,7 +6,7 @@ import { ContactSupportFab } from "../../components/contact-support/ContactSuppo
 import { consumeOrdersTabIntent, peekOrdersTabIntent } from "../../utils/tab-nav";
 import { useTabBarSync } from "../../hooks/useTabBarSync";
 import { LoginModal } from "../../components/login-modal/LoginModal";
-import { fetchRefunds, markRefundsRead } from "../../services/refund-inbox";
+import { fetchRefunds, markOrdersRead } from "../../services/refund-inbox";
 import { getRole } from "../../utils/role";
 import { getToken } from "../../utils/session";
 import {
@@ -187,6 +187,7 @@ const OrdersPage = () => {
         const merged = append ? [...ordersRef.current, ...data.items] : data.items;
         ordersRef.current = merged;
         setOrders(merged);
+        if (activeTab !== "all") markOrdersRead(data.items);
         setHasMore(
           "total" in data &&
             typeof data.total === "number" &&
@@ -220,10 +221,6 @@ const OrdersPage = () => {
       requestId.current++;
     };
   }, [loadOrders]);
-
-  useEffect(() => {
-    if (!loading && activeTab === "refundAfterSale") markRefundsRead(orders);
-  }, [orders, loading, activeTab]);
 
   useDidShow(() => {
     const tab = consumeOrdersTabIntent();

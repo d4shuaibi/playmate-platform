@@ -13,6 +13,7 @@ export type MiniMePayload = {
   displayId: string;
   walletBalance: number;
   orderCounts: MiniOrderTabCounts;
+  unreadOrderCounts?: MiniOrderTabCounts;
 };
 
 let meCache: MiniMePayload | null = null;
@@ -29,23 +30,25 @@ export const peekMiniMe = () => {
 /**
  * 拉取当前登录用户「我的」聚合数据（资料、余额、订单统计）。
  */
-const loadMiniMe = async (): Promise<MiniMePayload> => {
+const loadMiniMe = async (fresh = false): Promise<MiniMePayload> => {
   const token = getToken() ?? "";
-  if (meTask && token === meToken) return meTask;
+  if (!fresh && meTask && token === meToken) return meTask;
 
+  if (token !== meToken) meCache = null;
   meToken = token;
-  meTask = (async () => {
-    const envelope = await request<MiniMePayload>(apiPaths.miniMe);
-    meCache = envelope.data;
-    meToken = token;
-    return envelope.data;
-  })().finally(() => {
-    meTask = null;
-  });
-  return meTask;
+  const task: Promise<MiniMePayload> = request<MiniMePayload>(apiPaths.miniMe)
+    .then((envelope) => {
+      if (meTask === task && meToken === token && getToken() === token) meCache = envelope.data;
+      return envelope.data;
+    })
+    .finally(() => {
+      if (meTask === task) meTask = null;
+    });
+  meTask = task;
+  return task;
 };
 
-export const fetchMiniMe = async (): Promise<MiniMePayload> => loadMiniMe();
+export const fetchMiniMe = async (fresh = false): Promise<MiniMePayload> => loadMiniMe(fresh);
 
 /**
  * 更新「我的」资料（昵称 / 头像），返回更新后的聚合数据。
@@ -135,7 +138,6 @@ const readErrorMessage = (error: unknown, fallback: string): string => {
  */
 const uploadAvatarViaCloud = async (tempFilePath: string): Promise<string> => {
   try {
-    Taro.cloud.init({ env: __CLOUD_ENV_ID__ });
     const uploaded = await Taro.cloud.uploadFile({
       cloudPath: `avatars/${Date.now()}-${Math.random().toString(36).slice(2, 10)}${avatarExt(tempFilePath)}`,
       filePath: tempFilePath,
@@ -175,7 +177,7 @@ export const uploadAvatar = async (tempFilePath: string): Promise<string> => {
     return ticket.accessUrl;
   }
 
-  // direct：本地联调回退，直传到容器内存存储
+  // direct：本地联调回退，由服务端持久化保存
   const token = getToken();
   const res = await Taro.uploadFile({
     url: `${miniEnv.apiBaseUrl}${apiPaths.miniMeAvatarUpload}`,

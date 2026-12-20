@@ -1,7 +1,7 @@
 import { View, Text, ScrollView, Image, Button, Form, Input } from "@tarojs/components";
 import type { BaseEventOrig } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import "./index.scss";
 import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
@@ -20,8 +20,10 @@ import {
 import { getRole, setRole } from "../../utils/role";
 import { getToken } from "../../utils/session";
 import { LoginModal } from "../../components/login-modal/LoginModal";
-import { unreadRefunds } from "../../services/refund-inbox";
+import { syncOrderReads, waitForOrderReads } from "../../services/refund-inbox";
 import type { MiniOrderTabCounts } from "../../services/orders";
+import WorkerJoinPage, { type WorkerJoinSubmitResult } from "../worker-join/WorkerJoinForm";
+import WorkerJoinProgressPage from "../worker-join-progress/WorkerJoinProgress";
 
 type MenuItem = {
   key: string;
@@ -70,25 +72,32 @@ const MePage = () => {
   );
   const [editingNickname, setEditingNickname] = useState(false);
   const [savingNickname, setSavingNickname] = useState(false);
+  const [avatarFailure, setAvatarFailure] = useState<{ url: string; src: string } | null>(null);
+  const [joinPanel, setJoinPanel] = useState<"loading" | "form" | "progress" | null>(null);
+  const [joinProgressSeed, setJoinProgressSeed] = useState<WorkerJoinSubmitResult | null>(null);
 
-  const [refundBadge, setRefundBadge] = useState<{ userId: string; count: number } | null>(null);
+  const loadId = useRef(0);
   const loadMe = useCallback(async () => {
+    const id = ++loadId.current;
     if (!getToken()) {
       setMeData(null);
       return;
     }
     try {
-      const data = await fetchMiniMe();
-      setMeData(data);
-      const total = data.orderCounts.refundAfterSale;
-      const count = await unreadRefunds(data.userId, total).catch(() => total);
-      setRefundBadge({ userId: data.userId, count });
+      await waitForOrderReads();
+      if (id !== loadId.current || !getToken()) return;
+      let data = await fetchMiniMe(true);
+      if (id !== loadId.current || !getToken()) return;
+      if (data.unreadOrderCounts && (await syncOrderReads(data.userId)))
+        data = await fetchMiniMe(true);
+      if (id === loadId.current && getToken()) setMeData(data);
     } catch {
-      setMeData((prev) => prev);
+      /* 加载失败不使用订单总数覆盖已读结果 */
     }
   }, []);
 
   useDidShow(() => {
+    setAvatarFailure(null);
     const nextLoggedIn = Boolean(getToken());
     const nextRole = getRole();
     setLoggedIn((prev) => (prev === nextLoggedIn ? prev : nextLoggedIn));
@@ -99,6 +108,8 @@ const MePage = () => {
 
   const handleLogout = () => {
     setEditingNickname(false);
+    ++loadId.current;
+    setJoinPanel(null);
     logoutMiniUser();
     setLoggedIn(false);
     setCurrentRole("user");
@@ -137,7 +148,8 @@ const MePage = () => {
             cancelText: "取消"
           });
           if (res.confirm) {
-            void Taro.navigateTo({ url: "/pages/worker-join/index" });
+            setJoinProgressSeed(null);
+            setJoinPanel("form");
           }
           return;
         }
@@ -173,17 +185,20 @@ const MePage = () => {
       void Taro.showToast({ title: "请先登录", icon: "none" });
       return;
     }
+    if (joinPanel) return;
+    setJoinPanel("loading");
     void (async () => {
       try {
         const progress = await fetchWorkerJoinProgress();
         if (!progress) {
-          void Taro.navigateTo({ url: "/pages/worker-join/index" });
+          setJoinProgressSeed(null);
+          setJoinPanel("form");
           return;
         }
-        void Taro.navigateTo({
-          url: `/pages/worker-join-progress/index?status=${encodeURIComponent(progress.status)}&ref=${encodeURIComponent(progress.refNo)}`
-        });
+        setJoinProgressSeed({ status: progress.status, refNo: progress.refNo });
+        setJoinPanel("progress");
       } catch (error) {
+        setJoinPanel(null);
         void Taro.showToast({
           title: error instanceof Error ? error.message : "打开入驻失败",
           icon: "none"
@@ -207,6 +222,7 @@ const MePage = () => {
         void Taro.showLoading({ title: "上传中", mask: true });
         const url = await uploadAvatar(tempPath);
         const data = await updateMiniProfile({ avatarUrl: url });
+        setAvatarFailure(null);
         setMeData(data);
         Taro.hideLoading();
         void Taro.showToast({ title: "头像已更新", icon: "success" });
@@ -259,11 +275,17 @@ const MePage = () => {
   };
 
   const avatarUrl = meData?.avatarUrl?.trim();
-  const avatarSrc = avatarUrl ? avatarDisplaySrc(avatarUrl) : "";
+  const avatarPrimary = avatarUrl ? avatarDisplaySrc(avatarUrl) : "";
+  const avatarSrc =
+    avatarUrl && avatarFailure?.url === avatarUrl
+      ? avatarFailure.src === avatarUrl
+        ? ""
+        : avatarUrl
+      : avatarPrimary;
   const nickname = loggedIn ? (meData?.nickname ?? "微信用户") : "未登录";
   const displayId = loggedIn ? (meData?.displayId ?? "") : "";
   const balanceText = loggedIn && meData ? formatBalanceText(meData.walletBalance) : "—";
-  const counts = meData?.orderCounts;
+  const counts = meData?.unreadOrderCounts ?? meData?.orderCounts;
 
   return (
     <View className={`mePage ${role === "worker" ? "mePage--workerBar" : ""}`}>
@@ -281,7 +303,11 @@ const MePage = () => {
                   {avatarSrc ? (
                     <Image
                       className="mePage__avatarImg"
+                      key={avatarSrc}
                       src={avatarSrc}
+                      onError={() => {
+                        if (avatarUrl) setAvatarFailure({ url: avatarUrl, src: avatarSrc });
+                      }}
                       mode="aspectFill"
                       aria-label="头像"
                     />
@@ -387,12 +413,7 @@ const MePage = () => {
           </View>
           <View className="mePage__stateRow">
             {ORDER_STATE_DEFS.map((item) => {
-              const refund = item.countKey === "refundAfterSale";
-              const n = refund
-                ? refundBadge && refundBadge.userId === meData?.userId
-                  ? refundBadge.count
-                  : 0
-                : (counts?.[item.countKey] ?? 0);
+              const n = counts?.[item.countKey] ?? 0;
               return (
                 <View
                   key={item.key}
@@ -452,7 +473,42 @@ const MePage = () => {
       </ScrollView>
 
       {role === "worker" ? <BottomBar role={role} activeKey="me" /> : null}
-      <ContactSupportFab from="me" role={role} />
+      {joinPanel ? null : <ContactSupportFab from="me" role={role} />}
+
+      <View className="mePage__joinPanel" style={{ display: joinPanel ? "block" : "none" }}>
+        {joinPanel === "loading" ? (
+          <View className="mePage__joinLoading">正在加载入驻资料…</View>
+        ) : null}
+        {joinPanel === "form" ? (
+          <WorkerJoinPage
+            embedded
+            onBack={() => setJoinPanel(null)}
+            onSubmitted={(result) => {
+              setJoinProgressSeed(result);
+              setJoinPanel("progress");
+            }}
+          />
+        ) : null}
+        {joinPanel === "progress" ? (
+          <WorkerJoinProgressPage
+            embedded
+            status={
+              joinProgressSeed?.status === "submitted" ||
+              joinProgressSeed?.status === "reviewing" ||
+              joinProgressSeed?.status === "approved" ||
+              joinProgressSeed?.status === "rejected"
+                ? joinProgressSeed.status
+                : "reviewing"
+            }
+            refNo={joinProgressSeed?.refNo}
+            onBack={() => setJoinPanel(null)}
+            onResubmit={() => {
+              setJoinProgressSeed(null);
+              setJoinPanel("form");
+            }}
+          />
+        ) : null}
+      </View>
 
       <LoginModal
         visible={loginOpen}

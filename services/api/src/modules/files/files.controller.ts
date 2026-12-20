@@ -128,7 +128,7 @@ export class FilesController {
     @UploadedFile() file?: { buffer: Buffer; originalname: string }
   ) {
     if (!file?.buffer.length) return { code: 400, message: "请选择商品图片", data: null };
-    const image = await this.filesService.saveProductImage(file.buffer);
+    const image = await this.filesService.savePublicImage(file.buffer);
     return {
       code: 0,
       message: "ok",
@@ -140,10 +140,10 @@ export class FilesController {
     };
   }
 
-  @Get("products/:id")
-  async productImage(@Param("id") id: string, @Res() res: Response) {
-    const image = await this.filesService.readProductImage(id);
-    if (!image) throw new NotFoundException("商品图片不存在");
+  @Get(["products/:id", "avatars/:id"])
+  async publicImage(@Param("id") id: string, @Res() res: Response) {
+    const image = await this.filesService.readPublicImage(id);
+    if (!image) throw new NotFoundException("图片不存在");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
     res.type(image.mimeType).send(Buffer.from(image.content));

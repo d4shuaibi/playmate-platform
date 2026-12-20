@@ -1,3 +1,7 @@
+page {
+  background-color: #0b0c10;
+}
+
 @import "../../components/bottom-bar/bottom-bar.scss";
 
 .mePage {
@@ -459,4 +463,22 @@
   font-size: 14px;
   font-weight: 700;
   color: rgba(252, 165, 165, 0.95);
+}
+
+.mePage__joinPanel {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  z-index: 100;
+  background: #121416;
+}
+
+.mePage__joinLoading {
+  padding: 32px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: #cbc3d7;
 }

@@ -1,3 +1,4 @@
+import { isTemporaryImage } from "../files/image-url";
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { MiniMeDto } from "./mini-me.dto";
@@ -33,6 +34,10 @@ export class MiniMeService {
     private readonly orderService: OrderService
   ) {}
 
+  markOrdersRead(userId: string, items: unknown) {
+    return this.orderService.markOrdersRead(userId, items);
+  }
+
   async getMe(userId: string): Promise<ApiEnvelope<MiniMeDto>> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
@@ -48,7 +53,7 @@ export class MiniMeService {
         ? (walletRaw as { toNumber: () => number }).toNumber()
         : Number(walletRaw);
 
-    const orderCounts = await this.orderService.getMiniOrderTabCounts(userId);
+    const summary = await this.orderService.getMiniOrderSummary(userId);
 
     return {
       code: 0,
@@ -59,7 +64,7 @@ export class MiniMeService {
         userId: user.id,
         displayId: formatDisplayId(user.id),
         walletBalance: Number.isFinite(walletBalance) ? walletBalance : 0,
-        orderCounts
+        ...summary
       }
     };
   }
@@ -86,6 +91,12 @@ export class MiniMeService {
       const url = input.avatarUrl.trim();
       if (!/^https?:\/\/.+/.test(url) || url.length > 2048) {
         return { code: 400, message: "头像地址不合法", data: null };
+      }
+      if (
+        isTemporaryImage(url) ||
+        /[?&](?:q-signature|x-cos-security-token|x-amz-signature|signature)=/i.test(url)
+      ) {
+        return { code: 400, message: "头像地址为临时链接，请重新上传", data: null };
       }
       data.avatarUrl = url;
     }

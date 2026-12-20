@@ -1,5 +1,5 @@
 import { Textarea, View, Text, ScrollView, Image } from "@tarojs/components";
-import { markRefundsRead } from "../../services/refund-inbox";
+import { markOrdersRead } from "../../services/refund-inbox";
 import Taro, { useRouter } from "@tarojs/taro";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "./index.scss";
@@ -112,7 +112,7 @@ const OrderDetailPage = () => {
       setLoading(true);
       const next = await fetchMiniOrderDetail(orderId);
       setDetail(next);
-      markRefundsRead([next]);
+      markOrdersRead([next]);
     } catch (error: unknown) {
       setDetail(null);
       void Taro.showToast({

@@ -34,6 +34,13 @@ export class MiniMeController {
     private readonly filesService: FilesService
   ) {}
 
+  @Post("orders/read")
+  async markOrdersRead(@Req() req: RequestWithMini, @Body() body: { items?: unknown }) {
+    const userId = req.miniAuth?.sub;
+    if (!userId) throw new UnauthorizedException();
+    return this.miniMeService.markOrdersRead(userId, body?.items);
+  }
+
   @Get()
   async getMe(@Req() req: RequestWithMini) {
     const userId = req.miniAuth?.sub;
@@ -58,7 +65,7 @@ export class MiniMeController {
   /**
    * POST /api/mini/me/avatar/upload-url
    * 返回对象存储直传凭证（mode=cos）；云存储不可用时返回 mode=direct，
-   * 由前端回退到 /api/mini/me/avatar/upload 内存直传（本地联调）。
+   * 由前端回退到 /api/mini/me/avatar/upload 持久化上传。
    */
   @Post("avatar/upload-url")
   async createAvatarUploadUrl(@Req() req: RequestWithMini, @Body() body: { filename?: string }) {
@@ -84,7 +91,7 @@ export class MiniMeController {
 
   /**
    * POST /api/mini/me/avatar/upload
-   * multipart/form-data: file=<binary>。仅本地联调（无云存储）回退使用，返回 { url }。
+   * multipart/form-data: file=<binary>。无云存储时写入持久化图片表，返回 { url }。
    */
   @Post("avatar/upload")
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: 5 * 1024 * 1024 } }))
@@ -96,15 +103,11 @@ export class MiniMeController {
     if (!req.miniAuth?.sub) throw new UnauthorizedException();
     if (!file) return { code: 400, message: "missing file", data: null };
 
-    const saved = this.filesService.saveFile({
-      buffer: file.buffer,
-      mimeType: file.mimetype || "application/octet-stream",
-      originalName: file.originalname || "avatar"
-    });
+    const saved = await this.filesService.savePublicImage(file.buffer);
     return {
       code: 0,
       message: "ok",
-      data: { url: `${resolvePublicBase(req)}/api/files/${encodeURIComponent(saved.id)}` }
+      data: { url: `${resolvePublicBase(req)}/api/files/avatars/${saved.id}` }
     };
   }
 }

@@ -9,4 +9,5 @@ export type MiniMeDto = {
   displayId: string;
   walletBalance: number;
   orderCounts: MiniOrderTabCounts;
+  unreadOrderCounts: MiniOrderTabCounts;
 };

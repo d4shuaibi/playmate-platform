@@ -1,0 +1,405 @@
+import { View, Text, Input, Picker, Image, ScrollView } from "@tarojs/components";
+import Taro from "@tarojs/taro";
+import { useEffect, useMemo, useState } from "react";
+import "./panel.scss";
+
+import {
+  applyWorkerJoin,
+  fetchWorkerAssessmentOptions,
+  uploadIdCardPhoto,
+  type WorkerAssessmentOption
+} from "../../services";
+import { getToken } from "../../utils/session";
+
+export type WorkerJoinSubmitResult = {
+  status: string;
+  refNo: string;
+};
+
+type WorkerJoinPageProps = {
+  embedded?: boolean;
+  onBack?: () => void;
+  onSubmitted?: (result: WorkerJoinSubmitResult) => void;
+};
+
+type JoinDraft = {
+  realName: string;
+  age: string;
+  phone: string;
+  idNo: string;
+  idCardFrontUrl: string;
+  idCardBackUrl: string;
+  assessmentType: string;
+};
+
+const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPageProps) => {
+  const menu = Taro.getMenuButtonBoundingClientRect();
+  const [submitting, setSubmitting] = useState(false);
+  const [assessmentOptions, setAssessmentOptions] = useState<WorkerAssessmentOption[]>([]);
+  const [optionsLoading, setOptionsLoading] = useState(true);
+  const [draft, setDraft] = useState<JoinDraft>({
+    realName: "",
+    age: "",
+    phone: "",
+    idNo: "",
+    idCardFrontUrl: "",
+    idCardBackUrl: "",
+    assessmentType: ""
+  });
+  const [preview, setPreview] = useState({ front: "", back: "" });
+  const [uploadingFront, setUploadingFront] = useState(false);
+  const [uploadingBack, setUploadingBack] = useState(false);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        setOptionsLoading(true);
+        const items = await fetchWorkerAssessmentOptions();
+        const filtered = items.filter((o) => !o.disabled);
+        setAssessmentOptions(filtered);
+        setDraft((prev) => {
+          const keep =
+            prev.assessmentType && filtered.some((option) => option.value === prev.assessmentType);
+          return {
+            ...prev,
+            assessmentType: keep ? prev.assessmentType : (filtered[0]?.value ?? "")
+          };
+        });
+      } catch (error: unknown) {
+        void Taro.showToast({
+          title: error instanceof Error ? error.message : "考核类型加载失败",
+          icon: "none"
+        });
+        setAssessmentOptions([]);
+      } finally {
+        setOptionsLoading(false);
+      }
+    })();
+  }, []);
+
+  const assessmentIndex = useMemo(() => {
+    const idx = assessmentOptions.findIndex((item) => item.value === draft.assessmentType);
+    return idx >= 0 ? idx : 0;
+  }, [draft.assessmentType, assessmentOptions]);
+
+  const selectedAssessmentLabel = useMemo(() => {
+    const selected = assessmentOptions.find((item) => item.value === draft.assessmentType);
+    return selected?.label ?? (optionsLoading ? "加载考核类型…" : "请选择考核类型");
+  }, [draft.assessmentType, assessmentOptions, optionsLoading]);
+
+  const canSubmit = useMemo(() => {
+    if (!draft.realName.trim()) return false;
+    if (!draft.age.trim()) return false;
+    if (!draft.phone.trim()) return false;
+    if (!draft.idNo.trim()) return false;
+    if (!draft.idCardFrontUrl.trim()) return false;
+    if (!draft.idCardBackUrl.trim()) return false;
+    if (!draft.assessmentType.trim()) return false;
+    if (assessmentOptions.length === 0) return false;
+    return true;
+  }, [draft, assessmentOptions.length]);
+
+  const handleChooseIdCardPhoto = (side: "front" | "back") => {
+    if (side === "front" ? uploadingFront : uploadingBack) return;
+    void (async () => {
+      try {
+        const chosen = await Taro.chooseImage({
+          count: 1,
+          sizeType: ["compressed"],
+          sourceType: ["album", "camera"]
+        });
+        const tempPath = chosen.tempFilePaths?.[0];
+        if (!tempPath) return;
+
+        if (side === "front") setUploadingFront(true);
+        else setUploadingBack(true);
+
+        const url = await uploadIdCardPhoto(tempPath, side);
+        setPreview((prev) => ({ ...prev, [side]: tempPath }));
+        setDraft((prev) => ({
+          ...prev,
+          [side === "front" ? "idCardFrontUrl" : "idCardBackUrl"]: url
+        }));
+      } catch (error) {
+        void Taro.showToast({
+          title: error instanceof Error ? error.message : "上传失败，请重试",
+          icon: "none"
+        });
+      } finally {
+        if (side === "front") setUploadingFront(false);
+        else setUploadingBack(false);
+      }
+    })();
+  };
+
+  const handleGoBack = () => {
+    if (embedded) {
+      onBack?.();
+      return;
+    }
+    const pages = Taro.getCurrentPages();
+    if (pages.length > 1) {
+      void Taro.navigateBack();
+      return;
+    }
+    void Taro.switchTab({ url: "/pages/me/index" });
+  };
+
+  const handleSubmit = () => {
+    if (!canSubmit) {
+      void Taro.showToast({ title: "请完善入驻资料", icon: "none" });
+      return;
+    }
+    if (!getToken()) {
+      void Taro.showToast({ title: "请先登录后再提交申请", icon: "none" });
+      return;
+    }
+    if (submitting) return;
+
+    setSubmitting(true);
+    void (async () => {
+      try {
+        const result = await applyWorkerJoin({
+          realName: draft.realName.trim(),
+          age: Number(draft.age),
+          phone: draft.phone.trim(),
+          idNo: draft.idNo.trim(),
+          idCardFrontUrl: draft.idCardFrontUrl.trim(),
+          idCardBackUrl: draft.idCardBackUrl.trim(),
+          assessmentType: draft.assessmentType.trim()
+        });
+        void Taro.showToast({ title: "已提交申请", icon: "none" });
+        if (embedded) {
+          onSubmitted?.({ status: result.status, refNo: result.refNo });
+          return;
+        }
+        void Taro.navigateTo({
+          url: `/pages/worker-join-progress/index?status=${encodeURIComponent(result.status)}&ref=${encodeURIComponent(result.refNo)}`
+        });
+      } catch (error) {
+        void Taro.showToast({
+          title: error instanceof Error ? error.message : "提交失败，请稍后重试",
+          icon: "none"
+        });
+      } finally {
+        setSubmitting(false);
+      }
+    })();
+  };
+
+  const pickerRange = assessmentOptions.map((item) => item.label);
+
+  const formBody = (
+    <>
+      <View className="workerJoin__content">
+        <View className="workerJoin__hero">
+          <View className="workerJoin__heroAccent" />
+          <View className="workerJoin__heroTitleWrap">
+            <Text className="workerJoin__heroTitle">入驻资料填写</Text>
+          </View>
+          <View className="workerJoin__heroDescWrap">
+            <Text className="workerJoin__heroDesc">
+              请确保提交信息的真实性，我们将于 24 小时内完成审核。
+            </Text>
+          </View>
+        </View>
+
+        <View className="workerJoin__form">
+          <View className="workerJoin__field">
+            <Text className="workerJoin__label">真实姓名</Text>
+            <Input
+              id="worker-join-realName"
+              name="realName"
+              className="workerJoin__input"
+              type="text"
+              value={draft.realName}
+              onInput={(e) =>
+                setDraft((prev) => ({ ...prev, realName: String(e.detail.value ?? "") }))
+              }
+              placeholder="请输入姓名"
+              placeholderClass="workerJoin__placeholder"
+              aria-label="输入真实姓名"
+            />
+          </View>
+
+          <View className="workerJoin__field">
+            <Text className="workerJoin__label">年龄</Text>
+            <Input
+              id="worker-join-age"
+              name="age"
+              className="workerJoin__input"
+              type="number"
+              value={draft.age}
+              onInput={(e) => setDraft((prev) => ({ ...prev, age: String(e.detail.value ?? "") }))}
+              placeholder="请输入您的真实年龄"
+              placeholderClass="workerJoin__placeholder"
+              aria-label="输入年龄"
+            />
+          </View>
+
+          <View className="workerJoin__field">
+            <Text className="workerJoin__label">手机号码</Text>
+            <View className="workerJoin__phoneRow">
+              <Text className="workerJoin__phonePrefix">+86</Text>
+              <Input
+                id="worker-join-phone"
+                name="phone"
+                className="workerJoin__input workerJoin__input--phone"
+                type="text"
+                value={draft.phone}
+                onInput={(e) =>
+                  setDraft((prev) => ({ ...prev, phone: String(e.detail.value ?? "") }))
+                }
+                placeholder="请输入手机号"
+                placeholderClass="workerJoin__placeholder"
+                aria-label="输入手机号码"
+              />
+            </View>
+          </View>
+
+          <View className="workerJoin__field">
+            <Text className="workerJoin__label">身份证号</Text>
+            <Input
+              id="worker-join-idNo"
+              name="idNo"
+              className="workerJoin__input"
+              type="idcard"
+              value={draft.idNo}
+              onInput={(e) => setDraft((prev) => ({ ...prev, idNo: String(e.detail.value ?? "") }))}
+              placeholder="请输入18位身份证号码"
+              placeholderClass="workerJoin__placeholder"
+              aria-label="输入身份证号"
+            />
+          </View>
+
+          <View className="workerJoin__field">
+            <Text className="workerJoin__label">身份证照片</Text>
+            <View className="workerJoin__idCardRow">
+              <View
+                className="workerJoin__idCardBox"
+                onClick={() => handleChooseIdCardPhoto("front")}
+                aria-label="上传身份证正面照片"
+              >
+                {draft.idCardFrontUrl ? (
+                  <>
+                    <Image
+                      className="workerJoin__idCardPreview"
+                      src={preview.front}
+                      mode="aspectFill"
+                    />
+                    <View className="workerJoin__idCardBoxMask">
+                      <Text className="workerJoin__idCardBoxMaskText">
+                        {uploadingFront ? "上传中..." : "重新上传"}
+                      </Text>
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <Text className="workerJoin__idCardBoxIcon">+</Text>
+                    <Text className="workerJoin__idCardBoxText">
+                      {uploadingFront ? "上传中..." : "身份证正面"}
+                    </Text>
+                  </>
+                )}
+              </View>
+              <View
+                className="workerJoin__idCardBox"
+                onClick={() => handleChooseIdCardPhoto("back")}
+                aria-label="上传身份证反面照片"
+              >
+                {draft.idCardBackUrl ? (
+                  <>
+                    <Image
+                      className="workerJoin__idCardPreview"
+                      src={preview.back}
+                      mode="aspectFill"
+                    />
+                    <View className="workerJoin__idCardBoxMask">
+                      <Text className="workerJoin__idCardBoxMaskText">
+                        {uploadingBack ? "上传中..." : "重新上传"}
+                      </Text>
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <Text className="workerJoin__idCardBoxIcon">+</Text>
+                    <Text className="workerJoin__idCardBoxText">
+                      {uploadingBack ? "上传中..." : "身份证反面"}
+                    </Text>
+                  </>
+                )}
+              </View>
+            </View>
+          </View>
+
+          <View className="workerJoin__field">
+            <Text className="workerJoin__label">考核类型</Text>
+            <Picker
+              mode="selector"
+              range={pickerRange.length > 0 ? pickerRange : ["暂无选项"]}
+              value={pickerRange.length > 0 ? assessmentIndex : 0}
+              disabled={pickerRange.length === 0}
+              onChange={(e) => {
+                const index = Number(e.detail.value);
+                const option = assessmentOptions[index];
+                setDraft((prev) => ({ ...prev, assessmentType: option?.value ?? "" }));
+              }}
+            >
+              <View className="workerJoin__select">
+                <Text
+                  className={`workerJoin__selectText ${
+                    draft.assessmentType ? "workerJoin__selectText--active" : ""
+                  }`}
+                >
+                  {selectedAssessmentLabel}
+                </Text>
+                <Text className="workerJoin__selectArrow">⌄</Text>
+              </View>
+            </Picker>
+          </View>
+        </View>
+      </View>
+
+      <View className="workerJoin__footer">
+        <View className="workerJoin__agreementHintWrap">
+          <Text className="workerJoin__agreementHint">
+            点击提交即表示您同意《打手服务协议》及《隐私条款》，我们将严格保护您的个人隐私安全。
+          </Text>
+        </View>
+        <View
+          className={`workerJoin__submitBtn ${canSubmit && !submitting ? "workerJoin__submitBtn--active" : ""}`}
+          onClick={handleSubmit}
+          aria-label="提交打手入驻申请"
+        >
+          <Text className="workerJoin__submitBtnText">{submitting ? "提交中..." : "提交申请"}</Text>
+        </View>
+      </View>
+    </>
+  );
+
+  return (
+    <View className={`workerJoin ${embedded ? "workerJoin--embedded" : ""}`}>
+      <View
+        className="workerJoin__topBar"
+        style={embedded ? undefined : { paddingTop: Math.max(8, menu.top || 0) + "px" }}
+      >
+        <View className="workerJoin__topLeft">
+          <View className="workerJoin__iconBtn" onClick={handleGoBack} aria-label="返回上一页">
+            <Text className="workerJoin__iconText">←</Text>
+          </View>
+          <Text className="workerJoin__topTitle">打手入驻</Text>
+        </View>
+      </View>
+
+      {embedded ? (
+        <ScrollView className="workerJoin__scroll" scrollY enhanced showScrollbar={false}>
+          {formBody}
+        </ScrollView>
+      ) : (
+        formBody
+      )}
+    </View>
+  );
+};
+
+export default WorkerJoinPage;

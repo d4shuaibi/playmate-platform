@@ -1,7 +1,8 @@
 import { ConflictException, Injectable, Logger } from "@nestjs/common";
 import { createHash, randomBytes } from "crypto";
-import type { BizOrder, Prisma } from "@prisma/client";
+import type { BizOrder } from "@prisma/client";
 import {
+  Prisma,
   BizOrderStatus,
   BizRefundStatus,
   WorkerAccountOperationalStatus,
@@ -576,16 +577,53 @@ export class OrderService {
   }
 
   /** 小程序「我的」页：当前用户订单 Tab 聚合数量 */
-  public async getMiniOrderTabCounts(userId: string): Promise<MiniOrderTabCounts> {
+  public async getMiniOrderSummary(userId: string) {
     const rows = await this.prisma.bizOrder.findMany({
       where: { userId },
-      select: { status: true, refundStatus: true }
+      select: { status: true, refundStatus: true, buyerReadState: true }
     });
-    const mine = rows.map((r) => ({
-      status: toOrderStatus(r.status),
-      refundStatus: toRefundStatus(r.refundStatus)
-    }));
-    return this.buildMiniTabCounts(mine);
+    const unread = rows.filter(
+      ({ status, refundStatus, buyerReadState }) =>
+        buyerReadState !==
+        (refundStatus === "pending" || refundStatus === "approved"
+          ? refundStatus
+          : status + ":" + refundStatus)
+    );
+    return {
+      orderCounts: this.buildMiniTabCounts(rows),
+      unreadOrderCounts: this.buildMiniTabCounts(unread)
+    };
+  }
+
+  public async markOrdersRead(userId: string, items: unknown) {
+    if (!Array.isArray(items) || !items.length || items.length > 100)
+      return { code: 400, message: "无效的订单列表", data: null };
+    const filters: Prisma.Sql[] = [];
+    for (const item of items) {
+      const id = item?.id;
+      const state = item?.state;
+      if (
+        typeof id !== "string" ||
+        !id ||
+        id.length > 191 ||
+        typeof state !== "string" ||
+        !/^(pending|approved|(pendingPay|pendingTake|serving|pendingDone):(none|rejected))$/.test(
+          state
+        )
+      )
+        return { code: 400, message: "无效的订单状态", data: null };
+      const [status, refund] = state.split(":");
+      filters.push(
+        refund
+          ? Prisma.sql`(id = ${id} AND status = ${status} AND refundStatus = ${refund})`
+          : Prisma.sql`(id = ${id} AND refundStatus = ${status})`
+      );
+    }
+    // 仅写已读标记，避免更新履约并发控制用的 updatedAt。
+    await this.prisma.$executeRaw`UPDATE biz_orders
+      SET buyerReadState = IF(refundStatus IN ('pending','approved'),refundStatus,CONCAT(status, ':', refundStatus))
+      WHERE userId = ${userId} AND (${Prisma.join(filters, " OR ")})`;
+    return { code: 0, message: "ok", data: null };
   }
 
   /** 小程序：当前用户订单列表 + Tab 数量 */
@@ -800,7 +838,7 @@ export class OrderService {
       return { code: 400, message: "订单尚未支付或无可退款金额", data: null };
     }
 
-    await this.transition(row, { refundStatus: BizRefundStatus.pending });
+    await this.transition(row, { refundStatus: BizRefundStatus.pending, buyerReadState: null });
 
     return { code: 0, message: "ok", data: { success: true } };
   }
@@ -916,7 +954,7 @@ export class OrderService {
 
     const rejected = await this.prisma.bizOrder.updateMany({
       where: { id: orderId, refundStatus: "pending", refundNo: null },
-      data: { refundStatus: "rejected" }
+      data: { refundStatus: "rejected", buyerReadState: null }
     });
     if (!rejected.count) return { code: 409, message: "已发起退款，不能驳回", data: null };
     return this.getOrder(orderId);
