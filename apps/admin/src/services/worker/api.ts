@@ -12,6 +12,40 @@ const buildUrl = (path: string) => {
   return `${appEnv.apiBaseUrl}${path}`;
 };
 
+export async function uploadDocument(token: string, userId: string, file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  return unwrapEnvelope<{ url: string }>(
+    await fetch(buildUrl("/files/documents/" + encodeURIComponent(userId)), {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      body
+    })
+  );
+}
+
+export async function documentPreview(token: string, ref?: string) {
+  if (!ref) return "";
+  const legacy = ref.match(/\/api\/files\/cos\/([\w-]+)$/);
+  const id = legacy
+    ? "legacy/" + legacy[1]
+    : ref.startsWith("private:")
+      ? encodeURIComponent(ref.slice(8))
+      : "";
+  if (!id) return "";
+  const response = await fetch(buildUrl("/files/documents/" + id), {
+    headers: { Authorization: "Bearer " + token },
+    cache: "no-store"
+  });
+  if (!response.ok) return "";
+  const blob = await response.blob();
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+    reader.onerror = () => reject(new Error("证件预览失败"));
+    reader.readAsDataURL(blob);
+  });
+}
 const ensureAccessToken = (accessToken?: string) => {
   if (accessToken && accessToken.trim()) return accessToken;
   const session = getAdminAuthSession();

@@ -5,8 +5,8 @@ services:
     environment:
       MYSQL_DATABASE: playmate
       MYSQL_USER: playmate
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-playmate}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-playmate-root}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?required}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?required}
     ports:
       - "127.0.0.1:3306:3306"
     volumes:
@@ -37,7 +37,7 @@ services:
       NODE_ENV: production
       PORT: "3000"
       HOST: "0.0.0.0"
-      DATABASE_URL: mysql://playmate:${MYSQL_PASSWORD:-playmate}@mysql:3306/playmate
+      DATABASE_URL: mysql://playmate:${MYSQL_PASSWORD:?required}@mysql:3306/playmate
       REDIS_URL: redis://redis:6379
     depends_on:
       mysql:

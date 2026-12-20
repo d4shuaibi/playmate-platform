@@ -66,7 +66,7 @@ export class CosStorageService {
       !data.cos_file_id ||
       !data.file_id
     ) {
-      this.logger.warn(`uploadfile failed: ${JSON.stringify(data)}`);
+      this.logger.warn(`uploadfile failed: ${data.errcode ?? "unknown"}`);
       throw new Error(data.errmsg ?? "获取对象存储上传凭证失败");
     }
 
@@ -104,7 +104,7 @@ export class CosStorageService {
 
     const item = data.file_list?.[0];
     if ((typeof data.errcode === "number" && data.errcode !== 0) || !item?.download_url) {
-      this.logger.warn(`batchdownloadfile failed: ${JSON.stringify(data)}`);
+      this.logger.warn(`batchdownloadfile failed: ${data.errcode ?? "unknown"}`);
       throw new Error(item?.errmsg ?? data.errmsg ?? "获取对象存储下载链接失败");
     }
 

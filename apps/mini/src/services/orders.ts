@@ -54,6 +54,7 @@ export type MiniOrder = {
   createdBy: string;
   userId: string;
   productId: string;
+  refundProcessing?: boolean;
   refundStatus: MiniRefundStatus;
   assignedWorkerId: string;
   assignedAt: string;
@@ -117,6 +118,7 @@ export const fetchMiniOrderDetail = async (orderId: string): Promise<MiniOrder> 
 
 /** 创建订单（待付款），返回完整订单 */
 export const createMiniOrder = async (body: {
+  requestId: string;
   productId: string;
   gameId: string;
   region: string;

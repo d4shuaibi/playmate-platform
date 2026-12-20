@@ -121,6 +121,16 @@ model ProductCategory {
   products Product[]
 }
 
+/// 实名证件独立于公共素材，只允许有权限的后台人员读取。
+model PrivateDocument {
+  id String @id @default(uuid())
+  ownerId String
+  mimeType String
+  content Bytes @db.LongBlob
+  createdAt DateTime @default(now())
+  @@index([ownerId])
+}
+
 /// COS 未启用时保存商品公开图片，列表查询只读取 URL。
 model ProductImage {
   id String @id @db.Char(64)
@@ -252,6 +262,9 @@ model AdminAccount {
 }
 
 model BizOrder {
+  refundNo String?
+  refundProviderId String?
+  paymentAlert String?
   gameId String @default("")
   region String @default("")
   note String @default("") @db.VarChar(300)

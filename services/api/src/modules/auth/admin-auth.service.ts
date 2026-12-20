@@ -139,12 +139,14 @@ export class AdminAuthService {
   private readonly tokenSecret =
     process.env.ADMIN_JWT_SECRET?.trim() ||
     process.env.JWT_SECRET?.trim() ||
-    "dev-playmate-admin-jwt";
+    (process.env.NODE_ENV === "production" ? "" : "dev-playmate-admin-jwt");
 
   private readonly challenges = new Map<string, ChallengeRecord>();
   private readonly refreshTokens = new Map<string, RefreshRecord>();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {
+    if (!this.tokenSecret) throw new Error("请配置 ADMIN_JWT_SECRET 或 JWT_SECRET");
+  }
 
   private resolveRolePermissions(role: AdminRole): AdminPermission[] {
     if (role === "owner") {

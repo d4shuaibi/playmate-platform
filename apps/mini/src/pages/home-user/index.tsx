@@ -99,14 +99,19 @@ const UserHomePage = () => {
     })();
   }, []);
 
+  const [retry, reload] = useState(0);
+  const [loadState, load] = useState("loading");
   useEffect(() => {
     let current = true;
+    load("loading");
+    setServices([]);
     void (async () => {
       try {
         const items = await fetchMiniProducts({
           categoryId: activeTypeKey === "all" ? undefined : activeTypeKey
         });
         if (!current) return;
+        load("ready");
         setServices(
           items.map((item, index) => {
             const coverClassName =
@@ -139,6 +144,8 @@ const UserHomePage = () => {
           })
         );
       } catch (error) {
+        if (!current) return;
+        load("error");
         void Taro.showToast({
           title: error instanceof Error ? error.message : "加载服务失败",
           icon: "none"
@@ -148,7 +155,7 @@ const UserHomePage = () => {
     return () => {
       current = false;
     };
-  }, [activeTypeKey]);
+  }, [activeTypeKey, retry]);
 
   const [sort, sortBy] = useState("综合");
   const visibleServices = useMemo(
@@ -350,12 +357,39 @@ const UserHomePage = () => {
           </View>
         </ScrollView>
 
-        <View className="flow-links">
-          {["综合", "销量", "价格↑", "价格↓"].map((k) => (
-            <Text key={k} className={sort === k ? "flow-active" : ""} onClick={() => sortBy(k)}>
-              {k}
-            </Text>
-          ))}
+        <View className="userHome__sortBar">
+          {["综合", "销量", "价格"].map((label) => {
+            const price = label === "价格";
+            const active = price ? sort.startsWith("价格") : sort === label;
+            const next = price ? (sort === "价格↑" ? "价格↓" : "价格↑") : label;
+            return (
+              <View
+                key={label}
+                className={
+                  active ? "userHome__sortItem userHome__sortItem--active" : "userHome__sortItem"
+                }
+                role="button"
+                aria-label={price ? "按价格" + (next === "价格↑" ? "升序" : "降序") : label}
+                onClick={() => sortBy(next)}
+              >
+                <Text>{label}</Text>
+                {price && (
+                  <View className="userHome__sortArrows">
+                    <View
+                      className={
+                        sort === "价格↑" ? "userHome__up userHome__arrowOn" : "userHome__up"
+                      }
+                    />
+                    <View
+                      className={
+                        sort === "价格↓" ? "userHome__down userHome__arrowOn" : "userHome__down"
+                      }
+                    />
+                  </View>
+                )}
+              </View>
+            );
+          })}
         </View>
         <View className="userHome__cardGrid">
           {visibleServices.map((service) => (
@@ -370,9 +404,18 @@ const UserHomePage = () => {
                   <Image
                     className="userHome__serviceImage"
                     src={service.imageUrl}
+                    onError={() =>
+                      setServices((list) =>
+                        list.map((item) =>
+                          item.id === service.id ? { ...item, imageUrl: "" } : item
+                        )
+                      )
+                    }
                     mode="aspectFill"
                   />
-                ) : null}
+                ) : (
+                  <Text>暂无图片</Text>
+                )}
                 <Text className={`userHome__coverChip ${service.chipClassName}`}>
                   {service.chip}
                 </Text>
@@ -388,7 +431,18 @@ const UserHomePage = () => {
           ))}
           {visibleServices.length === 0 ? (
             <View className="userHome__emptyState">
-              <Text className="userHome__emptyStateText">暂无该分类服务，试试其他筛选项</Text>
+              <Text
+                className="userHome__emptyStateText"
+                onClick={() => {
+                  if (loadState === "error") reload((v) => v + 1);
+                }}
+              >
+                {loadState === "error"
+                  ? "加载失败，点击重试"
+                  : loadState === "loading"
+                    ? "加载中…"
+                    : "暂无该分类服务，试试其他筛选项"}
+              </Text>
             </View>
           ) : null}
         </View>

@@ -189,6 +189,14 @@ export class WorkerService {
     };
   }
 
+  private async ownsDocument(ownerId: string, ref: string) {
+    if (!ref.startsWith("private:")) return false;
+    return !!(await this.prisma.privateDocument.findFirst({
+      where: { id: ref.slice(8), ownerId },
+      select: { id: true }
+    }));
+  }
+
   async submitApplication(input: {
     userId: string;
     realName: string;
@@ -217,6 +225,11 @@ export class WorkerService {
       return { code: 400, message: "Invalid assessmentType", data: null };
     }
 
+    if (
+      !(await this.ownsDocument(input.userId, idCardFrontUrl)) ||
+      !(await this.ownsDocument(input.userId, idCardBackUrl))
+    )
+      return { code: 400, message: "请重新上传本人的证件照片", data: null };
     const existed = await this.prisma.workerJoinApplication.findFirst({
       where: { userId: input.userId },
       orderBy: { updatedAt: "desc" }
@@ -470,6 +483,11 @@ export class WorkerService {
     const account = await this.prisma.workerAccount.findUnique({ where: { id } });
     if (!account) return { code: 404, message: "Worker not found", data: null };
 
+    for (const field of ["idCardFrontUrl", "idCardBackUrl"] as const) {
+      const ref = input[field]?.trim();
+      if (ref && ref !== account[field] && !(await this.ownsDocument(account.userId, ref)))
+        return { code: 400, message: "证件照片无效", data: null };
+    }
     const row = await this.prisma.workerAccount.update({
       where: { id },
       data: {

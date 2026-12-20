@@ -12,6 +12,7 @@ export default function Checkout() {
     [accepted, agree] = useState(false),
     [error, fail] = useState("");
   const lock = useRef(false);
+  const requestId = useRef(Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
   useEffect(() => {
     fetchMiniProductDetail(id)
       .then(set)
@@ -24,6 +25,7 @@ export default function Checkout() {
     lock.current = true;
     try {
       const order = await createMiniOrder({
+        requestId: requestId.current,
         productId: p.id,
         price: p.price,
         rules: p.rules,

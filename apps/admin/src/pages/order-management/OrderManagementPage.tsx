@@ -234,6 +234,8 @@ export const OrderManagementPage = () => {
       key: "status",
       width: 120,
       render: (status: OrderStatus, row) => {
+        if (row.paymentAlert) return <Tag color="error">{row.paymentAlert}</Tag>;
+        if (row.refundProcessing) return <Tag color="warning">退款处理中</Tag>;
         if (row.refundStatus === "pending") return <Tag color="warning">退款待处理</Tag>;
         if (row.refundStatus === "approved") return <Tag color="error">已退款</Tag>;
         return (

@@ -93,9 +93,16 @@ export const OrderDetailPage = () => {
       const action = decision === "approve" ? requestApproveRefund : requestRejectRefund;
       const updated = await action(accessToken, detail.id);
       setDetail(updated);
-      message.success(decision === "approve" ? "已通过退款" : "已驳回退款申请");
+      message.success(
+        decision === "reject"
+          ? "已驳回退款申请"
+          : updated.refundStatus === "approved"
+            ? "已退款"
+            : "退款处理中，请稍后核对"
+      );
     } catch (error) {
       message.error(error instanceof Error ? error.message : "操作失败");
+      loadDetail();
     } finally {
       setRefundSubmitting(false);
     }
@@ -161,7 +168,9 @@ export const OrderDetailPage = () => {
                 <Space>
                   {detail.refundStatus !== "none" ? (
                     <Tag color={refundStatusColorMap[detail.refundStatus]}>
-                      {refundStatusLabelMap[detail.refundStatus]}
+                      {detail.refundProcessing
+                        ? "退款处理中"
+                        : refundStatusLabelMap[detail.refundStatus]}
                     </Tag>
                   ) : null}
                   {detail.refundStatus !== "pending" && detail.refundStatus !== "approved" && (
@@ -196,21 +205,24 @@ export const OrderDetailPage = () => {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <Typography.Text className="text-amber-700">
-                      用户已申请退款，通过将原路退款并取消订单。
+                      {detail.refundProcessing
+                        ? "退款已发起，等待微信确认。结果不明时请核对原单。"
+                        : "用户已申请退款，微信确认退款成功后取消订单。"}
                     </Typography.Text>
                     <Space>
                       <Popconfirm
-                        title="通过退款"
-                        description="将调用微信退款并把订单置为已取消，确认通过？"
+                        title={detail.refundProcessing ? "核对原退款单" : "通过退款"}
+                        description="将查询或提交原单退款，确认继续？"
                         okText="确认通过"
                         cancelText="取消"
                         onConfirm={() => void handleRefundDecision("approve")}
                       >
                         <Button type="primary" danger loading={refundSubmitting}>
-                          通过退款
+                          {detail.refundProcessing ? "核对退款" : "通过退款"}
                         </Button>
                       </Popconfirm>
                       <Button
+                        disabled={detail.refundProcessing}
                         onClick={() => void handleRefundDecision("reject")}
                         loading={refundSubmitting}
                       >
@@ -290,7 +302,9 @@ export const OrderDetailPage = () => {
                     <Descriptions.Item label="实付金额">{`¥${detail.paidAmount.toFixed(2)}`}</Descriptions.Item>
                     <Descriptions.Item label="支付方式">{detail.payMethod}</Descriptions.Item>
                     <Descriptions.Item label="退款状态">
-                      {refundStatusLabelMap[detail.refundStatus]}
+                      {detail.refundProcessing
+                        ? "退款处理中"
+                        : refundStatusLabelMap[detail.refundStatus]}
                     </Descriptions.Item>
                     <Descriptions.Item label="下单时间">{detail.createdAt}</Descriptions.Item>
                     <Descriptions.Item label="创建人">

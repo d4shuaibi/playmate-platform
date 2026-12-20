@@ -40,14 +40,16 @@ export const fetchMiniProductCategories = async () => {
   return res.data.items;
 };
 
+type MiniProductCard = Omit<MiniProduct, "rules" | "badges" | "notices" | "titleAccent">;
 export const fetchMiniProducts = async (params?: { keyword?: string; categoryId?: string }) => {
   const search = new QueryParams();
+  search.set("view", "card");
   if (params?.keyword?.trim()) search.set("keyword", params.keyword.trim());
   if (params?.categoryId?.trim()) search.set("categoryId", params.categoryId.trim());
-  const items: MiniProduct[] = [];
+  const items: MiniProductCard[] = [];
   for (let page = 1; ; page++) {
     search.set("page", String(page));
-    const { data } = await request<{ items: MiniProduct[]; total: number }>(
+    const { data } = await request<{ items: MiniProductCard[]; total: number }>(
       apiPaths.miniProducts + "?" + search.toString(),
       { skipAuth: true }
     );

@@ -35,6 +35,7 @@ const WorkerJoinPage = () => {
     idCardBackUrl: "",
     assessmentType: ""
   });
+  const [preview, setPreview] = useState({ front: "", back: "" });
   const [uploadingFront, setUploadingFront] = useState(false);
   const [uploadingBack, setUploadingBack] = useState(false);
 
@@ -103,6 +104,7 @@ const WorkerJoinPage = () => {
         else setUploadingBack(true);
 
         const url = await uploadIdCardPhoto(tempPath, side);
+        setPreview((prev) => ({ ...prev, [side]: tempPath }));
         setDraft((prev) => ({
           ...prev,
           [side === "front" ? "idCardFrontUrl" : "idCardBackUrl"]: url
@@ -261,7 +263,7 @@ const WorkerJoinPage = () => {
                   <>
                     <Image
                       className="workerJoin__idCardPreview"
-                      src={draft.idCardFrontUrl}
+                      src={preview.front}
                       mode="aspectFill"
                     />
                     <View className="workerJoin__idCardBoxMask">
@@ -288,7 +290,7 @@ const WorkerJoinPage = () => {
                   <>
                     <Image
                       className="workerJoin__idCardPreview"
-                      src={draft.idCardBackUrl}
+                      src={preview.back}
                       mode="aspectFill"
                     />
                     <View className="workerJoin__idCardBoxMask">

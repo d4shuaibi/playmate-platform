@@ -1,5 +1,5 @@
 import { ConflictException, Injectable, Logger } from "@nestjs/common";
-import { randomBytes } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import type { BizOrder, Prisma } from "@prisma/client";
 import {
   BizOrderStatus,
@@ -202,6 +202,8 @@ const mapRowToOrder = (row: BizOrder & { user?: CreatorUser }): Order => {
     creatorName: resolveCreatorName(row.user ?? null),
     userId: row.userId ?? "",
     productId: row.productId ?? "",
+    refundProcessing: !!row.refundNo && row.refundStatus === "pending",
+    paymentAlert: row.paymentAlert,
     refundStatus: toRefundStatus(row.refundStatus),
     assignedWorkerId: row.assignedWorkerId ?? "",
     assignedAt: row.assignedAt,
@@ -633,7 +635,7 @@ export class OrderService {
       this.prisma.bizOrder.count({ where: listWhere }),
       this.prisma.bizOrder.findMany({
         where: listWhere,
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: (page - 1) * pageSize,
         take: pageSize
       })
@@ -670,12 +672,46 @@ export class OrderService {
       return { code: 400, message: "请填写游戏ID、区服并确认服务规则", data: null };
     if (!trimmedId) return { code: 400, message: "productId is required", data: null };
 
+    if (input.quantity !== undefined && input.quantity !== 1)
+      return { code: 400, message: "每次只能购买一份服务", data: null };
+    const requestId = clean(input.requestId);
+    if (requestId && !/^[a-zA-Z0-9_-]{8,80}$/.test(requestId))
+      return { code: 400, message: "下单标识无效", data: null };
+    const orderId =
+      "o-" +
+      (requestId
+        ? createHash("sha256")
+            .update(JSON.stringify([userId, requestId]))
+            .digest("hex")
+            .slice(0, 28)
+        : randomBytes(8).toString("hex"));
+    const existing = async () => {
+      const old = await this.prisma.bizOrder.findUnique({ where: { id: orderId } });
+      if (!old) return null;
+      if (
+        old.userId !== userId ||
+        old.productId !== trimmedId ||
+        old.gameId !== gameId ||
+        old.region !== region ||
+        old.note !== note ||
+        Number(old.amount) !== input.price ||
+        old.rules !== input.rules
+      )
+        throw new ConflictException("此次提交已创建订单，请在我的订单中查看");
+      return { code: 0 as const, message: "ok", data: mapRowToOrder(old) };
+    };
+    if (requestId) {
+      const previous = await existing();
+      if (previous) return previous;
+    }
     const productEnvelope = await this.productService.getProduct(trimmedId);
     if (productEnvelope.code !== 0 || !productEnvelope.data) {
       return { code: productEnvelope.code, message: productEnvelope.message, data: null };
     }
     const product = productEnvelope.data;
     if (
+      !Number.isFinite(product.price) ||
+      product.price <= 0 ||
       product.soldOut ||
       product.status !== "enabled" ||
       product.price !== input.price ||
@@ -684,7 +720,6 @@ export class OrderService {
       return { code: 400, message: "商品已售罄或信息变更，请刷新确认", data: null };
     }
 
-    const orderId = `o-${randomBytes(8).toString("hex")}`;
     const packageTag = product.badges[0] ?? product.categoryName ?? "套餐";
     const titleAccent = product.titleAccent.trim();
     const serviceTitle = titleAccent.length > 0 ? `${product.name} ${titleAccent}` : product.name;
@@ -695,35 +730,43 @@ export class OrderService {
       done: false
     }));
 
-    const row = await this.prisma.bizOrder.create({
-      data: {
-        id: orderId,
-        gameId,
-        region,
-        note,
-        rules: product.rules,
-        orderNo: createOrderNo(),
-        status: BizOrderStatus.pendingPay,
-        packageTag,
-        serviceTitle,
-        amount: product.price,
-        quantityText: "× 1 套服务",
-        coverImage: product.heroImages[0] ?? product.imageUrl,
-        payMethod: "待支付",
-        paidAmount: 0,
-        deliveries: deliveriesPayload as unknown as Prisma.InputJsonValue,
-        createdBy: userId,
-        userId,
-        productId: product.id,
-        refundStatus: BizRefundStatus.none,
-        assignedWorkerId: null,
-        assignedAt: "",
-        completedAt: "",
-        wxTransactionId: null
-      }
-    });
+    try {
+      const row = await this.prisma.bizOrder.create({
+        data: {
+          id: orderId,
+          gameId,
+          region,
+          note,
+          rules: product.rules,
+          orderNo: createOrderNo(),
+          status: BizOrderStatus.pendingPay,
+          packageTag,
+          serviceTitle,
+          amount: product.price,
+          quantityText: "× 1 套服务",
+          coverImage: product.heroImages[0] ?? product.imageUrl,
+          payMethod: "待支付",
+          paidAmount: 0,
+          deliveries: deliveriesPayload as unknown as Prisma.InputJsonValue,
+          createdBy: userId,
+          userId,
+          productId: product.id,
+          refundStatus: BizRefundStatus.none,
+          assignedWorkerId: null,
+          assignedAt: "",
+          completedAt: "",
+          wxTransactionId: null
+        }
+      });
 
-    return { code: 0, message: "ok", data: mapRowToOrder(row) };
+      return { code: 0, message: "ok", data: mapRowToOrder(row) };
+    } catch (error) {
+      if (requestId && (error as { code?: string }).code === "P2002") {
+        const previous = await existing();
+        if (previous) return previous;
+      }
+      throw error;
+    }
   }
 
   /** 小程序：订单详情（归属校验） */
@@ -762,42 +805,102 @@ export class OrderService {
     return { code: 0, message: "ok", data: { success: true } };
   }
 
-  /**
-   * 管理端：通过退款申请（refundStatus pending → approved），调用微信退款并取消订单。
-   * 未配置商户参数时跳过真实退款，仅推进状态（便于联调）。
-   */
+  // 先持久化退款意图；超时或重启后先查原单，不为同一笔全额退款生成新单号。
   public async approveRefundAdmin(orderId: string): Promise<ApiEnvelope<Order>> {
     const row = await this.prisma.bizOrder.findUnique({ where: { id: orderId } });
-    if (!row) return { code: 404, message: "order not found", data: null };
-    const found = mapRowToOrder(row);
-    if (found.refundStatus !== "pending") {
-      return { code: 400, message: "该订单没有待处理的退款申请", data: null };
+    if (!row || row.refundStatus !== "pending")
+      return { code: 409, message: "无待处理退款", data: null };
+    const refundFen = Math.round(Number(row.paidAmount) * 100);
+    const totalFen = Math.round(Number(row.amount) * 100);
+    if (!refundFen || refundFen !== totalFen)
+      return { code: 409, message: "请人工核对退款金额", data: null };
+    const outRefundNo =
+      row.refundNo ?? "rf-" + createHash("sha256").update(row.id).digest("hex").slice(0, 32);
+    if (!row.refundNo) {
+      const claim = await this.prisma.bizOrder.updateMany({
+        where: { id: row.id, refundStatus: "pending", refundNo: null },
+        data: { refundNo: outRefundNo }
+      });
+      if (!claim.count) return { code: 409, message: "退款正在处理，请刷新", data: null };
     }
-
-    if (!this.wechatPayService.shouldSimulateImmediatePay()) {
-      try {
-        await this.wechatPayService.refund({
-          outTradeNo: found.id,
-          outRefundNo: `rf-${randomBytes(8).toString("hex")}`,
-          refundFen: Math.max(1, Math.round(found.paidAmount * 100)),
-          totalFen: Math.max(1, Math.round(found.amount * 100)),
-          reason: "用户申请退款"
-        });
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        return { code: 502, message: `微信退款失败：${msg}`, data: null };
+    let result: { status: string; refundId: string };
+    try {
+      if (this.wechatPayService.shouldSimulateImmediatePay()) {
+        result = { status: "SUCCESS", refundId: "SIMULATED" };
+      } else {
+        const existing = row.refundNo ? await this.wechatPayService.queryRefund(outRefundNo) : null;
+        if (existing) {
+          if (
+            existing.out_trade_no !== row.id ||
+            existing.out_refund_no !== outRefundNo ||
+            !this.matchesRefundAmount(row, existing) ||
+            typeof existing.refund_id !== "string" ||
+            !existing.refund_id
+          )
+            throw new Error("退款信息不匹配");
+          result = { status: String(existing.status), refundId: existing.refund_id };
+        } else {
+          result = await this.wechatPayService.refund({
+            outTradeNo: row.id,
+            outRefundNo,
+            refundFen,
+            totalFen,
+            reason: "用户申请退款"
+          });
+        }
       }
+    } catch {
+      this.logger.error("退款结果未知，请查单 " + row.id);
+      return { code: 502, message: "退款结果未确认，请刷新后核对原退款单", data: null };
     }
+    if (result.status === "SUCCESS") {
+      await this.finishRefund(row.id, outRefundNo, result.refundId);
+    } else if (result.status !== "PROCESSING") {
+      this.logger.error("退款异常，请人工核对 " + row.id);
+      return { code: 409, message: "退款未成功，请在微信商户平台核对原退款单", data: null };
+    }
+    return this.getOrder(row.id);
+  }
 
-    const nextRow = await this.prisma.bizOrder.update({
-      where: { id: orderId },
-      data: {
-        refundStatus: BizRefundStatus.approved,
-        status: BizOrderStatus.cancelled,
-        updatedAt: new Date()
-      }
+  private matchesRefundAmount(row: BizOrder, result: Record<string, unknown>) {
+    const amount = result.amount as
+      | { refund?: number; total?: number; currency?: string }
+      | undefined;
+    return (
+      amount?.refund === Math.round(Number(row.paidAmount) * 100) &&
+      amount.total === Math.round(Number(row.amount) * 100) &&
+      (!amount.currency || amount.currency === "CNY")
+    );
+  }
+
+  private async finishRefund(id: string, refundNo: string, refundProviderId: string) {
+    await this.prisma.bizOrder.updateMany({
+      where: { id, refundNo, refundStatus: "pending" },
+      data: { refundStatus: "approved", status: "cancelled", refundProviderId }
     });
-    return { code: 0, message: "ok", data: mapRowToOrder(nextRow) };
+  }
+
+  public async applyRefundNotice(info: Record<string, unknown>) {
+    if (
+      info.refund_status !== "SUCCESS" ||
+      !process.env.WECHAT_PAY_MCH_ID ||
+      info.mchid !== process.env.WECHAT_PAY_MCH_ID ||
+      typeof info.out_trade_no !== "string" ||
+      typeof info.refund_id !== "string" ||
+      !info.refund_id
+    )
+      return false;
+    const row = await this.prisma.bizOrder.findUnique({ where: { id: info.out_trade_no } });
+    if (
+      !row ||
+      !row.refundNo ||
+      row.refundNo !== info.out_refund_no ||
+      row.wxTransactionId !== info.transaction_id ||
+      !this.matchesRefundAmount(row, info)
+    )
+      return false;
+    await this.finishRefund(row.id, row.refundNo, info.refund_id);
+    return true;
   }
 
   /**
@@ -811,11 +914,12 @@ export class OrderService {
       return { code: 400, message: "该订单没有待处理的退款申请", data: null };
     }
 
-    const nextRow = await this.prisma.bizOrder.update({
-      where: { id: orderId },
-      data: { refundStatus: BizRefundStatus.rejected, updatedAt: new Date() }
+    const rejected = await this.prisma.bizOrder.updateMany({
+      where: { id: orderId, refundStatus: "pending", refundNo: null },
+      data: { refundStatus: "rejected" }
     });
-    return { code: 0, message: "ok", data: mapRowToOrder(nextRow) };
+    if (!rejected.count) return { code: 409, message: "已发起退款，不能驳回", data: null };
+    return this.getOrder(orderId);
   }
 
   /**
@@ -830,12 +934,8 @@ export class OrderService {
       return { code: 400, message: "仅待付款订单可取消", data: null };
     }
 
-    const nextRow = await this.prisma.bizOrder.update({
-      where: { id: orderId },
-      data: {
-        status: BizOrderStatus.cancelled,
-        updatedAt: new Date()
-      }
+    const nextRow = await this.transition(row, {
+      status: BizOrderStatus.cancelled
     });
     return { code: 0, message: "ok", data: mapRowToOrder(nextRow) };
   }
@@ -1051,28 +1151,76 @@ export class OrderService {
   /**
    * 微信支付回调或本地模拟：待付款 → 待接单。
    */
-  public async markMiniOrderPaidFromNotify(
-    outTradeNo: string,
-    wxTransactionId?: string
+  public async applyPaymentResult(
+    info: Record<string, unknown>,
+    expectedId?: string
   ): Promise<boolean> {
-    const row = await this.prisma.bizOrder.findUnique({ where: { id: outTradeNo } });
-    if (!row) return false;
-    if (row.status !== BizOrderStatus.pendingPay) return true;
-    await this.prisma.bizOrder.update({
-      where: { id: outTradeNo },
-      data: {
-        status: BizOrderStatus.pendingTake,
-        paidAmount: row.amount,
-        payMethod: "微信支付",
-        wxTransactionId: wxTransactionId ?? row.wxTransactionId,
-        updatedAt: new Date()
-      }
+    const id = info.out_trade_no;
+    const tx = info.transaction_id;
+    if (
+      typeof id !== "string" ||
+      !id ||
+      (expectedId !== undefined && id !== expectedId) ||
+      info.trade_state !== "SUCCESS" ||
+      typeof tx !== "string" ||
+      !tx.trim() ||
+      !this.wechatPayService.matchesMerchant(info)
+    )
+      return false;
+    const row = await this.prisma.bizOrder.findUnique({
+      where: { id },
+      include: { user: { select: { wechatOpenId: true } } }
     });
-    return true;
+    const amount = info.amount as { currency?: string; total?: number } | undefined;
+    const payer = info.payer as { openid?: string } | undefined;
+    if (
+      !row ||
+      row.id !== id ||
+      !row.user?.wechatOpenId ||
+      row.user.wechatOpenId !== payer?.openid ||
+      !amount?.total ||
+      amount.total !== Math.round(Number(row.amount) * 100) ||
+      amount.currency !== "CNY"
+    )
+      return false;
+    return this.recordPayment(id, tx);
+  }
+
+  private async recordPayment(id: string, tx: string): Promise<boolean> {
+    return this.prisma.$transaction(async (db) => {
+      await db.$queryRaw`SELECT id FROM biz_orders WHERE id = ${id} FOR UPDATE`;
+      const row = await db.bizOrder.findUnique({ where: { id } });
+      if (!row) return false;
+      if (row.wxTransactionId) return row.wxTransactionId === tx;
+      if (row.status === "cancelled") {
+        await db.bizOrder.update({
+          where: { id },
+          data: {
+            wxTransactionId: tx,
+            paidAmount: row.amount,
+            payMethod: "微信支付",
+            paymentAlert: "取消后到账，请人工核对退款"
+          }
+        });
+        this.logger.error("取消后到账，请人工核对 " + id);
+        return true;
+      }
+      if (row.status !== "pendingPay") return false;
+      await db.bizOrder.update({
+        where: { id },
+        data: {
+          status: "pendingTake",
+          paidAmount: row.amount,
+          payMethod: "微信支付",
+          wxTransactionId: tx
+        }
+      });
+      return true;
+    });
   }
 
   /**
-   * 小程序 JSAPI 预下单并生成调起参数；未配置商户或开启 WECHAT_PAY_DEV_SIMULATE 时直接标记已支付。
+   * 小程序 JSAPI 预下单并生成调起参数。生产环境禁止模拟入账。
    */
   public async requestMiniOrderWechatPrepay(
     userId: string,
@@ -1087,7 +1235,7 @@ export class OrderService {
     }
 
     if (this.wechatPayService.shouldSimulateImmediatePay()) {
-      await this.markMiniOrderPaidFromNotify(found.id, "SIMULATED");
+      await this.recordPayment(found.id, "SIMULATED");
       return { code: 0, message: "ok", data: { mockPaid: true } };
     }
 
@@ -1104,7 +1252,9 @@ export class OrderService {
       };
     }
 
-    const amountFen = Math.max(1, Math.round(found.amount * 100));
+    const amountFen = Math.round(found.amount * 100);
+    if (!Number.isSafeInteger(amountFen) || amountFen <= 0)
+      return { code: 400, message: "订单金额无效", data: null };
 
     try {
       const { prepayId } = await this.wechatPayService.jsapiCreateOrder({
@@ -1115,9 +1265,9 @@ export class OrderService {
       });
       const payment = this.wechatPayService.buildMiniProgramPaymentParams(prepayId);
       return { code: 0, message: "ok", data: { mockPaid: false, payment } };
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return { code: 502, message: msg, data: null };
+    } catch {
+      this.logger.error("预支付失败 " + found.id);
+      return { code: 502, message: "微信预支付失败，请联系客服核对订单 " + found.id, data: null };
     }
   }
 
@@ -1137,12 +1287,10 @@ export class OrderService {
     }
 
     try {
-      const { tradeState, transactionId } = await this.wechatPayService.queryOrderByOutTradeNo(
-        found.id
-      );
-      this.logger.log(`查单同步 订单=${found.id} trade_state=${tradeState || "(空)"}`);
-      if (tradeState === "SUCCESS") {
-        await this.markMiniOrderPaidFromNotify(found.id, transactionId || undefined);
+      const result = await this.wechatPayService.queryOrderByOutTradeNo(found.id);
+      if (result.trade_state === "SUCCESS" && !(await this.applyPaymentResult(result, found.id))) {
+        this.logger.error("查单信息不匹配 " + found.id);
+        return { code: 409, message: "支付信息不匹配，请联系客服核对", data: null };
       }
     } catch (e) {
       this.logger.warn(

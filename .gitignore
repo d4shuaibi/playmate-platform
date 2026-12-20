@@ -20,3 +20,8 @@ services/api/dist/
 
 # 微信支付公钥 PEM（本地路径勿提交仓库）
 services/api/certs/*.pem
+
+# Do not track local signing material
+*.key
+*.p12
+**/apiclient*.pem

@@ -53,6 +53,8 @@ export type Order = {
   userId: string;
   /** 来源商品 ID */
   productId: string;
+  refundProcessing?: boolean;
+  paymentAlert?: string | null;
   refundStatus: RefundStatus;
   /** 接单打手用户 ID（JWT sub）；空串表示未分配 */
   assignedWorkerId: string;

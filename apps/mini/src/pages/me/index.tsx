@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, Image, Button, Input } from "@tarojs/components";
+import { View, Text, ScrollView, Image, Button, Form, Input } from "@tarojs/components";
 import type { BaseEventOrig } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import { useCallback, useState } from "react";
@@ -16,6 +16,7 @@ import {
 import { getRole, setRole } from "../../utils/role";
 import { getToken } from "../../utils/session";
 import { LoginModal } from "../../components/login-modal/LoginModal";
+import { unreadRefunds } from "../../services/refund-inbox";
 import type { MiniOrderTabCounts } from "../../services/orders";
 
 type MenuItem = {
@@ -61,8 +62,9 @@ const MePage = () => {
   const [loginOpen, setLoginOpen] = useState(false);
   const [meData, setMeData] = useState<MiniMePayload | null>(null);
   const [editingNickname, setEditingNickname] = useState(false);
-  const [nicknameDraft, setNicknameDraft] = useState("");
+  const [savingNickname, setSavingNickname] = useState(false);
 
+  const [refundBadge, setRefundBadge] = useState<{ userId: string; count: number } | null>(null);
   const loadMe = useCallback(async () => {
     if (!getToken()) {
       setMeData(null);
@@ -71,6 +73,9 @@ const MePage = () => {
     try {
       const data = await fetchMiniMe();
       setMeData(data);
+      const total = data.orderCounts.refundAfterSale;
+      const count = await unreadRefunds(data.userId, total).catch(() => total);
+      setRefundBadge({ userId: data.userId, count });
     } catch {
       setMeData(null);
     }
@@ -86,6 +91,7 @@ const MePage = () => {
   });
 
   const handleLogout = () => {
+    setEditingNickname(false);
     logoutMiniUser();
     setLoggedIn(false);
     setCurrentRole("user");
@@ -141,12 +147,14 @@ const MePage = () => {
     })();
   };
 
-  const handleOpenOrders = () => {
+  const handleOpenOrders = (tab = "all") => {
     if (!loggedIn) {
       setLoginOpen(true);
       return;
     }
-    void Taro.navigateTo({ url: "/pages/orders/index" });
+    void Taro.navigateTo({
+      url: "/pages/orders/index?tab=" + tab
+    });
   };
 
   const handleOpenCustomerService = () => {
@@ -209,26 +217,34 @@ const MePage = () => {
 
   const handleStartEditNickname = () => {
     if (!loggedIn) return;
-    setNicknameDraft(meData?.nickname ?? "");
     setEditingNickname(true);
   };
 
-  const handleNicknameBlur = (e: BaseEventOrig<{ value?: string }>) => {
-    const next = (e.detail?.value ?? nicknameDraft).trim();
-    setEditingNickname(false);
-    if (next.length === 0 || next === (meData?.nickname ?? "")) return;
-    void (async () => {
-      try {
-        const data = await updateMiniProfile({ nickname: next });
-        setMeData(data);
-        void Taro.showToast({ title: "昵称已更新", icon: "success" });
-      } catch (error) {
-        void Taro.showToast({
-          title: error instanceof Error ? error.message : "昵称更新失败",
-          icon: "none"
-        });
-      }
-    })();
+  const saveNickname = async (value: string) => {
+    if (savingNickname || !loggedIn) return;
+    const next = value.trim();
+    if (!next || next.length > 24) {
+      void Taro.showToast({ title: "昵称需为 1~24 个字符", icon: "none" });
+      return;
+    }
+    if (next === meData?.nickname) {
+      setEditingNickname(false);
+      return;
+    }
+    setSavingNickname(true);
+    try {
+      const data = await updateMiniProfile({ nickname: next });
+      setMeData(data);
+      setEditingNickname(false);
+      void Taro.showToast({ title: "昵称已更新", icon: "success" });
+    } catch (error) {
+      void Taro.showToast({
+        title: error instanceof Error ? error.message : "昵称更新失败",
+        icon: "none"
+      });
+    } finally {
+      setSavingNickname(false);
+    }
   };
 
   const avatarUrl = meData?.avatarUrl?.trim();
@@ -273,26 +289,45 @@ const MePage = () => {
           </View>
           <View className="mePage__profileMain">
             {loggedIn && editingNickname ? (
-              <Input
-                className="mePage__nicknameInput"
-                type="nickname"
-                value={nicknameDraft}
-                focus
-                placeholder="点击使用微信昵称"
-                maxlength={24}
-                onInput={(e) => setNicknameDraft(e.detail.value)}
-                onBlur={handleNicknameBlur}
-                onConfirm={handleNicknameBlur}
-              />
+              <Form onSubmit={(e) => void saveNickname(e.detail.value?.nickname ?? "")}>
+                <Input
+                  className="mePage__nicknameInput"
+                  name="nickname"
+                  type="nickname"
+                  defaultValue={nickname}
+                  focus
+                  disabled={savingNickname}
+                  placeholder="输入或选择微信昵称"
+                  maxlength={24}
+                  confirmType="done"
+                />
+                <View className="mePage__editActions">
+                  <Button
+                    className="mePage__editButton"
+                    disabled={savingNickname}
+                    onClick={() => setEditingNickname(false)}
+                  >
+                    取消
+                  </Button>
+                  <Button
+                    className="mePage__editButton mePage__editButton--save"
+                    formType="submit"
+                    loading={savingNickname}
+                    disabled={savingNickname}
+                  >
+                    保存
+                  </Button>
+                </View>
+              </Form>
             ) : (
-              <Text
-                className="mePage__nickname"
+              <View
+                className="mePage__nameRow"
                 onClick={handleStartEditNickname}
                 aria-label={loggedIn ? "点击修改昵称" : undefined}
               >
-                {nickname}
-                {loggedIn ? " ✎" : ""}
-              </Text>
+                <Text className="mePage__nickname">{nickname}</Text>
+                {loggedIn && <Text className="mePage__editIcon">✎</Text>}
+              </View>
             )}
             {loggedIn && !editingNickname ? (
               <View className="mePage__profileMetaRow">
@@ -332,7 +367,7 @@ const MePage = () => {
         <View className="mePage__sectionCard">
           <View
             className="mePage__sectionHeader"
-            onClick={handleOpenOrders}
+            onClick={() => handleOpenOrders()}
             aria-label="查看订单列表"
           >
             <Text className="mePage__sectionTitle">订单状态</Text>
@@ -340,12 +375,17 @@ const MePage = () => {
           </View>
           <View className="mePage__stateRow">
             {ORDER_STATE_DEFS.map((item) => {
-              const n = counts?.[item.countKey] ?? 0;
+              const refund = item.countKey === "refundAfterSale";
+              const n = refund
+                ? refundBadge && refundBadge.userId === meData?.userId
+                  ? refundBadge.count
+                  : 0
+                : (counts?.[item.countKey] ?? 0);
               return (
                 <View
                   key={item.key}
                   className="mePage__stateItem"
-                  onClick={() => handleOpenOrders()}
+                  onClick={() => handleOpenOrders(item.countKey)}
                   aria-label={`${item.label}${n > 0 ? ` ${n} 笔` : ""}`}
                 >
                   <View className="mePage__stateIconWrap">

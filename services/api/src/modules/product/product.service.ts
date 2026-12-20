@@ -161,7 +161,27 @@ const mapRowToProduct = (row: {
 export class ProductService {
   constructor(private readonly prisma: PrismaService) {}
 
-  public async listProducts(
+  // 仅复用尚未完成的同条件查询；不缓存已返回的价格或库存。
+  private readonly listing = new Map<
+    string,
+    Promise<ApiEnvelope<{ items: Product[]; total: number }>>
+  >();
+  public listProducts(filters: ListFilters) {
+    const key = JSON.stringify([
+      filters.name,
+      filters.categoryId,
+      filters.status,
+      filters.page,
+      filters.pageSize
+    ]);
+    const current = this.listing.get(key);
+    if (current) return current;
+    const task = this.readProducts(filters).finally(() => this.listing.delete(key));
+    this.listing.set(key, task);
+    return task;
+  }
+
+  private async readProducts(
     filters: ListFilters
   ): Promise<ApiEnvelope<{ items: Product[]; total: number }>> {
     const keyword = normalizeKeyword(filters.name);

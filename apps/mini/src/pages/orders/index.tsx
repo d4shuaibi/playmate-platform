@@ -5,6 +5,7 @@ import "./index.scss";
 import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
 import { LoginModal } from "../../components/login-modal/LoginModal";
+import { fetchRefunds, markRefundsRead } from "../../services/refund-inbox";
 import { getRole } from "../../utils/role";
 import { getToken } from "../../utils/session";
 import {
@@ -20,6 +21,7 @@ type OrderStatusKey =
   | "pendingTake"
   | "serving"
   | "pendingDone"
+  | "refundAfterSale"
   | "cancelled";
 
 type OrderTab = {
@@ -45,6 +47,7 @@ type OrderCard = {
 
 const TAB_DEFS: OrderTab[] = [
   { key: "all", label: "全部" },
+  { key: "refundAfterSale", label: "退款/售后" },
   { key: "pendingPay", label: "待付款" },
   { key: "pendingTake", label: "待接单" },
   { key: "serving", label: "服务中" },
@@ -101,7 +104,9 @@ const mapOrderToCard = (order: MiniOrder): OrderCard => {
   // 退款申请处理中/已退款时，状态文案优先展示退款进度
   const refundLabel =
     order.refundStatus === "pending"
-      ? "退款待处理"
+      ? order.refundProcessing
+        ? "退款处理中"
+        : "退款待处理"
       : order.refundStatus === "approved"
         ? "已退款"
         : null;
@@ -124,6 +129,7 @@ const mapOrderToCard = (order: MiniOrder): OrderCard => {
 
 /** Tab 文案带上数量 */
 const formatTabLabel = (tab: OrderTab, counts: MiniOrderTabCounts): string => {
+  if (tab.key === "refundAfterSale") return tab.label;
   if (tab.key === "all") return `${tab.label} (${counts.all})`;
   const n = counts[tab.key];
   return `${tab.label} (${n})`;
@@ -131,50 +137,83 @@ const formatTabLabel = (tab: OrderTab, counts: MiniOrderTabCounts): string => {
 
 const OrdersPage = () => {
   const role = getRole();
-  const [activeTab, setActiveTab] = useState<OrderStatusKey>("all");
+  const [activeTab, setActiveTab] = useState<OrderStatusKey>(
+    () => TAB_DEFS.find((t) => t.key === Taro.getCurrentInstance().router?.params.tab)?.key ?? "all"
+  );
+  const [hasMore, setHasMore] = useState(false);
+  const [moreLoading, setMoreLoading] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [orders, setOrders] = useState<MiniOrder[]>([]);
   const [counts, setCounts] = useState<MiniOrderTabCounts>(EMPTY_COUNTS);
   const [loading, setLoading] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
+  const ordersRef = useRef<MiniOrder[]>([]);
+  const requestId = useRef(0);
   const skipDidShowOnceRef = useRef(true);
 
   const cards = useMemo(() => orders.map(mapOrderToCard), [orders]);
 
-  const loadOrders = useCallback(async () => {
-    // 未登录时不调订单接口，直接拉起登录
-    if (!getToken()) {
-      setLoginOpen(true);
-      return;
-    }
-    try {
-      setLoading(true);
-      const statusFilter = activeTab === "all" ? undefined : activeTab;
-      const data = await fetchMiniOrders({
-        keyword: keyword.trim(),
-        status: statusFilter,
-        page: 1,
-        pageSize: 50
-      });
-      setOrders(data.items);
-      setCounts(data.counts);
-    } catch (error: unknown) {
-      void Taro.showToast({
-        title: error instanceof Error ? error.message : "加载订单失败",
-        icon: "none"
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [activeTab, keyword]);
+  const loadOrders = useCallback(
+    async (append = false) => {
+      // 未登录时不调订单接口，直接拉起登录
+      if (!getToken()) {
+        setLoginOpen(true);
+        return;
+      }
+      const id = ++requestId.current;
+      try {
+        setMoreLoading(append);
+        setLoading(!append);
+        const data =
+          activeTab === "refundAfterSale"
+            ? await fetchRefunds(keyword.trim())
+            : await fetchMiniOrders({
+                keyword: keyword.trim(),
+                status: activeTab === "all" ? undefined : activeTab,
+                page: append ? Math.floor(ordersRef.current.length / 50) + 1 : 1,
+                pageSize: 50
+              });
+        if (id !== requestId.current) return;
+        const merged = append ? [...ordersRef.current, ...data.items] : data.items;
+        ordersRef.current = merged;
+        setOrders(merged);
+        setHasMore(
+          "total" in data &&
+            typeof data.total === "number" &&
+            merged.length < data.total &&
+            data.items.length > 0
+        );
+        setCounts(data.counts);
+      } catch (error: unknown) {
+        if (id !== requestId.current) return;
+        void Taro.showToast({
+          title: error instanceof Error ? error.message : "加载订单失败",
+          icon: "none"
+        });
+      } finally {
+        if (id === requestId.current) {
+          setLoading(false);
+          setMoreLoading(false);
+        }
+      }
+    },
+    [activeTab, keyword]
+  );
 
   useEffect(() => {
     const delayMs = keyword.trim() ? 400 : 0;
     const timer = setTimeout(() => {
       void loadOrders();
     }, delayMs);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      requestId.current++;
+    };
   }, [loadOrders]);
+
+  useEffect(() => {
+    if (!loading && activeTab === "refundAfterSale") markRefundsRead(orders);
+  }, [orders, loading, activeTab]);
 
   useDidShow(() => {
     if (skipDidShowOnceRef.current) {
@@ -225,7 +264,13 @@ const OrdersPage = () => {
                 <View
                   key={tab.key}
                   className={`ordersPage__tab ${isActive ? "ordersPage__tab--active" : ""}`}
-                  onClick={() => setActiveTab(tab.key)}
+                  onClick={() => {
+                    if (tab.key !== activeTab) {
+                      setOrders([]);
+                      setHasMore(false);
+                      setActiveTab(tab.key);
+                    }
+                  }}
                   aria-label={`筛选：${tab.label}`}
                 >
                   <Text
@@ -298,6 +343,16 @@ const OrdersPage = () => {
               </View>
             ))}
 
+          {!loading && hasMore && (
+            <View
+              className="ordersPage__empty"
+              onClick={() => {
+                if (!moreLoading) void loadOrders(true);
+              }}
+            >
+              <Text className="ordersPage__emptyText">{moreLoading ? "加载中…" : "加载更多"}</Text>
+            </View>
+          )}
           {!loading && cards.length === 0 ? (
             <View className="ordersPage__empty">
               <Text className="ordersPage__emptyText">暂无订单，换个筛选项试试</Text>

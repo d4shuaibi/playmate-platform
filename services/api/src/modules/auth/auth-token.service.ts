@@ -38,7 +38,13 @@ const parseExpireToSeconds = (value: string) => {
 @Injectable()
 export class AuthTokenService {
   private readonly tokenSecret: string =
-    process.env.JWT_SECRET?.trim() || process.env.WECHAT_MINI_SECRET?.trim() || "dev-playmate-jwt";
+    process.env.JWT_SECRET?.trim() ||
+    (process.env.NODE_ENV === "production"
+      ? ""
+      : process.env.WECHAT_MINI_SECRET?.trim() || "dev-playmate-jwt");
+  constructor() {
+    if (!this.tokenSecret) throw new Error("请配置 JWT_SECRET");
+  }
 
   private readonly accessExpiresInRaw = process.env.JWT_ACCESS_EXPIRES_IN?.trim() || "2h";
   private readonly refreshExpiresInRaw = process.env.JWT_REFRESH_EXPIRES_IN?.trim() || "30d";

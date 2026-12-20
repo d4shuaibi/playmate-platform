@@ -46,7 +46,6 @@ const sendRequest = async <TData>(
   body: unknown
 ): Promise<{ statusCode: number; data: TData }> => {
   if (useCloud) {
-    console.log("[http] callContainer →", method, path, "service=", __CLOUD_SERVICE_NAME__);
     try {
       const res = await Taro.cloud.callContainer<TData>({
         path,
@@ -54,24 +53,14 @@ const sendRequest = async <TData>(
         header: { ...header, "X-WX-SERVICE": __CLOUD_SERVICE_NAME__ },
         data: body
       });
-      console.log(
-        "[http] callContainer ←",
-        method,
-        path,
-        "statusCode=",
-        (res as { statusCode?: number }).statusCode,
-        "data=",
-        JSON.stringify(res.data).slice(0, 200)
-      );
       return res;
     } catch (err: unknown) {
-      console.error("[http] callContainer ERROR", method, path, JSON.stringify(err));
+      console.error("[http] callContainer ERROR", method, path.split("?")[0]);
       throw err;
     }
   }
 
   const url = `${miniEnv.apiBaseUrl}${path}`;
-  console.log("[http] Taro.request →", method, url);
   try {
     const res = await Taro.request<TData>({
       url,
@@ -79,7 +68,6 @@ const sendRequest = async <TData>(
       data: body,
       header
     });
-    console.log("[http] Taro.request ←", method, url, "statusCode=", res.statusCode);
     return res;
   } catch (error: unknown) {
     const err = error as { errMsg?: string; message?: string };
@@ -121,13 +109,13 @@ const refreshAccessTokenIfNeeded = async (force = false) => {
   }
 
   refreshTask = (async () => {
-    const refreshToken = getRefreshToken();
-    if (!refreshToken) {
-      await handleAuthExpired();
-      return false;
-    }
-
     try {
+      const refreshToken = getRefreshToken();
+      if (!refreshToken) {
+        await handleAuthExpired();
+        return false;
+      }
+
       const refreshRes = await sendRequest<ApiResponse<RefreshResponse>>(
         apiPaths.miniRefresh,
         "POST",
@@ -169,7 +157,8 @@ export const request = async <TData>(
   options: RequestInnerOptions = {}
 ): Promise<ApiResponse<TData>> => {
   if (options.skipAuth !== true) {
-    await refreshAccessTokenIfNeeded(false);
+    if (getStoredSession() && !(await refreshAccessTokenIfNeeded(false)))
+      throw new Error("登录已过期，请重新登录");
   }
 
   const header: Record<string, string> = {

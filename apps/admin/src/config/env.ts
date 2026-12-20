@@ -15,5 +15,8 @@ const readEnvValue = (value: string | undefined, fallbackValue: string) => {
 export const appEnv: AppEnv = {
   appName: readEnvValue(import.meta.env.VITE_APP_NAME, "Playmate Admin"),
   appEnv: readEnvValue(import.meta.env.VITE_APP_ENV, "development"),
-  apiBaseUrl: readEnvValue(import.meta.env.VITE_API_BASE_URL, "http://localhost:3000/api")
+  apiBaseUrl: readEnvValue(
+    import.meta.env.VITE_API_BASE_URL,
+    "https://api-368798-12-1425509748.sh.run.tcloudbase.com/api"
+  )
 };

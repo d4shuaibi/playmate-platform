@@ -59,8 +59,54 @@ export class FilesController {
    * GET /api/files/cos/:token
    * token 为 base64url(cloud fileId)。换取临时下载直链并 302 跳转，作为稳定展示地址。
    */
+  @Post("documents/:ownerId")
+  @UseGuards(AdminAuthGuard, AdminPermissionGuard)
+  @RequireAdminPermissions("worker.write")
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: 5 * 1024 * 1024 } }))
+  async uploadDocument(
+    @Param("ownerId") ownerId: string,
+    @UploadedFile() file?: { buffer: Buffer }
+  ) {
+    if (!file) return { code: 400, message: "请选择证件照", data: null };
+    return {
+      code: 0,
+      message: "ok",
+      data: await this.filesService.saveDocument(ownerId, file.buffer)
+    };
+  }
+
+  @Get("documents/:id")
+  @UseGuards(AdminAuthGuard, AdminPermissionGuard)
+  @RequireAdminPermissions("worker.write")
+  @Header("Cache-Control", "private, no-store")
+  async document(@Param("id") id: string, @Res() res: Response) {
+    const doc = await this.filesService.readDocument(id);
+    if (!doc) throw new NotFoundException();
+    res.setHeader("Content-Type", doc.mimeType);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.send(Buffer.from(doc.content));
+  }
+
+  @Get("documents/legacy/:token")
+  @UseGuards(AdminAuthGuard, AdminPermissionGuard)
+  @RequireAdminPermissions("worker.write")
+  async legacy(@Param("token") token: string, @Res() res: Response) {
+    if (!(await this.filesService.isLegacyDocument(token))) throw new NotFoundException();
+    res.setHeader("Cache-Control", "private, no-store");
+    res.redirect(
+      302,
+      await this.cosStorage.getDownloadUrl(Buffer.from(token, "base64url").toString("utf8"))
+    );
+  }
+
   @Get("cos/:token")
   async redirectToCos(@Param("token") token: string, @Res() res: Response) {
+    if (
+      !/^[A-Za-z0-9_-]+$/.test(token) ||
+      Buffer.from(token, "base64url").toString("base64url") !== token ||
+      (await this.filesService.isLegacyDocument(token))
+    )
+      throw new NotFoundException();
     let fileId: string;
     try {
       fileId = Buffer.from(token, "base64url").toString("utf8");
@@ -109,7 +155,7 @@ export class FilesController {
   @Post("upload")
   @UseGuards(AdminAuthGuard, AdminPermissionGuard)
   @RequireAdminPermissions("customer_service.write")
-  @UseInterceptors(FileInterceptor("file"))
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: 5 * 1024 * 1024 } }))
   async upload(
     @UploadedFile()
     file?: { buffer: Buffer; mimetype?: string; originalname?: string },

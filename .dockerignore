@@ -1,0 +1,10 @@
+.git
+.claude
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/*.key
+**/*.p12
+**/*.pem
+**/*.log

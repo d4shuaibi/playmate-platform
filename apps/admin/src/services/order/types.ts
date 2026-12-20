@@ -35,6 +35,8 @@ export type Order = {
   id: string;
   orderNo: string;
   status: OrderStatus;
+  refundProcessing?: boolean;
+  paymentAlert?: string | null;
   refundStatus: RefundStatus;
   packageTag: string;
   serviceTitle: string;

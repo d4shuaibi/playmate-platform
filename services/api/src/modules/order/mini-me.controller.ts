@@ -86,7 +86,7 @@ export class MiniMeController {
    * multipart/form-data: file=<binary>。仅本地联调（无云存储）回退使用，返回 { url }。
    */
   @Post("avatar/upload")
-  @UseInterceptors(FileInterceptor("file"))
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: 5 * 1024 * 1024 } }))
   async uploadAvatar(
     @Req() req: RequestWithMini,
     @UploadedFile()

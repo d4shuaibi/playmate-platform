@@ -60,8 +60,7 @@ export class WechatPayNotifyController {
       const notify = JSON.parse(rawText) as NotifyEnvelope;
       this.logger.log(`支付通知 event_type=${notify.event_type ?? "(空)"}`);
 
-      // 非支付成功事件（如退款通知等）直接确认，避免无意义重试
-      if (notify.event_type !== "TRANSACTION.SUCCESS") {
+      if (notify.event_type !== "TRANSACTION.SUCCESS" && notify.event_type !== "REFUND.SUCCESS") {
         return ack();
       }
 
@@ -76,21 +75,14 @@ export class WechatPayNotifyController {
         return retry("解密失败");
       }
 
-      const tradeState = typeof plain.trade_state === "string" ? plain.trade_state : "";
-      const outTradeNo = typeof plain.out_trade_no === "string" ? plain.out_trade_no : "";
-      const wxTx = typeof plain.transaction_id === "string" ? plain.transaction_id : undefined;
-
-      // 解出的交易状态非成功（如已关闭）：业务上无需处理，确认即可
-      if (tradeState !== "SUCCESS" || !outTradeNo) {
-        this.logger.warn(`通知状态非成功或缺少单号：${JSON.stringify(plain)}`);
-        return ack();
+      if (notify.event_type === "REFUND.SUCCESS") {
+        if (!(await this.orderService.applyRefundNotice(plain))) return retry("退款结果不匹配");
+      } else if (!(await this.orderService.applyPaymentResult(plain))) {
+        return retry("支付结果不匹配");
       }
-
-      await this.orderService.markMiniOrderPaidFromNotify(outTradeNo, wxTx);
-      this.logger.log(`支付通知已处理，订单 ${outTradeNo} 标记为已支付`);
       return ack();
-    } catch (e) {
-      this.logger.warn(`处理支付通知异常：${e instanceof Error ? e.message : String(e)}`);
+    } catch {
+      this.logger.error("处理支付通知异常，等待重试");
       return retry("处理失败");
     }
   }

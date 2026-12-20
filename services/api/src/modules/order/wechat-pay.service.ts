@@ -124,10 +124,10 @@ export class WechatPayService {
   }
 
   shouldSimulateImmediatePay(): boolean {
-    if (this.devSimulate) return true;
+    if (this.devSimulate && process.env.NODE_ENV === "development") return true;
     // 生产环境下，配置不全时绝不自动“模拟支付成功”，避免漏配 WECHAT_PAY_* 导致订单被免费置为已支付；
     // 此时走真实下单分支会抛出明确错误，便于排查。
-    if ((process.env.NODE_ENV ?? "") === "production") return false;
+    if (process.env.NODE_ENV !== "development" && process.env.NODE_ENV !== "test") return false;
     return !this.isLiveConfigured();
   }
 
@@ -179,6 +179,7 @@ export class WechatPayService {
     }
 
     const res = await fetch(`${host}${urlPath}`, {
+      signal: AbortSignal.timeout(10000),
       method: "POST",
       headers: reqHeaders,
       body: bodyStr
@@ -186,14 +187,14 @@ export class WechatPayService {
 
     const text = await res.text();
     if (!res.ok) {
-      this.logger.warn(`Wechat jsapi HTTP ${res.status}: ${text}`);
+      this.logger.warn(`Wechat jsapi HTTP ${res.status}`);
       throw new Error(`微信支付下单失败（HTTP ${res.status}）`);
     }
 
     const parsed = JSON.parse(text) as JsapiCreateResult | { message?: string; code?: string };
     if (!parsed || typeof parsed !== "object" || !("prepay_id" in parsed)) {
-      this.logger.warn(`Wechat jsapi unexpected body: ${text}`);
-      throw new Error(`微信支付返回异常：${(parsed as { message?: string }).message ?? text}`);
+      this.logger.warn(`Wechat jsapi unexpected body`);
+      throw new Error("微信支付返回异常");
     }
 
     return { prepayId: parsed.prepay_id };
@@ -236,6 +237,7 @@ export class WechatPayService {
     const authorization = this.buildAuthorizationHeader("POST", urlPath, bodyStr);
 
     const res = await fetch(`${host}${urlPath}`, {
+      signal: AbortSignal.timeout(10000),
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -248,25 +250,49 @@ export class WechatPayService {
 
     const text = await res.text();
     if (!res.ok) {
-      this.logger.warn(`Wechat refund HTTP ${res.status}: ${text}`);
+      this.logger.warn(`Wechat refund HTTP ${res.status}`);
       throw new Error(`微信退款失败（HTTP ${res.status}）`);
     }
 
     const parsed = JSON.parse(text) as { refund_id?: string; status?: string };
     if (!parsed?.refund_id) {
-      this.logger.warn(`Wechat refund unexpected body: ${text}`);
+      this.logger.warn(`Wechat refund unexpected body`);
       throw new Error("微信退款返回异常");
     }
     return { refundId: parsed.refund_id, status: parsed.status ?? "" };
+  }
+
+  async queryRefund(outRefundNo: string): Promise<Record<string, unknown> | null> {
+    const path = "/v3/refund/domestic/refunds/" + encodeURIComponent(outRefundNo);
+    const res = await fetch("https://api.mch.weixin.qq.com" + path, {
+      headers: {
+        Authorization: this.buildAuthorizationHeader("GET", path, ""),
+        Accept: "application/json"
+      },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!res.ok) {
+      if (
+        res.status === 404 &&
+        ((await res.json()) as { code?: string }).code === "RESOURCE_NOT_EXISTS"
+      )
+        return null;
+      throw new Error("退款查询失败");
+    }
+    return (await res.json()) as Record<string, unknown>;
+  }
+
+  matchesMerchant(result: Record<string, unknown>) {
+    return (
+      !!this.mchId && !!this.appId && result.mchid === this.mchId && result.appid === this.appId
+    );
   }
 
   /**
    * 按商户订单号查单（商户 API v3）。用于支付成功后主动同步状态，兜底异步通知延迟/丢失。
    * GET /v3/pay/transactions/out-trade-no/{out_trade_no}?mchid=xxx
    */
-  async queryOrderByOutTradeNo(
-    outTradeNo: string
-  ): Promise<{ tradeState: string; transactionId: string }> {
+  public async queryOrderByOutTradeNo(outTradeNo: string): Promise<Record<string, unknown>> {
     if (!this.isLiveConfigured()) {
       throw new Error("微信支付商户参数未配置完整（WECHAT_PAY_*）");
     }
@@ -276,6 +302,7 @@ export class WechatPayService {
     const authorization = this.buildAuthorizationHeader("GET", urlPath, "");
 
     const res = await fetch(`${host}${urlPath}`, {
+      signal: AbortSignal.timeout(10000),
       method: "GET",
       headers: {
         Accept: "application/json",
@@ -286,15 +313,11 @@ export class WechatPayService {
 
     const text = await res.text();
     if (!res.ok) {
-      this.logger.warn(`Wechat query HTTP ${res.status}: ${text}`);
+      this.logger.warn(`Wechat query HTTP ${res.status}`);
       throw new Error(`微信查单失败（HTTP ${res.status}）`);
     }
 
-    const parsed = JSON.parse(text) as { trade_state?: string; transaction_id?: string };
-    return {
-      tradeState: parsed.trade_state ?? "",
-      transactionId: parsed.transaction_id ?? ""
-    };
+    return JSON.parse(text) as Record<string, unknown>;
   }
 
   /**
@@ -332,17 +355,15 @@ export class WechatPayService {
       this.logger.error("WECHAT_PAY_API_V3_KEY 须为 32 字节字符串");
       return null;
     }
-    if (!resource.ciphertext || !resource.nonce) return null;
+    if (resource.algorithm !== "AEAD_AES_256_GCM" || !resource.ciphertext || !resource.nonce)
+      return null;
 
-    const attempts = [resource.associated_data ?? "", "transaction"].filter(
-      (v, i, arr) => arr.indexOf(v) === i
+    return this.tryDecryptGcm(
+      key,
+      resource.nonce,
+      resource.ciphertext,
+      resource.associated_data ?? ""
     );
-
-    for (const aad of attempts) {
-      const parsed = this.tryDecryptGcm(key, resource.nonce, resource.ciphertext, aad);
-      if (parsed) return parsed;
-    }
-    return null;
   }
 
   /**
@@ -350,32 +371,29 @@ export class WechatPayService {
    * 参见：https://pay.weixin.qq.com/doc/v3/partner/4012925323
    */
   verifyNotifySignature(headers: IncomingHttpHeaders, rawBody: string): boolean {
-    const skip = (process.env.WECHAT_PAY_SKIP_NOTIFY_VERIFY ?? "").toLowerCase() === "true";
-    if (skip) {
-      this.logger.warn("已跳过微信支付回调验签（WECHAT_PAY_SKIP_NOTIFY_VERIFY=true）");
-      return true;
-    }
-
     const pem = this.resolveWechatPayPublicKeyPem();
     if (!pem) {
-      this.logger.warn(
-        "未配置微信支付公钥（WECHAT_PAY_PUBLIC_KEY_PATH 或 WECHAT_PAY_PUBLIC_KEY_PEM），跳过验签"
-      );
-      return true;
+      this.logger.error("未配置微信支付平台公钥，拒绝回调");
+      return false;
     }
-
     const signature = pickHttpHeader(headers, "Wechatpay-Signature");
     const timestamp = pickHttpHeader(headers, "Wechatpay-Timestamp");
     const nonce = pickHttpHeader(headers, "Wechatpay-Nonce");
     const serial = pickHttpHeader(headers, "Wechatpay-Serial");
 
-    if (!signature || !timestamp || !nonce || !serial) {
+    if (
+      !signature ||
+      !/^\d{10}$/.test(timestamp) ||
+      Math.abs(Date.now() / 1000 - Number(timestamp)) > 300 ||
+      !nonce ||
+      !serial
+    ) {
       this.logger.warn("微信支付回调缺少验签 HTTP 头（Wechatpay-*）");
       return false;
     }
 
     const allowList = this.wechatPayPublicKeyIdAllowlist();
-    if (allowList.length > 0 && !allowList.includes(serial)) {
+    if (!allowList.includes(serial)) {
       this.logger.warn(`Wechatpay-Serial 不在信任列表：${serial}`);
       return false;
     }

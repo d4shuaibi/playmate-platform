@@ -1,4 +1,5 @@
 import { Textarea, View, Text, ScrollView, Image } from "@tarojs/components";
+import { markRefundsRead } from "../../services/refund-inbox";
 import Taro, { useRouter } from "@tarojs/taro";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "./index.scss";
@@ -111,6 +112,7 @@ const OrderDetailPage = () => {
       setLoading(true);
       const next = await fetchMiniOrderDetail(orderId);
       setDetail(next);
+      markRefundsRead([next]);
     } catch (error: unknown) {
       setDetail(null);
       void Taro.showToast({
@@ -130,9 +132,11 @@ const OrderDetailPage = () => {
   const refundPending = detail?.refundStatus === "pending";
   const statusInfo = refundPending
     ? {
-        statusText: "退款待处理",
+        statusText: detail?.refundProcessing ? "退款处理中" : "退款待处理",
         sessionText: "售后",
-        statusDesc: "退款申请已提交，请等待客服审核。"
+        statusDesc: detail?.refundProcessing
+          ? "客服已发起退款，等待微信确认退款结果。"
+          : "退款申请已提交，请等待客服审核。"
       }
     : runtimeStatus === "pendingTake" && !detail?.assignedWorkerId
       ? {

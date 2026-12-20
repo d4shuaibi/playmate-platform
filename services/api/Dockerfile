@@ -24,5 +24,5 @@ COPY --from=build /out/ ./
 COPY --from=build /repo/services/api/dist ./dist
 
 EXPOSE 3000
-CMD ["sh", "-c", "node dist/main.js & node_modules/.bin/prisma db push --skip-generate || true; wait"]
+CMD ["sh", "-c", "node_modules/.bin/prisma db push --skip-generate && exec node dist/main.js"]
 

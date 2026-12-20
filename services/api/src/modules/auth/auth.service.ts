@@ -167,9 +167,8 @@ export class AuthService {
           role: appRole
         }
       };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`miniRefresh failed: ${message}`);
+    } catch {
+      this.logger.warn("miniRefresh failed");
       return {
         code: 401,
         message: "Invalid refresh token",
@@ -253,7 +252,7 @@ export class AuthService {
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      this.logger.warn(`phone code exchange failed: ${msg}`);
+      this.logger.warn("phone code exchange failed");
       return {
         code: 401,
         message:
@@ -339,9 +338,8 @@ export class AuthService {
           role: appRole
         }
       };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`miniLogin prisma error: ${message}`);
+    } catch {
+      this.logger.error("miniLogin database error");
 
       if (process.env.NODE_ENV === "production") {
         return {

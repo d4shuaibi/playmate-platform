@@ -15,7 +15,9 @@ export class FilesService {
   constructor(private readonly prisma: PrismaService) {}
 
   // 仅供公开商品素材使用，按内容去重，避免反复提交产生相同的图片。
-  async saveProductImage(buffer: Buffer) {
+  private imageType(buffer: Buffer) {
+    if (!buffer.length || buffer.length > 5 * 1024 * 1024)
+      throw new BadRequestException("图片需在 5 MB 以内");
     const magic = buffer.subarray(0, 12).toString("hex");
     const mimeType = magic.startsWith("89504e470d0a1a0a")
       ? "image/png"
@@ -27,6 +29,34 @@ export class FilesService {
             ? "image/webp"
             : null;
     if (!mimeType) throw new BadRequestException("请上传 JPG、PNG、GIF 或 WebP 图片");
+    return mimeType;
+  }
+
+  async saveDocument(ownerId: string, buffer: Buffer) {
+    const file = await this.prisma.privateDocument.create({
+      data: { ownerId, mimeType: this.imageType(buffer), content: new Uint8Array(buffer) },
+      select: { id: true }
+    });
+    return { url: "private:" + file.id };
+  }
+  async readDocument(id: string) {
+    return this.prisma.privateDocument.findUnique({
+      where: { id },
+      select: { mimeType: true, content: true }
+    });
+  }
+  async isLegacyDocument(token: string) {
+    const suffix = "/api/files/cos/" + token;
+    const where = {
+      OR: [{ idCardFrontUrl: { endsWith: suffix } }, { idCardBackUrl: { endsWith: suffix } }]
+    };
+    return Boolean(
+      (await this.prisma.workerJoinApplication.findFirst({ where, select: { id: true } })) ||
+      (await this.prisma.workerAccount.findFirst({ where, select: { id: true } }))
+    );
+  }
+  async saveProductImage(buffer: Buffer) {
+    const mimeType = this.imageType(buffer);
     const id = createHash("sha256").update(buffer).digest("hex");
     await this.prisma.productImage.upsert({
       where: { id },
@@ -47,10 +77,11 @@ export class FilesService {
   private readonly storage = new Map<string, StoredFile>();
 
   public saveFile(params: { buffer: Buffer; mimeType: string; originalName: string }) {
+    const mimeType = this.imageType(params.buffer);
     const id = randomUUID();
     const record: StoredFile = {
       id,
-      mimeType: params.mimeType,
+      mimeType,
       originalName: params.originalName,
       buffer: params.buffer,
       createdAt: Date.now()

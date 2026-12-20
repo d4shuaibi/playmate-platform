@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { getAdminAuthSession } from "../../services/auth/session";
 import { getValidAdminAccessToken } from "../../services/auth/token";
-import { requestUploadFile } from "../../services/customer-service/api";
+import { uploadDocument, documentPreview } from "../../services/worker/api";
 import { requestUpdateWorker, requestWorker } from "../../services/worker/api";
 import {
   buildDoneUploadFileFromUrl,
@@ -26,6 +26,7 @@ export const EditWorkerPage = () => {
   const navigate = useNavigate();
   const session = getAdminAuthSession();
   const accessToken = session?.accessToken ?? "";
+  const [owner, setOwner] = useState("");
   const [pageLoading, setPageLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -55,25 +56,32 @@ export const EditWorkerPage = () => {
     void (async () => {
       try {
         const worker = await requestWorker(accessToken, id.trim());
+        setOwner(worker.userId);
         form.setFieldsValue({
           idNo: worker.idNo ?? "",
           address: worker.address ?? "",
           idCardFrontFiles: worker.idCardFrontUrl
             ? [
-                buildDoneUploadFileFromUrl({
-                  uid: "id-card-front",
-                  url: worker.idCardFrontUrl,
-                  name: "id-card-front"
-                })
+                {
+                  ...buildDoneUploadFileFromUrl({
+                    uid: "id-card-front",
+                    url: worker.idCardFrontUrl,
+                    name: "id-card-front"
+                  }),
+                  thumbUrl: await documentPreview(accessToken, worker.idCardFrontUrl)
+                }
               ]
             : [],
           idCardBackFiles: worker.idCardBackUrl
             ? [
-                buildDoneUploadFileFromUrl({
-                  uid: "id-card-back",
-                  url: worker.idCardBackUrl,
-                  name: "id-card-back"
-                })
+                {
+                  ...buildDoneUploadFileFromUrl({
+                    uid: "id-card-back",
+                    url: worker.idCardBackUrl,
+                    name: "id-card-back"
+                  }),
+                  thumbUrl: await documentPreview(accessToken, worker.idCardBackUrl)
+                }
               ]
             : []
         });
@@ -109,14 +117,14 @@ export const EditWorkerPage = () => {
         let idCardFrontUrl = resolveUploadUrlFromFileList(values.idCardFrontFiles);
         const frontNewFile = getOriginFileFromList(values.idCardFrontFiles);
         if (!idCardFrontUrl && frontNewFile) {
-          const uploaded = await requestUploadFile(accessToken, frontNewFile);
+          const uploaded = await uploadDocument(accessToken, owner, frontNewFile);
           idCardFrontUrl = uploaded.url;
         }
 
         let idCardBackUrl = resolveUploadUrlFromFileList(values.idCardBackFiles);
         const backNewFile = getOriginFileFromList(values.idCardBackFiles);
         if (!idCardBackUrl && backNewFile) {
-          const uploaded = await requestUploadFile(accessToken, backNewFile);
+          const uploaded = await uploadDocument(accessToken, owner, backNewFile);
           idCardBackUrl = uploaded.url;
         }
 
