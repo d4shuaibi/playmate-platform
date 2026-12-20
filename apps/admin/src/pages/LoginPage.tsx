@@ -1,3 +1,4 @@
+import { PasswordDialog } from "./PasswordDialog";
 import { useEffect, useState } from "react";
 import {
   AppstoreOutlined,
@@ -8,7 +9,7 @@ import {
 } from "@ant-design/icons";
 import { Button, Checkbox, Form, Input, Typography, message } from "antd";
 import { Link, useNavigate } from "react-router-dom";
-import { requestAdminChallenge, requestAdminLogin } from "../services/auth/api";
+import { PasswordRequired, requestAdminChallenge, requestAdminLogin } from "../services/auth/api";
 import { buildPasswordProof } from "../services/auth/crypto";
 import {
   getAdminAuthSession,
@@ -23,6 +24,7 @@ type LoginFormValues = {
 };
 
 export const LoginPage = () => {
+  const [first, setFirst] = useState<LoginFormValues | null>(null);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
@@ -56,6 +58,10 @@ export const LoginPage = () => {
         message.success(`登录成功，欢迎回来 ${authData.profile.displayName}`);
         void navigate(getAdminDefaultPath(authData.profile), { replace: true });
       } catch (error) {
+        if (error instanceof PasswordRequired) {
+          setFirst(values);
+          return;
+        }
         const errorMessage = error instanceof Error ? error.message : "登录失败，请稍后再试";
         message.error(errorMessage);
       } finally {
@@ -72,6 +78,18 @@ export const LoginPage = () => {
         <div className="subtle-grid absolute inset-0 opacity-50" />
       </div>
 
+      {first && (
+        <PasswordDialog
+          username={first.username}
+          initial={first.password}
+          remember={!!first.remember}
+          onCancel={() => setFirst(null)}
+          onSuccess={(profile) => {
+            setFirst(null);
+            void navigate(getAdminDefaultPath(profile), { replace: true });
+          }}
+        />
+      )}
       <header className="fixed top-0 z-50 mx-auto flex h-16 w-full max-w-screen-2xl items-center justify-between px-8">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-white">
@@ -152,9 +170,14 @@ export const LoginPage = () => {
               <Form.Item<LoginFormValues> name="remember" valuePropName="checked" noStyle>
                 <Checkbox className="text-sm text-on-surface-variant">记住我</Checkbox>
               </Form.Item>
-              <Link className="text-sm font-medium text-primary hover:text-blue-500" to="/login">
+              <Button
+                type="link"
+                onClick={() =>
+                  void message.info("请联系老板重置密码，使用新初始密码登录后设置个人密码")
+                }
+              >
                 忘记密码？
-              </Link>
+              </Button>
             </div>
 
             <Form.Item className="!mb-0 !mt-6">

@@ -22,6 +22,8 @@ export type AdminAccount = {
   username: string;
   displayName: string;
   passwordHash: string;
+  sessionVersion: number;
+  temporaryPasswordExpiresAt: Date | null;
   role: AdminRole;
   permissions: AdminPermission[];
   status: "active" | "disabled";
@@ -33,6 +35,7 @@ export type AdminAccessPayload = {
   sub: string;
   role: AdminRole;
   permissions: AdminPermission[];
+  version: number;
   typ: "admin_access";
   iat?: number;
   exp?: number;
@@ -42,6 +45,7 @@ export type AdminRefreshPayload = {
   sub: string;
   role: AdminRole;
   permissions: AdminPermission[];
+  version: number;
   typ: "admin_refresh";
   iat?: number;
   exp?: number;

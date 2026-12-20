@@ -17,6 +17,7 @@ const buildUrl = (path: string) => {
   return `${appEnv.apiBaseUrl}${path}`;
 };
 
+export class PasswordRequired extends Error {}
 const postJson = async <TData>(path: string, body: Record<string, unknown>) => {
   const response = await fetch(buildUrl(path), {
     method: "POST",
@@ -26,6 +27,7 @@ const postJson = async <TData>(path: string, body: Record<string, unknown>) => {
     body: JSON.stringify(body)
   });
   const json = (await response.json()) as ApiEnvelope<TData>;
+  if (json.code === 428) throw new PasswordRequired(json.message);
   if (!response.ok || json.code !== 0 || !json.data) {
     throw new Error(json.message || `Request failed with status ${response.status}`);
   }
@@ -95,6 +97,7 @@ export const requestAdminLogin = (params: {
   username: string;
   challengeId: string;
   proof: string;
+  newPasswordHash?: string;
 }) => {
   return postJson<AdminAuthTokens>("/auth/admin/login", params);
 };

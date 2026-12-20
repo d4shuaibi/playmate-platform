@@ -1,3 +1,6 @@
+import { showInitialLogin } from "./show-initial-login";
+import { AgentLogin, type LoginFields } from "./AgentLogin";
+import { useState } from "react";
 import { ArrowLeftOutlined, CameraOutlined, QrcodeOutlined } from "@ant-design/icons";
 import { Button, Card, Form, Input, Typography, Upload, message } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
@@ -8,7 +11,7 @@ import {
   requestUploadFile
 } from "../../services/customer-service/api";
 
-type CreateServiceFormValues = {
+type CreateServiceFormValues = LoginFields & {
   nickname: string;
   wechatId: string;
   avatarFiles: UploadFile[];
@@ -16,6 +19,7 @@ type CreateServiceFormValues = {
 };
 
 export const CreateCustomerServicePage = () => {
+  const [saving, setSaving] = useState(false);
   const [form] = Form.useForm<CreateServiceFormValues>();
   const navigate = useNavigate();
 
@@ -32,9 +36,12 @@ export const CreateCustomerServicePage = () => {
   };
 
   const handleSubmit = () => {
+    if (saving) return;
+
     void (async () => {
       try {
         const values = await form.validateFields();
+        setSaving(true);
         let accessToken: string;
         try {
           accessToken = await getValidAdminAccessToken();
@@ -60,19 +67,24 @@ export const CreateCustomerServicePage = () => {
           requestUploadFile(accessToken, qrFile)
         ]);
 
-        await requestCreateCustomerServiceAgent(accessToken, {
+        const result = await requestCreateCustomerServiceAgent(accessToken, {
+          loginName: values.openLogin ? values.loginName?.trim() : undefined,
+          resetLogin: values.resetLogin,
           nickname: values.nickname.trim(),
           wechatId: values.wechatId.trim(),
           avatarUrl: avatarUploaded.url,
           wechatQrUrl: qrUploaded.url
         });
 
-        message.success("新增客服成功");
+        if (values.openLogin || values.resetLogin) showInitialLogin(result);
+        else message.success("新增客服成功");
         void navigate("/customer-service-management");
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : "提交失败";
         if (errorMessage.includes("required")) return;
         message.error(errorMessage);
+      } finally {
+        setSaving(false);
       }
     })();
   };
@@ -85,7 +97,7 @@ export const CreateCustomerServicePage = () => {
             新增客服
           </Typography.Title>
           <Typography.Paragraph className="!mb-0 !text-slate-500">
-            创建客服账号并配置基础资料
+            配置小程序展示资料，可同时开通派单客服账号
           </Typography.Paragraph>
         </div>
         <Button icon={<ArrowLeftOutlined />} onClick={handleGoBack}>
@@ -156,9 +168,10 @@ export const CreateCustomerServicePage = () => {
             </div>
           </div>
 
+          <AgentLogin />
           <div className="mt-6 flex justify-end gap-2 border-t border-slate-100 pt-4">
             <Button onClick={handleGoBack}>取消</Button>
-            <Button type="primary" onClick={handleSubmit}>
+            <Button type="primary" loading={saving} onClick={handleSubmit}>
               确认新增
             </Button>
           </div>

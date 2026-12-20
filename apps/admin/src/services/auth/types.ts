@@ -31,6 +31,7 @@ export type AdminAuthProfile = {
 };
 
 export type AdminAuthTokens = {
+  passwordChanged?: boolean;
   accessToken: string;
   refreshToken: string;
   expiresIn: number;

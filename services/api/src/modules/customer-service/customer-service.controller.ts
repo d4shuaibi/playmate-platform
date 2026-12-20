@@ -1,9 +1,21 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import {
+  Req,
+  Header,
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards
+} from "@nestjs/common";
 import { AdminAuthGuard } from "../auth/admin-auth.guard";
 import { AdminPermissionGuard } from "../auth/admin-permission.guard";
 import { RequireAdminPermissions } from "../auth/admin-permission.decorator";
 import { CustomerServiceService } from "./customer-service.service";
 
+type Actor = { adminAuth?: { role: string } };
 @Controller("customer-service")
 @UseGuards(AdminAuthGuard, AdminPermissionGuard)
 export class CustomerServiceController {
@@ -35,21 +47,29 @@ export class CustomerServiceController {
    */
   @Post("agents")
   @RequireAdminPermissions("customer_service.write")
+  @Header("Cache-Control", "no-store")
   async createAgent(
+    @Req() actor: Actor,
     @Body()
     body: {
+      loginName?: string;
+      resetLogin?: boolean;
       nickname?: string;
       wechatId?: string;
       avatarUrl?: string;
       wechatQrUrl?: string;
     }
   ) {
-    return this.customerServiceService.createAgent({
-      nickname: body?.nickname ?? "",
-      wechatId: body?.wechatId ?? "",
-      avatarUrl: body?.avatarUrl ?? "",
-      wechatQrUrl: body?.wechatQrUrl ?? ""
-    });
+    return this.customerServiceService.createAgent(
+      {
+        loginName: body?.loginName,
+        nickname: body?.nickname ?? "",
+        wechatId: body?.wechatId ?? "",
+        avatarUrl: body?.avatarUrl ?? "",
+        wechatQrUrl: body?.wechatQrUrl ?? ""
+      },
+      actor.adminAuth?.role === "owner"
+    );
   }
 
   /**
@@ -66,10 +86,14 @@ export class CustomerServiceController {
    */
   @Patch("agents/:id")
   @RequireAdminPermissions("customer_service.write")
+  @Header("Cache-Control", "no-store")
   async updateAgent(
+    @Req() actor: Actor,
     @Param("id") id: string,
     @Body()
     body: {
+      loginName?: string;
+      resetLogin?: boolean;
       nickname?: string;
       wechatId?: string;
       avatarUrl?: string;
@@ -77,7 +101,7 @@ export class CustomerServiceController {
       disabled?: boolean;
     }
   ) {
-    return this.customerServiceService.updateAgent(id, body);
+    return this.customerServiceService.updateAgent(id, body, actor.adminAuth?.role === "owner");
   }
 
   /**
@@ -85,8 +109,16 @@ export class CustomerServiceController {
    */
   @Patch("agents/:id/disable")
   @RequireAdminPermissions("customer_service.write")
-  async disableAgent(@Param("id") id: string) {
-    return this.customerServiceService.disableAgent(id);
+  async disableAgent(
+    @Param("id") id: string,
+    @Req() actor: Actor,
+    @Body() body?: { syncLogin?: boolean }
+  ) {
+    return this.customerServiceService.disableAgent(
+      id,
+      body?.syncLogin === true,
+      actor.adminAuth?.role === "owner"
+    );
   }
 
   /**

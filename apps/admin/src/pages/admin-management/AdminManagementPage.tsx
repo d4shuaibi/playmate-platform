@@ -291,7 +291,12 @@ export const AdminManagementPage = () => {
       >
         <Form form={form} layout="vertical">
           {isCreateMode && (
-            <Form.Item name="role" label="账号角色" rules={[{ required: true }]}>
+            <Form.Item
+              name="role"
+              label="账号角色"
+              extra="派单客服初始密码有效期 24 小时，首次登录需改密。如需关联小程序客服，请从客服管理开通。"
+              rules={[{ required: true }]}
+            >
               <Select
                 options={[
                   { label: "派单客服", value: "customer_service" },
@@ -320,7 +325,11 @@ export const AdminManagementPage = () => {
             label="登录密码"
             name="password"
             rules={drawerMode === "create" ? [{ required: true, message: "请输入登录密码" }] : []}
-            extra={drawerMode === "edit" ? "不填写则保持原密码不变" : undefined}
+            extra={
+              drawerMode === "edit"
+                ? "留空保留原密码。派单客服重置后需在 24 小时内登录改密。"
+                : undefined
+            }
           >
             <Input.Password disabled={!canEdit} placeholder="请输入登录密码" />
           </Form.Item>

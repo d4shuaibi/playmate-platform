@@ -1,5 +1,18 @@
 import { PlusOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Avatar, Button, Card, Form, Input, Select, Table, Tag, Typography, message } from "antd";
+import {
+  Modal,
+  Checkbox,
+  Avatar,
+  Button,
+  Card,
+  Form,
+  Input,
+  Select,
+  Table,
+  Tag,
+  Typography,
+  message
+} from "antd";
 import { type ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -69,6 +82,41 @@ export const CustomerServiceManagementPage = () => {
   };
 
   const handleToggleDisabled = (agent: CustomerServiceAgent) => {
+    if (agent.disabled) {
+      toggle(agent, false);
+      return;
+    }
+    const active = agent.loginAccount?.status === "active";
+    const owner = session?.profile.role === "owner";
+    let sync = active && owner;
+    Modal.confirm({
+      title: "确认停用客服 " + agent.nickname + "？",
+      okText: "确认停用",
+      cancelText: "取消",
+      okButtonProps: { danger: true },
+      content: (
+        <>
+          <p>停用后小程序将不再展示该客服。</p>
+          {active ? (
+            owner ? (
+              <Checkbox
+                defaultChecked
+                onChange={(e) => {
+                  sync = e.target.checked;
+                }}
+              >
+                同时停用后台账号 {agent.loginAccount?.username}，立即结束现有登录
+              </Checkbox>
+            ) : (
+              <p>后台账号仍可登录，请联系老板停用。</p>
+            )
+          ) : null}
+        </>
+      ),
+      onOk: () => toggle(agent, sync)
+    });
+  };
+  const toggle = (agent: CustomerServiceAgent, sync: boolean) => {
     if (!accessToken) return;
     void (async () => {
       try {
@@ -76,7 +124,7 @@ export const CustomerServiceManagementPage = () => {
           await requestEnableCustomerServiceAgent(accessToken, agent.id);
           message.success(`${agent.nickname} 已恢复为正常`);
         } else {
-          await requestDisableCustomerServiceAgent(accessToken, agent.id);
+          await requestDisableCustomerServiceAgent(accessToken, agent.id, sync);
           message.success(`${agent.nickname} 已禁用`);
         }
         loadAgents(currentQuery);
@@ -116,7 +164,28 @@ export const CustomerServiceManagementPage = () => {
       )
     },
     {
-      title: "状态",
+      title: "后台登录",
+      key: "login",
+      render: (_, agent) =>
+        agent.loginAccount ? (
+          <div>
+            {agent.loginAccount.username}{" "}
+            <Tag color={agent.loginAccount.status === "disabled" ? "default" : "blue"}>
+              {agent.loginAccount.status === "disabled"
+                ? "已停用"
+                : agent.loginAccount.temporaryPasswordExpiresAt
+                  ? Date.parse(agent.loginAccount.temporaryPasswordExpiresAt) < Date.now()
+                    ? "初始密码已过期"
+                    : "待改密"
+                  : "已启用"}
+            </Tag>
+          </div>
+        ) : (
+          "未开通"
+        )
+    },
+    {
+      title: "展示状态",
       dataIndex: "disabled",
       key: "disabled",
       render: (disabled: boolean) => (
@@ -161,7 +230,7 @@ export const CustomerServiceManagementPage = () => {
             客服管理
           </Typography.Title>
           <Typography.Paragraph className="!mb-0 !text-slate-500">
-            管理客服账号与启用状态（老板与管理员可见）
+            管理小程序客服展示。后台账号由老板开通，恢复展示不会恢复登录权限。
           </Typography.Paragraph>
         </div>
         <Button

@@ -60,11 +60,20 @@ export class AuthController {
    * Body: { username, challengeId, proof }
    */
   @Post("admin/login")
-  async adminLogin(@Body() body: { username?: string; challengeId?: string; proof?: string }) {
+  async adminLogin(
+    @Body()
+    body: {
+      username?: string;
+      challengeId?: string;
+      proof?: string;
+      newPasswordHash?: string;
+    }
+  ) {
     return this.adminAuthService.adminLogin({
       username: body?.username ?? "",
       challengeId: body?.challengeId ?? "",
-      proof: body?.proof ?? ""
+      proof: body?.proof ?? "",
+      newPasswordHash: body?.newPasswordHash
     });
   }
 

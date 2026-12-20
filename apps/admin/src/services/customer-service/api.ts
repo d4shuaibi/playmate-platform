@@ -137,7 +137,14 @@ export const requestUploadFile = async (
 
 export const requestCreateCustomerServiceAgent = async (
   accessToken: string,
-  body: { nickname: string; wechatId: string; avatarUrl: string; wechatQrUrl: string }
+  body: {
+    nickname: string;
+    wechatId: string;
+    avatarUrl: string;
+    wechatQrUrl: string;
+    loginName?: string;
+    resetLogin?: boolean;
+  }
 ) => {
   const token = ensureAccessToken(accessToken);
   const response = await fetch(buildUrl("/customer-service/agents"), {
@@ -171,7 +178,14 @@ export const requestCustomerServiceAgent = async (accessToken: string, agentId: 
 export const requestUpdateCustomerServiceAgent = async (
   accessToken: string,
   agentId: string,
-  body: { nickname: string; wechatId: string; avatarUrl: string; wechatQrUrl: string }
+  body: {
+    nickname: string;
+    wechatId: string;
+    avatarUrl: string;
+    wechatQrUrl: string;
+    loginName?: string;
+    resetLogin?: boolean;
+  }
 ) => {
   const token = ensureAccessToken(accessToken);
   const response = await fetch(
@@ -189,11 +203,16 @@ export const requestUpdateCustomerServiceAgent = async (
   return unwrapEnvelope<CustomerServiceAgent>(response);
 };
 
-export const requestDisableCustomerServiceAgent = async (accessToken: string, agentId: string) => {
+export const requestDisableCustomerServiceAgent = async (
+  accessToken: string,
+  agentId: string,
+  syncLogin = false
+) => {
   const token = ensureAccessToken(accessToken);
   const response = await fetch(
     buildUrl(`/customer-service/agents/${encodeURIComponent(agentId)}/disable`),
     {
+      body: JSON.stringify({ syncLogin }),
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",

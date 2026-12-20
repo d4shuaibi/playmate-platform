@@ -21,6 +21,7 @@ type AdminLoginRequest = {
   username: string;
   challengeId: string;
   proof: string;
+  newPasswordHash?: string;
 };
 
 type AdminRefreshRequest = {
@@ -39,6 +40,7 @@ type AdminTokenBundle = {
 };
 
 type AdminAuthResponseData = AdminTokenBundle & {
+  passwordChanged?: boolean;
   profile: AdminAuthProfile;
 };
 
@@ -214,6 +216,8 @@ export class AdminAuthService {
       username: row.username,
       displayName: row.displayName,
       passwordHash: row.passwordHash,
+      sessionVersion: row.sessionVersion,
+      temporaryPasswordExpiresAt: row.temporaryPasswordExpiresAt,
       role: row.role as AdminRole,
       permissions: this.resolveRolePermissions(row.role as AdminRole),
       status: row.status as "active" | "disabled",
@@ -236,12 +240,14 @@ export class AdminAuthService {
       role: account.role,
       permissions: account.permissions,
       accountId: account.id,
+      version: account.sessionVersion,
       typ: "admin_access"
     };
     const refreshPayload: Omit<AdminRefreshPayload, "iat" | "exp"> = {
       sub: account.username,
       role: account.role,
       permissions: account.permissions,
+      version: account.sessionVersion,
       typ: "admin_refresh"
     };
 
@@ -345,12 +351,44 @@ export class AdminAuthService {
       return { code: 401, message: "Invalid username or password", data: null };
     }
 
+    if (
+      account.temporaryPasswordExpiresAt &&
+      account.temporaryPasswordExpiresAt.getTime() <= Date.now()
+    )
+      return { code: 403, message: "初始密码已过期，请联系老板重置", data: null };
+    if (account.temporaryPasswordExpiresAt && body.newPasswordHash === undefined)
+      return { code: 428, message: "请先设置个人密码", data: null };
+    if (body.newPasswordHash !== undefined) {
+      const hash = body.newPasswordHash;
+      if (
+        typeof hash !== "string" ||
+        !isSha256Hex(hash) ||
+        hash.toLowerCase() === account.passwordHash
+      )
+        return { code: 400, message: "请使用与原密码不同的新密码", data: null };
+      const updated = await this.prisma.adminAccount.updateMany({
+        where: {
+          id: account.id,
+          status: "active",
+          sessionVersion: account.sessionVersion,
+          passwordHash: account.passwordHash
+        },
+        data: {
+          passwordHash: hash.toLowerCase(),
+          temporaryPasswordExpiresAt: null,
+          sessionVersion: { increment: 1 }
+        }
+      });
+      if (!updated.count) return { code: 409, message: "账号已变更，请重新登录", data: null };
+      account.sessionVersion++;
+    }
     const tokens = this.issueTokens(account);
     return {
       code: 0,
       message: "ok",
       data: {
         ...tokens,
+        passwordChanged: body.newPasswordHash !== undefined,
         profile: this.toProfile(account)
       }
     };
@@ -375,7 +413,12 @@ export class AdminAuthService {
       }
 
       const account = await this.findAccount(record.username);
-      if (!account || account.id !== record.accountId) {
+      if (
+        !account ||
+        account.id !== record.accountId ||
+        account.temporaryPasswordExpiresAt ||
+        account.sessionVersion !== (payload.version ?? 0)
+      ) {
         return { code: 401, message: "Account not found", data: null };
       }
       if (account.status !== "active") {
@@ -484,6 +527,8 @@ export class AdminAuthService {
         displayName: name,
         passwordHash,
         role: body.role ?? "admin",
+        temporaryPasswordExpiresAt:
+          body.role === "customer_service" ? new Date(Date.now() + 86400000) : null,
         status: "active"
       }
     });
@@ -520,7 +565,14 @@ export class AdminAuthService {
       where: { id },
       data: {
         ...(nextName ? { displayName: nextName } : {}),
-        ...(nextPasswordHash ? { passwordHash: nextPasswordHash } : {})
+        ...(nextPasswordHash
+          ? {
+              passwordHash: nextPasswordHash,
+              sessionVersion: { increment: 1 },
+              temporaryPasswordExpiresAt:
+                existing.role === "customer_service" ? new Date(Date.now() + 86400000) : null
+            }
+          : {})
       }
     });
     return {
@@ -550,7 +602,7 @@ export class AdminAuthService {
 
     const row = await this.prisma.adminAccount.update({
       where: { id },
-      data: { status }
+      data: { status, sessionVersion: { increment: 1 } }
     });
     return {
       code: 0,
@@ -569,7 +621,13 @@ export class AdminAuthService {
   async parseAccessToken(accessToken: string): Promise<AdminAccessPayload> {
     const payload = this.verifyAccessToken(accessToken);
     const account = await this.findAccount(payload.sub);
-    if (!account || account.id !== payload.accountId || account.status !== "active")
+    if (
+      !account ||
+      account.id !== payload.accountId ||
+      account.temporaryPasswordExpiresAt ||
+      account.sessionVersion !== (payload.version ?? 0) ||
+      account.status !== "active"
+    )
       throw new UnauthorizedException("账号已变更，请重新登录");
     return { ...payload, role: account.role, permissions: account.permissions };
   }

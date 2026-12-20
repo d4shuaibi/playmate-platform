@@ -1,3 +1,4 @@
+import { PasswordDialog } from "../../pages/PasswordDialog";
 import {
   AppstoreOutlined,
   NotificationOutlined,
@@ -9,7 +10,7 @@ import {
   PictureOutlined,
   SoundOutlined
 } from "@ant-design/icons";
-import { type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Badge, Button, Input, Tag, Typography } from "antd";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { appEnv } from "../../config/env";
@@ -27,6 +28,7 @@ type NavItem = {
 };
 
 export const AppLayout = () => {
+  const [changing, setChanging] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const session = getAdminAuthSession();
@@ -180,6 +182,22 @@ export const AppLayout = () => {
             <Typography.Text className="!text-slate-600">
               {session?.profile.displayName ?? appEnv.appEnv}
             </Typography.Text>
+            {session && (
+              <Button size="small" onClick={() => setChanging(true)}>
+                修改密码
+              </Button>
+            )}
+            {session && changing && (
+              <PasswordDialog
+                username={session.profile.username}
+                remember={session.remember}
+                onCancel={() => setChanging(false)}
+                onSuccess={() => {
+                  setChanging(false);
+                  window.location.reload();
+                }}
+              />
+            )}
             <Button size="small" onClick={handleLogout}>
               退出登录
             </Button>

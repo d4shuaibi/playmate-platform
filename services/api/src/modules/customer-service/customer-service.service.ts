@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import type { Prisma } from "@prisma/client";
+import { createHash, randomBytes } from "crypto";
+import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import {
   CustomerServicePresenceStatus,
@@ -19,6 +20,8 @@ type ListFilters = {
 };
 
 type CreateAgentRequest = {
+  loginName?: string;
+  resetLogin?: boolean;
   nickname: string;
   wechatId: string;
   avatarUrl: string;
@@ -33,11 +36,24 @@ const normalizeKeyword = (value: string | undefined): string => {
   return (value ?? "").trim().toLowerCase();
 };
 
-const createAgentId = (): string => {
-  return `CS-${Math.floor(1000 + Math.random() * 9000)}`;
+const createAgentId = async (tx: Prisma.TransactionClient) => {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const id = "CS-" + Math.floor(1000 + Math.random() * 9000);
+    if (!(await tx.customerServiceAgent.findUnique({ where: { id }, select: { id: true } })))
+      return id;
+  }
+  return "CS-" + randomBytes(6).toString("hex");
 };
 
+const includeLogin = {
+  loginAccount: { select: { username: true, status: true, temporaryPasswordExpiresAt: true } }
+} as const;
 const mapRowToAgent = (row: {
+  loginAccount?: {
+    username: string;
+    status: "active" | "disabled";
+    temporaryPasswordExpiresAt: Date | null;
+  } | null;
   id: string;
   nickname: string;
   wechatId: string;
@@ -46,6 +62,13 @@ const mapRowToAgent = (row: {
   wechatQrUrl: string;
   createdAt: Date;
 }): CustomerServiceAgent => ({
+  loginAccount: row.loginAccount
+    ? {
+        ...row.loginAccount,
+        temporaryPasswordExpiresAt:
+          row.loginAccount.temporaryPasswordExpiresAt?.toISOString() ?? null
+      }
+    : null,
   id: row.id,
   nickname: row.nickname,
   wechatId: row.wechatId,
@@ -126,6 +149,7 @@ export class CustomerServiceService {
       this.prisma.customerServiceAgent.findMany({
         where,
         orderBy: { createdAt: "desc" },
+        include: includeLogin,
         skip: (page - 1) * pageSize,
         take: pageSize
       })
@@ -141,92 +165,135 @@ export class CustomerServiceService {
     };
   }
 
-  public async createAgent(body: CreateAgentRequest): Promise<ApiEnvelope<CustomerServiceAgent>> {
-    const nickname = body.nickname.trim();
-    const wechatId = body.wechatId.trim();
-    const avatarUrl = body.avatarUrl.trim();
-    const wechatQrUrl = body.wechatQrUrl.trim();
-
-    if (!nickname) return { code: 400, message: "nickname is required", data: null };
-    if (!wechatId) return { code: 400, message: "wechatId is required", data: null };
-    if (!avatarUrl) return { code: 400, message: "avatarUrl is required", data: null };
-    if (!wechatQrUrl) return { code: 400, message: "wechatQrUrl is required", data: null };
-
-    let id = "";
-    for (let i = 0; i < 8; i += 1) {
-      const candidate = createAgentId();
-      const hit = await this.prisma.customerServiceAgent.findUnique({ where: { id: candidate } });
-      if (!hit) {
-        id = candidate;
-        break;
-      }
-    }
-    if (!id) id = createAgentId();
-
-    const row = await this.prisma.customerServiceAgent.create({
-      data: {
-        id,
-        nickname,
-        wechatId,
-        disabled: false,
-        avatarUrl,
-        wechatQrUrl
-      }
-    });
-
-    return {
-      code: 0,
-      message: "ok",
-      data: mapRowToAgent(row)
-    };
-  }
-
   public async getAgent(id: string): Promise<ApiEnvelope<CustomerServiceAgent>> {
-    const row = await this.prisma.customerServiceAgent.findUnique({ where: { id } });
-    if (!row) {
-      return { code: 404, message: "agent not found", data: null };
-    }
-    return { code: 0, message: "ok", data: mapRowToAgent(row) };
-  }
-
-  public async updateAgent(
-    id: string,
-    body: UpdateAgentRequest
-  ): Promise<ApiEnvelope<CustomerServiceAgent>> {
-    const current = await this.prisma.customerServiceAgent.findUnique({ where: { id } });
-    if (!current) {
-      return { code: 404, message: "agent not found", data: null };
-    }
-
-    const nextNickname = body.nickname?.trim() ? body.nickname.trim() : current.nickname;
-    const nextWechatId = body.wechatId?.trim() ? body.wechatId.trim() : current.wechatId;
-    const nextAvatar = body.avatarUrl?.trim() ? body.avatarUrl.trim() : current.avatarUrl;
-    const nextQr = body.wechatQrUrl?.trim() ? body.wechatQrUrl.trim() : current.wechatQrUrl;
-    const nextDisabled = body.disabled !== undefined ? body.disabled : current.disabled;
-
-    const row = await this.prisma.customerServiceAgent.update({
+    const row = await this.prisma.customerServiceAgent.findUnique({
       where: { id },
-      data: {
-        nickname: nextNickname,
-        wechatId: nextWechatId,
-        avatarUrl: nextAvatar,
-        wechatQrUrl: nextQr,
-        disabled: nextDisabled
-      }
+      include: includeLogin
     });
-
-    return { code: 0, message: "ok", data: mapRowToAgent(row) };
+    return row
+      ? { code: 0, message: "ok", data: mapRowToAgent(row) }
+      : { code: 404, message: "客服不存在", data: null };
   }
 
-  public async disableAgent(id: string): Promise<ApiEnvelope<{ success: true }>> {
+  createAgent(body: CreateAgentRequest, owner = false) {
+    return this.saveAgent(null, body, owner);
+  }
+
+  updateAgent(id: string, body: UpdateAgentRequest, owner = false) {
+    return this.saveAgent(id, body, owner);
+  }
+
+  private async saveAgent(
+    id: string | null,
+    body: UpdateAgentRequest,
+    owner: boolean
+  ): Promise<ApiEnvelope<CustomerServiceAgent>> {
+    const opening = body.loginName !== undefined;
+    const reset = body.resetLogin === true;
+    if ((opening || reset) && !owner)
+      return { code: 403, message: "只有老板可以管理后台账号", data: null };
+    const username = typeof body.loginName === "string" ? body.loginName.trim().toLowerCase() : "";
+    if (opening && (!/^[a-z0-9_.-]{3,32}$/.test(username) || reset))
+      return {
+        code: 400,
+        message: "登录名请使用 3 至 32 位字母、数字、点、下划线或短横线",
+        data: null
+      };
+    if (!id && reset) return { code: 400, message: "新客服无法重置密码", data: null };
+    const fields = {
+      nickname: body.nickname?.trim(),
+      wechatId: body.wechatId?.trim(),
+      avatarUrl: body.avatarUrl?.trim(),
+      wechatQrUrl: body.wechatQrUrl?.trim()
+    };
+    if (Object.values(fields).some((v) => v === "" || (!id && !v)))
+      return { code: 400, message: "请完整填写客服资料", data: null };
     try {
-      await this.prisma.customerServiceAgent.update({
-        where: { id },
-        data: { disabled: true }
+      return await this.prisma.$transaction(async (tx) => {
+        const agent = id
+          ? await tx.customerServiceAgent.update({
+              where: { id },
+              data: { ...fields, disabled: body.disabled }
+            })
+          : await tx.customerServiceAgent.create({
+              data: {
+                id: await createAgentId(tx),
+                nickname: fields.nickname!,
+                wechatId: fields.wechatId!,
+                avatarUrl: fields.avatarUrl!,
+                wechatQrUrl: fields.wechatQrUrl!
+              }
+            });
+        let initialPassword: string | undefined;
+        if (opening || reset) {
+          if (agent.disabled) throw new Error("AGENT_DISABLED");
+          initialPassword = randomBytes(15).toString("base64url");
+          const secret = {
+            passwordHash: createHash("sha256").update(initialPassword).digest("hex"),
+            temporaryPasswordExpiresAt: new Date(Date.now() + 86400000)
+          };
+          if (opening) {
+            await tx.adminAccount.create({
+              data: {
+                ...secret,
+                agentId: agent.id,
+                displayName: agent.nickname,
+                username,
+                role: "customer_service"
+              }
+            });
+          } else {
+            const result = await tx.adminAccount.updateMany({
+              where: { agentId: agent.id, role: "customer_service", status: "active" },
+              data: { ...secret, sessionVersion: { increment: 1 } }
+            });
+            if (!result.count) throw new Error("ACCOUNT_INACTIVE");
+          }
+        }
+        const row = await tx.customerServiceAgent.findUniqueOrThrow({
+          where: { id: agent.id },
+          include: includeLogin
+        });
+        return {
+          code: 0,
+          message: "ok",
+          data: { ...mapRowToAgent(row), ...(initialPassword ? { initialPassword } : {}) }
+        };
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === "P2002")
+          return { code: 409, message: "登录名已占用或客服已关联账号，请刷新后检查", data: null };
+        if (error.code === "P2025") return { code: 404, message: "客服不存在", data: null };
+      }
+      if (error instanceof Error && error.message === "AGENT_DISABLED")
+        return { code: 409, message: "请先启用客服", data: null };
+      if (error instanceof Error && error.message === "ACCOUNT_INACTIVE")
+        return { code: 409, message: "请先确认后台账号已经开通并启用", data: null };
+      throw error;
+    }
+  }
+
+  async disableAgent(
+    id: string,
+    syncLogin = false,
+    owner = false
+  ): Promise<ApiEnvelope<{ success: true }>> {
+    if (syncLogin && !owner) return { code: 403, message: "只有老板可以停用后台账号", data: null };
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.customerServiceAgent.update({ where: { id }, data: { disabled: true } });
+        if (syncLogin)
+          await tx.adminAccount.updateMany({
+            where: { agentId: id, role: "customer_service" },
+            data: { status: "disabled", sessionVersion: { increment: 1 } }
+          });
       });
       return { code: 0, message: "ok", data: { success: true } };
-    } catch {
-      return { code: 404, message: "agent not found", data: null };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025")
+        return { code: 404, message: "客服不存在", data: null };
+      throw error;
     }
   }
 

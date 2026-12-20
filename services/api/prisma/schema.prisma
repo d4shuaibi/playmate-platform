@@ -170,6 +170,7 @@ model Product {
 }
 
 model CustomerServiceAgent {
+  loginAccount AdminAccount?
   id        String   @id
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -248,6 +249,10 @@ enum AdminAccountStatus {
 
 /// 后台账号（包括数据库 owner 和管理员）
 model AdminAccount {
+  agentId String? @unique
+  agent CustomerServiceAgent? @relation(fields:[agentId],references:[id],onDelete:Restrict)
+  sessionVersion Int @default(0)
+  temporaryPasswordExpiresAt DateTime?
   id           String             @id @default(cuid())
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt

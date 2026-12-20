@@ -1,3 +1,6 @@
+import { showInitialLogin } from "./show-initial-login";
+import { AgentLogin, type LoginFields } from "./AgentLogin";
+import type { CustomerServiceAgent } from "../../services/customer-service/types";
 import { ArrowLeftOutlined, CameraOutlined, QrcodeOutlined } from "@ant-design/icons";
 import { Button, Card, Form, Input, Spin, Typography, Upload, message } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
@@ -16,7 +19,7 @@ import {
   resolveUploadUrlFromFileList
 } from "./agent-form-utils";
 
-type EditServiceFormValues = {
+type EditServiceFormValues = LoginFields & {
   nickname: string;
   wechatId: string;
   avatarFiles: UploadFile[];
@@ -31,6 +34,8 @@ export const EditCustomerServicePage = () => {
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const readOnly = Boolean((location.state as LocationState | null)?.readOnly);
+  const [current, setCurrent] = useState<CustomerServiceAgent>();
+  const [saving, setSaving] = useState(false);
   const [form] = Form.useForm<EditServiceFormValues>();
   const navigate = useNavigate();
   const session = getAdminAuthSession();
@@ -63,6 +68,7 @@ export const EditCustomerServicePage = () => {
     void (async () => {
       try {
         const agent = await requestCustomerServiceAgent(accessToken, id.trim());
+        setCurrent(agent);
         form.setFieldsValue({
           nickname: agent.nickname,
           wechatId: agent.wechatId,
@@ -87,11 +93,14 @@ export const EditCustomerServicePage = () => {
   }, [loadDetail]);
 
   const handleSubmit = () => {
+    if (saving) return;
+
     if (readOnly) return;
     if (!id?.trim()) return;
     void (async () => {
       try {
         const values = await form.validateFields();
+        setSaving(true);
         let accessToken: string;
         try {
           accessToken = await getValidAdminAccessToken();
@@ -123,19 +132,24 @@ export const EditCustomerServicePage = () => {
           return;
         }
 
-        await requestUpdateCustomerServiceAgent(accessToken, id.trim(), {
+        const result = await requestUpdateCustomerServiceAgent(accessToken, id.trim(), {
+          loginName: values.openLogin ? values.loginName?.trim() : undefined,
+          resetLogin: values.resetLogin,
           nickname: values.nickname.trim(),
           wechatId: values.wechatId.trim(),
           avatarUrl,
           wechatQrUrl
         });
 
-        message.success("保存成功");
+        if (values.openLogin || values.resetLogin) showInitialLogin(result);
+        else message.success("保存成功");
         void navigate("/customer-service-management");
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : "提交失败";
         if (errorMessage.includes("required")) return;
         message.error(errorMessage);
+      } finally {
+        setSaving(false);
       }
     })();
   };
@@ -238,10 +252,11 @@ export const EditCustomerServicePage = () => {
               </div>
             </div>
 
+            <AgentLogin agent={current} readOnly={readOnly} />
             {!readOnly ? (
               <div className="mt-6 flex justify-end gap-2 border-t border-slate-100 pt-4">
                 <Button onClick={handleGoBack}>取消</Button>
-                <Button type="primary" onClick={handleSubmit}>
+                <Button type="primary" loading={saving} onClick={handleSubmit}>
                   保存
                 </Button>
               </div>
