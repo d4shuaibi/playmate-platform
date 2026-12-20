@@ -1,3 +1,4 @@
+import { isTemporaryImage } from "../files/image-url";
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import {
@@ -62,6 +63,8 @@ export class HomeContentService {
 
     if (!title) return { code: 400, message: "title is required", data: null };
     if (!imageUrl) return { code: 400, message: "imageUrl is required", data: null };
+    if (isTemporaryImage(imageUrl))
+      return { code: 400, message: "轮播图为临时地址，请刷新后台并重新上传图片", data: null };
     if (!createdBy) return { code: 400, message: "createdBy is required", data: null };
 
     const row = await this.prisma.homeBanner.create({
@@ -98,6 +101,8 @@ export class HomeContentService {
 
     if (!title) return { code: 400, message: "title is required", data: null };
     if (!imageUrl) return { code: 400, message: "imageUrl is required", data: null };
+    if (isTemporaryImage(imageUrl))
+      return { code: 400, message: "轮播图为临时地址，请刷新后台并重新上传图片", data: null };
 
     try {
       const row = await this.prisma.homeBanner.update({

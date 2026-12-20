@@ -1,8 +1,8 @@
-import { View, Text, ScrollView, Input, Picker, Image } from "@tarojs/components";
+import { View, Text, Input, Picker, Image } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { useEffect, useMemo, useState } from "react";
 import "./index.scss";
-import { getRole } from "../../utils/role";
+
 import {
   applyWorkerJoin,
   fetchWorkerAssessmentOptions,
@@ -22,7 +22,7 @@ type JoinDraft = {
 };
 
 const WorkerJoinPage = () => {
-  const role = getRole();
+  const menu = Taro.getMenuButtonBoundingClientRect();
   const [submitting, setSubmitting] = useState(false);
   const [assessmentOptions, setAssessmentOptions] = useState<WorkerAssessmentOption[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
@@ -172,25 +172,29 @@ const WorkerJoinPage = () => {
 
   return (
     <View className="workerJoin">
-      <View className="workerJoin__topBar">
+      <View
+        className="workerJoin__topBar"
+        style={{ paddingTop: Math.max(8, menu.top || 0) + "px" }}
+      >
         <View className="workerJoin__topLeft">
           <View className="workerJoin__iconBtn" onClick={handleGoBack} aria-label="返回上一页">
             <Text className="workerJoin__iconText">←</Text>
           </View>
           <Text className="workerJoin__topTitle">打手入驻</Text>
         </View>
-        <View className="workerJoin__topRight">
-          <Text className="workerJoin__roleHint">{role === "worker" ? "WORKER" : "USER"}</Text>
-        </View>
       </View>
 
-      <ScrollView className="workerJoin__scroll" scrollY enhanced showScrollbar={false}>
+      <View className="workerJoin__content">
         <View className="workerJoin__hero">
           <View className="workerJoin__heroAccent" />
-          <Text className="workerJoin__heroTitle">入驻资料填写</Text>
-          <Text className="workerJoin__heroDesc">
-            请确保提交信息的真实性，我们将于 24 小时内完成审核。
-          </Text>
+          <View className="workerJoin__heroTitleWrap">
+            <Text className="workerJoin__heroTitle">入驻资料填写</Text>
+          </View>
+          <View className="workerJoin__heroDescWrap">
+            <Text className="workerJoin__heroDesc">
+              请确保提交信息的真实性，我们将于 24 小时内完成审核。
+            </Text>
+          </View>
         </View>
 
         <View className="workerJoin__form">
@@ -336,14 +340,15 @@ const WorkerJoinPage = () => {
               </View>
             </Picker>
           </View>
+        </View>
+      </View>
 
+      <View className="workerJoin__footer">
+        <View className="workerJoin__agreementHintWrap">
           <Text className="workerJoin__agreementHint">
             点击提交即表示您同意《打手服务协议》及《隐私条款》，我们将严格保护您的个人隐私安全。
           </Text>
         </View>
-      </ScrollView>
-
-      <View className="workerJoin__footer">
         <View
           className={`workerJoin__submitBtn ${canSubmit && !submitting ? "workerJoin__submitBtn--active" : ""}`}
           onClick={handleSubmit}

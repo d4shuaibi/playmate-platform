@@ -5,13 +5,7 @@
 }
 
 .workerJoin__topBar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 50;
-  height: 56px;
-  padding: calc(env(safe-area-inset-top) + 8px) 16px 8px;
+  padding: 8px 16px 12px;
   box-sizing: border-box;
   background: rgba(18, 20, 22, 0.7);
   backdrop-filter: blur(20px);
@@ -47,17 +41,8 @@
   letter-spacing: 1px;
 }
 
-.workerJoin__roleHint {
-  font-size: 10px;
-  letter-spacing: 1px;
-  color: rgba(203, 195, 215, 0.6);
-}
-
-.workerJoin__scroll {
-  min-height: 100vh;
-  padding-top: calc(env(safe-area-inset-top) + 76px);
-  padding-bottom: calc(env(safe-area-inset-bottom) + 110px);
-  box-sizing: border-box;
+.workerJoin__content {
+  padding-top: 12px;
 }
 
 .workerJoin__hero {
@@ -76,13 +61,20 @@
   background: #d0bcff;
 }
 
+.workerJoin__heroTitleWrap,
+.workerJoin__heroDescWrap {
+  display: block;
+  width: 100%;
+}
+
 .workerJoin__heroTitle {
-  font-size: 30px;
+  font-size: 24px;
   line-height: 1.1;
   font-weight: 900;
 }
 
 .workerJoin__heroDesc {
+  display: block;
   margin-top: 8px;
   font-size: 13px;
   line-height: 1.6;
@@ -209,35 +201,32 @@
   color: #f5f5f7;
 }
 
+.workerJoin__agreementHintWrap {
+  width: 100%;
+  margin-bottom: 14px;
+}
+
 .workerJoin__agreementHint {
-  margin-top: 6px;
-  padding: 0 10px;
-  font-size: 10px;
-  line-height: 1.5;
+  display: block;
+  width: 100%;
+  padding: 0 8px;
+  box-sizing: border-box;
+  font-size: 12px;
+  line-height: 1.6;
   text-align: center;
   color: rgba(203, 195, 215, 0.55);
 }
 
 .workerJoin__footer {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 60;
-  padding: 16px 16px calc(env(safe-area-inset-bottom) + 16px);
-  box-sizing: border-box;
-  background: linear-gradient(
-    to top,
-    rgba(18, 20, 22, 0.98) 0%,
-    rgba(18, 20, 22, 0.9) 45%,
-    rgba(18, 20, 22, 0) 100%
-  );
+  padding: 18px 16px 24px;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
 }
 
 .workerJoin__submitBtn {
-  height: 56px;
+  width: 100%;
+  height: 48px;
   border-radius: 16px;
-  background: rgba(208, 188, 255, 0.16);
+  background: #373346;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -250,6 +239,10 @@
 .workerJoin__submitBtnText {
   font-size: 18px;
   font-weight: 900;
-  color: #121416;
+  color: #c2b9d6;
   letter-spacing: 0.8px;
+}
+
+.workerJoin__submitBtn--active .workerJoin__submitBtnText {
+  color: #121416;
 }

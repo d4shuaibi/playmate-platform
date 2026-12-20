@@ -37,7 +37,7 @@ export const CreateBannerPage = () => {
       let imageUrl = resolveUploadUrlFromFileList(values.imageFiles);
       const originFile = getOriginFileFromList(values.imageFiles);
       if (!imageUrl && originFile) {
-        const uploaded = await requestUploadFile(accessToken, originFile);
+        const uploaded = await requestUploadFile(accessToken, originFile, "product");
         imageUrl = uploaded.url;
       }
       if (!imageUrl) {

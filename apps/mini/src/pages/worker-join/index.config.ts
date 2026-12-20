@@ -1,7 +1,7 @@
 export default definePageConfig({
   navigationBarTitleText: "打手入驻",
   navigationStyle: "custom",
-  disableScroll: true,
+  disableScroll: false,
   backgroundColor: "#121416",
   backgroundColorContent: "#121416"
 });

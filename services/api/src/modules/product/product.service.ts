@@ -1,3 +1,4 @@
+import { isTemporaryImage } from "../files/image-url";
 import { Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { CatalogProductStatus } from "@prisma/client";
@@ -72,10 +73,6 @@ const normalizeOptionalPrice = (value: unknown): number | null => {
   if (num <= 0) return null;
   return Math.round(num * 100) / 100;
 };
-
-/** 拒绝进程内存文件和浏览器临时地址，避免旧客户端继续保存易失图片。 */
-const isTemporaryImage = (url: string) =>
-  /^(?:blob|data|file):/i.test(url) || /\/api\/files\/[a-f0-9-]{36}\/?(?:[?#]|$)/i.test(url);
 
 const normalizeStringArray = (value: unknown): string[] => {
   if (!Array.isArray(value)) return [];
