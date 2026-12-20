@@ -1,6 +1,7 @@
 import { PropsWithChildren } from "react";
 import Taro, { useLaunch } from "@tarojs/taro";
 import { setRole } from "./utils/role";
+import { prefetchUserTabData } from "./utils/tab-prefetch";
 import "./app.scss";
 
 const App = ({ children }: PropsWithChildren) => {
@@ -11,6 +12,8 @@ const App = ({ children }: PropsWithChildren) => {
     if (__APP_ENV__ === "production" && __CLOUD_ENV_ID__) {
       Taro.cloud.init({ env: __CLOUD_ENV_ID__ });
     }
+
+    prefetchUserTabData();
 
     // 保存广告/渠道 clickId 供登录上报
     const query = options.query ?? {};

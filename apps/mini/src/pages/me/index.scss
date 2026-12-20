@@ -11,8 +11,12 @@
 .mePage__scroll {
   min-height: 100vh;
   padding-top: calc(env(safe-area-inset-top) + 6px);
-  padding-bottom: 96px;
+  padding-bottom: 16px;
   box-sizing: border-box;
+}
+
+.mePage--workerBar .mePage__scroll {
+  padding-bottom: 96px;
 }
 
 .mePage__header {

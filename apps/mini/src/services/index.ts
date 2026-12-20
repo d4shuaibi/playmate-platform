@@ -9,5 +9,11 @@ export {
   type WorkerAssessmentOption,
   type WorkerAssessmentType
 } from "./worker-join";
-export { fetchMiniMe, updateMiniProfile, uploadAvatar, type MiniMePayload } from "./mini-me";
+export {
+  fetchMiniMe,
+  peekMiniMe,
+  updateMiniProfile,
+  uploadAvatar,
+  type MiniMePayload
+} from "./mini-me";
 export { fetchMiniCustomerServiceAgents, type MiniCustomerServiceAgent } from "./customer-service";

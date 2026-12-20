@@ -1,10 +1,12 @@
-@import "../../components/bottom-bar/bottom-bar.scss";
-
 .categoryPage {
-  min-height: 100vh;
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: calc(48px + env(safe-area-inset-bottom));
+  left: 0;
   background: #121416;
   color: #e2e2e5;
-  padding-bottom: 92px;
+  overflow: hidden;
 }
 
 .categoryPage__topBar {
@@ -85,7 +87,7 @@
 .categoryPage__body {
   padding-top: calc(env(safe-area-inset-top) + 56px);
   display: flex;
-  height: calc(100vh - 92px);
+  height: 100%;
   box-sizing: border-box;
 }
 

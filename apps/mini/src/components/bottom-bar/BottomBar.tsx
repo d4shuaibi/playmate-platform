@@ -1,6 +1,7 @@
 import { View, Text, Image } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import type { AppRole } from "../../utils/role";
+import { isUserTabPath, openAppPage } from "../../utils/tab-nav";
 
 import homeIcon from "../../assets/font/首页.svg";
 import homeIconActive from "../../assets/font/首页-active.svg";
@@ -15,7 +16,7 @@ import incomeIconActive from "../../assets/font/收益-active.svg";
 import workbenchIcon from "../../assets/font/工作台.svg";
 import workbenchIconActive from "../../assets/font/工作台-active.svg";
 
-type BottomBarKey = "home" | "category" | "orders" | "income" | "me";
+export type BottomBarKey = "home" | "category" | "orders" | "income" | "me";
 
 type BottomBarProps = {
   role: AppRole;
@@ -84,6 +85,11 @@ const normalizePagePath = (url: string) => url.replace(/^\//, "");
 
 const navigateByKey = async (url: string, label: string) => {
   try {
+    if (isUserTabPath(url)) {
+      await openAppPage(url);
+      return;
+    }
+
     const normalizedTarget = normalizePagePath(url);
     const pages = Taro.getCurrentPages();
     const targetIndex = pages.findIndex((page) => page.route === normalizedTarget);

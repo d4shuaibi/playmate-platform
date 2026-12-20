@@ -2,6 +2,8 @@ import { QueryParams } from "../../utils/query-params";
 import { View, Text } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { Service } from "@nutui/icons-react-taro";
+import { getRole } from "../../utils/role";
+import { isUserTabPath } from "../../utils/tab-nav";
 import "./contact-support.scss";
 
 type ContactSupportFabProps = {
@@ -12,6 +14,9 @@ type ContactSupportFabProps = {
 };
 
 export const ContactSupportFab = ({ from, role, bizId }: ContactSupportFabProps) => {
+  const route = Taro.getCurrentInstance().router?.path ?? "";
+  const sitsOnNativeTabBar = isUserTabPath(route) && (role ?? getRole()) !== "worker";
+
   const handleClick = () => {
     const query = new QueryParams();
     query.set("from", from);
@@ -21,7 +26,11 @@ export const ContactSupportFab = ({ from, role, bizId }: ContactSupportFabProps)
   };
 
   return (
-    <View className="contactSupportFab" onClick={handleClick} aria-label="联系客服">
+    <View
+      className={`contactSupportFab ${sitsOnNativeTabBar ? "contactSupportFab--tab" : ""}`}
+      onClick={handleClick}
+      aria-label="联系客服"
+    >
       <Service className="contactSupportFab__icon" />
       <Text className="contactSupportFab__text">客服</Text>
     </View>

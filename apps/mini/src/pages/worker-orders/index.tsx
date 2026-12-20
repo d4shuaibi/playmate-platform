@@ -147,7 +147,7 @@ const WorkerOrdersPage = () => {
   };
 
   if (role !== "worker") {
-    void Taro.redirectTo({ url: "/pages/orders/index" });
+    void Taro.switchTab({ url: "/pages/orders/index" });
     return <View className="ordersWorker" />;
   }
 

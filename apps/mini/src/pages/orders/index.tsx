@@ -2,14 +2,16 @@ import { View, Text, ScrollView, Input, Image } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./index.scss";
-import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
+import { consumeOrdersTabIntent, peekOrdersTabIntent } from "../../utils/tab-nav";
+import { useTabBarSync } from "../../hooks/useTabBarSync";
 import { LoginModal } from "../../components/login-modal/LoginModal";
 import { fetchRefunds, markRefundsRead } from "../../services/refund-inbox";
 import { getRole } from "../../utils/role";
 import { getToken } from "../../utils/session";
 import {
   fetchMiniOrders,
+  peekDefaultMiniOrders,
   type MiniOrder,
   type MiniOrderStatus,
   type MiniOrderTabCounts
@@ -136,18 +138,26 @@ const formatTabLabel = (tab: OrderTab, counts: MiniOrderTabCounts): string => {
 };
 
 const OrdersPage = () => {
+  useTabBarSync();
   const role = getRole();
   const [activeTab, setActiveTab] = useState<OrderStatusKey>(
     () => TAB_DEFS.find((t) => t.key === Taro.getCurrentInstance().router?.params.tab)?.key ?? "all"
   );
-  const [hasMore, setHasMore] = useState(false);
+  const pendingOrdersTab = peekOrdersTabIntent();
+  const seededOrders =
+    !pendingOrdersTab || pendingOrdersTab === "all" ? peekDefaultMiniOrders() : null;
+  const [hasMore, setHasMore] = useState(() =>
+    seededOrders ? seededOrders.items.length < seededOrders.total : false
+  );
   const [moreLoading, setMoreLoading] = useState(false);
   const [keyword, setKeyword] = useState("");
-  const [orders, setOrders] = useState<MiniOrder[]>([]);
-  const [counts, setCounts] = useState<MiniOrderTabCounts>(EMPTY_COUNTS);
+  const [orders, setOrders] = useState<MiniOrder[]>(() => seededOrders?.items ?? []);
+  const [counts, setCounts] = useState<MiniOrderTabCounts>(
+    () => seededOrders?.counts ?? EMPTY_COUNTS
+  );
   const [loading, setLoading] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
-  const ordersRef = useRef<MiniOrder[]>([]);
+  const ordersRef = useRef<MiniOrder[]>(seededOrders?.items ?? []);
   const requestId = useRef(0);
   const skipDidShowOnceRef = useRef(true);
 
@@ -163,7 +173,7 @@ const OrdersPage = () => {
       const id = ++requestId.current;
       try {
         setMoreLoading(append);
-        setLoading(!append);
+        setLoading(!append && ordersRef.current.length === 0);
         const data =
           activeTab === "refundAfterSale"
             ? await fetchRefunds(keyword.trim())
@@ -216,6 +226,13 @@ const OrdersPage = () => {
   }, [orders, loading, activeTab]);
 
   useDidShow(() => {
+    const tab = consumeOrdersTabIntent();
+    const nextTab = TAB_DEFS.find((item) => item.key === tab)?.key;
+    if (nextTab && nextTab !== activeTab) {
+      setOrders([]);
+      setHasMore(false);
+      setActiveTab(nextTab);
+    }
     if (skipDidShowOnceRef.current) {
       skipDidShowOnceRef.current = false;
       return;
@@ -230,7 +247,7 @@ const OrdersPage = () => {
   };
 
   if (role === "worker") {
-    void Taro.redirectTo({ url: "/pages/worker-orders/index" });
+    void Taro.reLaunch({ url: "/pages/worker-orders/index" });
     return <View className="ordersPage" />;
   }
 
@@ -361,7 +378,6 @@ const OrdersPage = () => {
         </View>
       </ScrollView>
 
-      <BottomBar role={role} activeKey="orders" />
       <ContactSupportFab from="orders" role={role} />
 
       <LoginModal

@@ -159,7 +159,7 @@ const WorkerJoinProgressPage = () => {
       void Taro.navigateBack();
       return;
     }
-    void Taro.redirectTo({ url: "/pages/me/index" });
+    void Taro.switchTab({ url: "/pages/me/index" });
   };
 
   const handlePrimaryAction = () => {

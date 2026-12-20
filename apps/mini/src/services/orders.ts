@@ -1,4 +1,5 @@
 import { QueryParams } from "../utils/query-params";
+import { getToken } from "../utils/session";
 import { request } from "./http";
 import { apiPaths } from "./api-paths";
 
@@ -93,22 +94,64 @@ export type FetchMiniOrdersParams = {
 /**
  * 拉取当前登录用户订单列表；同一响应内携带各 Tab 订单数量。
  */
-export const fetchMiniOrders = async (
-  params?: FetchMiniOrdersParams
-): Promise<{ items: MiniOrder[]; total: number; counts: MiniOrderTabCounts }> => {
-  const search = new QueryParams();
-  if (params?.keyword?.trim()) search.set("keyword", params.keyword.trim());
-  if (params?.status) search.set("status", params.status);
-  if (params?.page != null) search.set("page", String(params.page));
-  if (params?.pageSize != null) search.set("pageSize", String(params.pageSize));
-  const query = search.toString();
-  const path = query ? `${apiPaths.miniOrders}?${query}` : apiPaths.miniOrders;
-  const res = await request<{ items: MiniOrder[]; total: number; counts: MiniOrderTabCounts }>(
-    path
-  );
-  const counts = res.data.counts ?? EMPTY_TAB_COUNTS;
-  return { items: res.data.items ?? [], total: res.data.total ?? 0, counts };
+type MiniOrdersPage = { items: MiniOrder[]; total: number; counts: MiniOrderTabCounts };
+
+let defaultOrdersCache: MiniOrdersPage | null = null;
+let defaultOrdersTask: Promise<MiniOrdersPage> | null = null;
+let defaultOrdersToken = "";
+
+const isDefaultOrdersQuery = (params?: FetchMiniOrdersParams) =>
+  !params?.keyword?.trim() &&
+  !params?.status &&
+  (params?.page == null || params.page === 1) &&
+  (params?.pageSize == null || params.pageSize === 50);
+
+/** 登录用户的默认订单列表，供订单页首屏直接展示 */
+export const peekDefaultMiniOrders = () => {
+  const token = getToken() ?? "";
+  if (!token || token !== defaultOrdersToken) return null;
+  return defaultOrdersCache;
 };
+
+const loadMiniOrders = async (params?: FetchMiniOrdersParams): Promise<MiniOrdersPage> => {
+  const token = getToken() ?? "";
+  if (isDefaultOrdersQuery(params) && defaultOrdersTask && token === defaultOrdersToken) {
+    return defaultOrdersTask;
+  }
+
+  const task = (async () => {
+    const search = new QueryParams();
+    if (params?.keyword?.trim()) search.set("keyword", params.keyword.trim());
+    if (params?.status) search.set("status", params.status);
+    if (params?.page != null) search.set("page", String(params.page));
+    if (params?.pageSize != null) search.set("pageSize", String(params.pageSize));
+    const query = search.toString();
+    const path = query ? `${apiPaths.miniOrders}?${query}` : apiPaths.miniOrders;
+    const res = await request<{ items: MiniOrder[]; total: number; counts: MiniOrderTabCounts }>(
+      path
+    );
+    const counts = res.data.counts ?? EMPTY_TAB_COUNTS;
+    const page = { items: res.data.items ?? [], total: res.data.total ?? 0, counts };
+    if (isDefaultOrdersQuery(params) && token) {
+      defaultOrdersCache = page;
+      defaultOrdersToken = token;
+    }
+    return page;
+  })();
+
+  if (isDefaultOrdersQuery(params)) {
+    defaultOrdersToken = token;
+    defaultOrdersTask = task.finally(() => {
+      defaultOrdersTask = null;
+    });
+    return defaultOrdersTask;
+  }
+
+  return task;
+};
+
+export const fetchMiniOrders = async (params?: FetchMiniOrdersParams): Promise<MiniOrdersPage> =>
+  loadMiniOrders(params);
 
 /** 订单详情（需登录且仅能查看本人订单） */
 export const fetchMiniOrderDetail = async (orderId: string): Promise<MiniOrder> => {

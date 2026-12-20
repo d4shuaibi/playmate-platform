@@ -5,10 +5,13 @@ import { useCallback, useState } from "react";
 import "./index.scss";
 import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
+import { openAppPage } from "../../utils/tab-nav";
+import { useTabBarSync } from "../../hooks/useTabBarSync";
 import {
   fetchMiniMe,
   fetchWorkerJoinProgress,
   logoutMiniUser,
+  peekMiniMe,
   updateMiniProfile,
   uploadAvatar,
   type MiniMePayload
@@ -57,10 +60,13 @@ const formatBalanceText = (amount: number): string =>
   `¥${amount.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const MePage = () => {
+  useTabBarSync();
   const [role, setCurrentRole] = useState(() => getRole());
   const [loggedIn, setLoggedIn] = useState(() => Boolean(getToken()));
   const [loginOpen, setLoginOpen] = useState(false);
-  const [meData, setMeData] = useState<MiniMePayload | null>(null);
+  const [meData, setMeData] = useState<MiniMePayload | null>(() =>
+    getToken() ? peekMiniMe() : null
+  );
   const [editingNickname, setEditingNickname] = useState(false);
   const [savingNickname, setSavingNickname] = useState(false);
 
@@ -77,7 +83,7 @@ const MePage = () => {
       const count = await unreadRefunds(data.userId, total).catch(() => total);
       setRefundBadge({ userId: data.userId, count });
     } catch {
-      setMeData(null);
+      setMeData((prev) => prev);
     }
   }, []);
 
@@ -102,7 +108,7 @@ const MePage = () => {
   const handleSwitchToUser = () => {
     setRole("user");
     setCurrentRole("user");
-    void Taro.redirectTo({ url: "/pages/home-user/index" });
+    void openAppPage("/pages/home-user/index");
   };
 
   const handleSwitchToWorker = () => {
@@ -116,7 +122,7 @@ const MePage = () => {
         if (progress?.status === "approved") {
           setRole("worker");
           setCurrentRole("worker");
-          void Taro.redirectTo({ url: "/pages/home-worker/index" });
+          void Taro.reLaunch({ url: "/pages/home-worker/index" });
           return;
         }
         if (!progress || progress.status === "rejected") {
@@ -152,9 +158,7 @@ const MePage = () => {
       setLoginOpen(true);
       return;
     }
-    void Taro.navigateTo({
-      url: "/pages/orders/index?tab=" + tab
-    });
+    void openAppPage("/pages/orders/index?tab=" + tab);
   };
 
   const handleOpenCustomerService = () => {
@@ -254,7 +258,7 @@ const MePage = () => {
   const counts = meData?.orderCounts;
 
   return (
-    <View className="mePage">
+    <View className={`mePage ${role === "worker" ? "mePage--workerBar" : ""}`}>
       <ScrollView className="mePage__scroll" scrollY enhanced showScrollbar={false}>
         <View className="mePage__profileCard">
           <View className="mePage__avatarWrap">
@@ -439,7 +443,7 @@ const MePage = () => {
         ) : null}
       </ScrollView>
 
-      <BottomBar role={role} activeKey="me" />
+      {role === "worker" ? <BottomBar role={role} activeKey="me" /> : null}
       <ContactSupportFab from="me" role={role} />
 
       <LoginModal

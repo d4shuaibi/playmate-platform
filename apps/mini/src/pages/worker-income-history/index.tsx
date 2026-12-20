@@ -121,7 +121,7 @@ const WorkerIncomeHistoryPage = () => {
 
   if (role !== "worker") {
     void Taro.showToast({ title: "仅打手可查看收益流水", icon: "none" });
-    void Taro.redirectTo({ url: "/pages/home-user/index" });
+    void Taro.switchTab({ url: "/pages/home-user/index" });
     return <View className="workerIncomeHistory" />;
   }
 

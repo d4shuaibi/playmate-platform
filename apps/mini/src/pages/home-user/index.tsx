@@ -4,12 +4,14 @@ import Taro from "@tarojs/taro";
 import { Notice, Search, Star, HeartFill } from "@nutui/icons-react-taro";
 import React, { useEffect, useMemo, useState } from "react";
 import "./index.scss";
-import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
 import { AppIconFont } from "../../components/icon-font/IconFont";
 import { LoginModal } from "../../components/login-modal/LoginModal";
 import { getRole } from "../../utils/role";
 import { getToken } from "../../utils/session";
+import { openAppPage } from "../../utils/tab-nav";
+import { useTabBarSync } from "../../hooks/useTabBarSync";
+import { prefetchUserTabData } from "../../utils/tab-prefetch";
 import { fetchMiniProductCategories, fetchMiniProducts } from "../../services/products";
 import {
   fetchMiniBanners,
@@ -45,11 +47,10 @@ function openPage(link?: string | null) {
     void Taro.showToast({ title: "仅支持小程序内页面", icon: "none" });
     return;
   }
-  void Taro.navigateTo({ url }).catch(() =>
-    Taro.showToast({ title: "页面暂不可用", icon: "none" })
-  );
+  void openAppPage(url).catch(() => Taro.showToast({ title: "页面暂不可用", icon: "none" }));
 }
 const UserHomePage = () => {
+  useTabBarSync();
   const role = getRole();
   const [tabs, setTabs] = useState<ServiceTab[]>(DEFAULT_TABS);
   const [activeTypeKey, setActiveTypeKey] = useState<string>("all");
@@ -59,6 +60,10 @@ const UserHomePage = () => {
   const [searchDraft, setSearchDraft] = useState("");
   const [banners, setBanners] = useState<MiniBanner[]>([]);
   const [notices, setNotices] = useState<MiniNotice[]>([]);
+
+  useEffect(() => {
+    prefetchUserTabData();
+  }, []);
 
   useEffect(() => {
     void (async () => {
@@ -195,11 +200,11 @@ const UserHomePage = () => {
   };
 
   const handleSearchConfirm = () => {
-    void Taro.navigateTo({ url: buildCategoryListUrl() });
+    void openAppPage(buildCategoryListUrl());
   };
 
   const handleViewAllServices = () => {
-    void Taro.navigateTo({ url: buildCategoryListUrl() });
+    void openAppPage(buildCategoryListUrl());
   };
 
   const handleServiceCardClick = (serviceId: string) => {
@@ -448,7 +453,6 @@ const UserHomePage = () => {
         </View>
       </View>
 
-      <BottomBar role={role} activeKey="home" />
       <ContactSupportFab from="home-user" role={role} />
 
       <LoginModal visible={loginOpen} onClose={() => setLoginOpen(false)} />
