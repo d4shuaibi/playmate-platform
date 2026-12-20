@@ -73,11 +73,88 @@ type AvatarUploadTicket =
       accessUrl: string;
     };
 
+const useCloudUpload = __APP_ENV__ === "production" && !!__CLOUD_ENV_ID__;
+
+const avatarExt = (tempFilePath: string): string => {
+  const matched = tempFilePath.toLowerCase().match(/\.(png|jpe?g|gif|webp)(?:\?|$)/);
+  if (!matched) return ".jpg";
+  return matched[1] === "jpeg" ? ".jpg" : `.${matched[1]}`;
+};
+
+/** 云文件 ID 为 ASCII，转成现有 /api/files/cos/:token 所需的 base64url。 */
+const toBase64Url = (value: string): string => {
+  const bytes = new Uint8Array(value.length);
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code > 255) throw new Error("头像上传失败");
+    bytes[i] = code;
+  }
+  return Taro.arrayBufferToBase64(bytes.buffer)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+};
+
+const toCosAccessUrl = (fileId: string): string =>
+  `${miniEnv.apiBaseUrl.replace(/\/$/, "")}/api/files/cos/${toBase64Url(fileId)}`;
+
+/**
+ * 把对象存储代理地址还原成 cloud:// 文件 ID。
+ * 小程序 image 可直接使用 cloud://，正式版不必再走 downloadFile 域名和 302。
+ */
+export const avatarDisplaySrc = (avatarUrl: string): string => {
+  const marker = "/api/files/cos/";
+  const index = avatarUrl.indexOf(marker);
+  if (index < 0) return avatarUrl;
+  const token = avatarUrl.slice(index + marker.length).split(/[?#]/)[0];
+  if (!token) return avatarUrl;
+  try {
+    const padded =
+      token.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (token.length % 4)) % 4);
+    const bytes = new Uint8Array(Taro.base64ToArrayBuffer(padded));
+    let fileId = "";
+    for (let i = 0; i < bytes.length; i += 1) fileId += String.fromCharCode(bytes[i]);
+    return fileId.startsWith("cloud://") ? fileId : avatarUrl;
+  } catch {
+    return avatarUrl;
+  }
+};
+
+const readErrorMessage = (error: unknown, fallback: string): string => {
+  if (error instanceof Error && error.message.trim()) return error.message;
+  if (error && typeof error === "object" && "errMsg" in error) {
+    const errMsg = (error as { errMsg?: unknown }).errMsg;
+    if (typeof errMsg === "string" && errMsg.trim()) return errMsg;
+  }
+  return fallback;
+};
+
+/**
+ * 生产环境走微信云托管对象存储 SDK 上传，避开正式版对 uploadFile 合法域名的校验。
+ * 返回可长期展示的本站访问地址。
+ */
+const uploadAvatarViaCloud = async (tempFilePath: string): Promise<string> => {
+  try {
+    Taro.cloud.init({ env: __CLOUD_ENV_ID__ });
+    const uploaded = await Taro.cloud.uploadFile({
+      cloudPath: `avatars/${Date.now()}-${Math.random().toString(36).slice(2, 10)}${avatarExt(tempFilePath)}`,
+      filePath: tempFilePath,
+      config: { env: __CLOUD_ENV_ID__ }
+    });
+    if (!uploaded.fileID) throw new Error("头像上传失败");
+    return toCosAccessUrl(uploaded.fileID);
+  } catch (error) {
+    throw new Error(readErrorMessage(error, "头像上传失败"));
+  }
+};
+
 /**
  * 上传头像临时文件，返回可长期展示的头像直链。
- * 优先走对象存储直传（cos）；云存储不可用时回退本地 multipart 直传（direct）。
+ * 生产环境走云存储；开发环境优先对象存储直传，不可用时回退本地 multipart。
  */
 export const uploadAvatar = async (tempFilePath: string): Promise<string> => {
+  if (useCloudUpload) return uploadAvatarViaCloud(tempFilePath);
+
   const ticket = (
     await request<AvatarUploadTicket>(apiPaths.miniMeAvatarUploadUrl, {
       method: "POST",

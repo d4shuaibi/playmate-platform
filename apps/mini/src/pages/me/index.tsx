@@ -8,6 +8,7 @@ import { ContactSupportFab } from "../../components/contact-support/ContactSuppo
 import { openAppPage } from "../../utils/tab-nav";
 import { useTabBarSync } from "../../hooks/useTabBarSync";
 import {
+  avatarDisplaySrc,
   fetchMiniMe,
   fetchWorkerJoinProgress,
   logoutMiniUser,
@@ -211,8 +212,14 @@ const MePage = () => {
         void Taro.showToast({ title: "头像已更新", icon: "success" });
       } catch (error) {
         Taro.hideLoading();
+        const errMsg =
+          error instanceof Error
+            ? error.message
+            : error && typeof error === "object" && "errMsg" in error
+              ? String((error as { errMsg?: unknown }).errMsg ?? "")
+              : "";
         void Taro.showToast({
-          title: error instanceof Error ? error.message : "头像更新失败",
+          title: errMsg.trim() || "头像更新失败",
           icon: "none"
         });
       }
@@ -252,6 +259,7 @@ const MePage = () => {
   };
 
   const avatarUrl = meData?.avatarUrl?.trim();
+  const avatarSrc = avatarUrl ? avatarDisplaySrc(avatarUrl) : "";
   const nickname = loggedIn ? (meData?.nickname ?? "微信用户") : "未登录";
   const displayId = loggedIn ? (meData?.displayId ?? "") : "";
   const balanceText = loggedIn && meData ? formatBalanceText(meData.walletBalance) : "—";
@@ -270,10 +278,10 @@ const MePage = () => {
                 aria-label="更换头像"
               >
                 <View className="mePage__avatar">
-                  {avatarUrl ? (
+                  {avatarSrc ? (
                     <Image
                       className="mePage__avatarImg"
-                      src={avatarUrl}
+                      src={avatarSrc}
                       mode="aspectFill"
                       aria-label="头像"
                     />

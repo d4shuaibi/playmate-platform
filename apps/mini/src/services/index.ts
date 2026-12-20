@@ -10,6 +10,7 @@ export {
   type WorkerAssessmentType
 } from "./worker-join";
 export {
+  avatarDisplaySrc,
   fetchMiniMe,
   peekMiniMe,
   updateMiniProfile,

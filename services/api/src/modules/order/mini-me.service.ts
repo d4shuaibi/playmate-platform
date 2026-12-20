@@ -84,7 +84,7 @@ export class MiniMeService {
 
     if (input.avatarUrl !== undefined) {
       const url = input.avatarUrl.trim();
-      if (!/^https?:\/\/.+/.test(url) || url.length > 512) {
+      if (!/^https?:\/\/.+/.test(url) || url.length > 2048) {
         return { code: 400, message: "头像地址不合法", data: null };
       }
       data.avatarUrl = url;

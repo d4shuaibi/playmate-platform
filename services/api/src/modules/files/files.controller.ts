@@ -17,6 +17,7 @@ import { type Request, type Response } from "express";
 import { AdminAuthGuard } from "../auth/admin-auth.guard";
 import { AdminPermissionGuard } from "../auth/admin-permission.guard";
 import { RequireAdminPermissions } from "../auth/admin-permission.decorator";
+import { resolvePublicBase } from "../../lib/public-base";
 import { FilesService } from "./files.service";
 import { CosStorageService } from "./cos-storage.service";
 
@@ -50,7 +51,7 @@ export class FilesController {
         uploadUrl: meta.uploadUrl,
         formFields: meta.formFields,
         fileId: meta.fileId,
-        accessUrl: `${this.publicBase(req)}/api/files/cos/${token}`
+        accessUrl: `${resolvePublicBase(req)}/api/files/cos/${token}`
       }
     };
   }
@@ -133,7 +134,7 @@ export class FilesController {
       data: {
         ...image,
         originalName: file.originalname,
-        url: this.publicBase(req) + "/api/files/products/" + image.id
+        url: resolvePublicBase(req) + "/api/files/products/" + image.id
       }
     };
   }
@@ -171,7 +172,7 @@ export class FilesController {
       originalName: file.originalname || "file"
     });
 
-    const url = `${this.publicBase(req)}/api/files/${encodeURIComponent(saved.id)}`;
+    const url = `${resolvePublicBase(req)}/api/files/${encodeURIComponent(saved.id)}`;
 
     return {
       code: 0,
@@ -217,13 +218,5 @@ export class FilesController {
         createdAt: record.createdAt
       }
     };
-  }
-
-  /** 依据反代头推断对外可访问的 origin（协议 + host），用于拼接文件访问地址。 */
-  private publicBase(req?: Request): string {
-    const host = req?.headers?.host ?? "localhost:3000";
-    const forwarded = req?.headers?.["x-forwarded-proto"];
-    const protocol = (Array.isArray(forwarded) ? forwarded[0] : forwarded) ?? "http";
-    return `${protocol}://${host}`;
   }
 }

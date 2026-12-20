@@ -14,6 +14,7 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import type { Request } from "express";
 import { MiniAuthGuard } from "../auth/mini-auth.guard";
 import type { MiniAccessPayload } from "../auth/mini-auth.guard";
+import { resolvePublicBase } from "../../lib/public-base";
 import { CosStorageService } from "../files/cos-storage.service";
 import { FilesService } from "../files/files.service";
 import { MiniMeService } from "./mini-me.service";
@@ -76,7 +77,7 @@ export class MiniMeController {
         uploadUrl: meta.uploadUrl,
         formFields: meta.formFields,
         fileId: meta.fileId,
-        accessUrl: `${this.publicBase(req)}/api/files/cos/${token}`
+        accessUrl: `${resolvePublicBase(req)}/api/files/cos/${token}`
       }
     };
   }
@@ -103,15 +104,7 @@ export class MiniMeController {
     return {
       code: 0,
       message: "ok",
-      data: { url: `${this.publicBase(req)}/api/files/${encodeURIComponent(saved.id)}` }
+      data: { url: `${resolvePublicBase(req)}/api/files/${encodeURIComponent(saved.id)}` }
     };
-  }
-
-  /** 依据反代头推断对外可访问的 origin（协议 + host），用于拼接文件访问地址。 */
-  private publicBase(req?: Request): string {
-    const host = req?.headers?.host ?? "localhost:3000";
-    const forwarded = req?.headers?.["x-forwarded-proto"];
-    const protocol = (Array.isArray(forwarded) ? forwarded[0] : forwarded) ?? "http";
-    return `${protocol}://${host}`;
   }
 }
