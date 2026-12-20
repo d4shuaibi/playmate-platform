@@ -4,6 +4,25 @@ import * as fs from "fs";
 import type { IncomingHttpHeaders } from "http";
 import * as path from "path";
 
+// 云托管环境变量可能将 PEM 的换行转成空格或字面量 \n。
+function normalizePayPem(value: string): string {
+  const pem = value
+    .trim()
+    .replace(/^(['"])([\s\S]*)\1$/, "$2")
+    .replace(/\\+r|\\+n/g, "\n")
+    .trim();
+  const match =
+    /^-----BEGIN ((?:RSA )?(?:PRIVATE|PUBLIC) KEY)-----([A-Za-z0-9+/=\s]+)-----END \1-----$/.exec(
+      pem
+    );
+  if (!match) return pem;
+  const body = match[2]
+    .replace(/\s/g, "")
+    .match(/.{1,64}/g)
+    ?.join("\n");
+  return "-----BEGIN " + match[1] + "-----\n" + (body ?? "") + "\n-----END " + match[1] + "-----\n";
+}
+
 /** 读取微信支付回调 HTTP 头（Express 已规范为小写键名） */
 const pickHttpHeader = (headers: IncomingHttpHeaders, name: string): string => {
   const raw = headers[name.toLowerCase()];
@@ -64,7 +83,7 @@ export class WechatPayService {
 
   private get privateKeyPem(): string {
     const inline = process.env.WECHAT_PAY_PRIVATE_KEY ?? "";
-    if (inline.includes("BEGIN")) return inline.replace(/\\n/g, "\n");
+    if (inline.includes("BEGIN")) return inline;
 
     const filePath = process.env.WECHAT_PAY_PRIVATE_KEY_PATH ?? "";
     if (filePath.trim()) {
@@ -78,6 +97,18 @@ export class WechatPayService {
       }
     }
     return "";
+  }
+
+  private merchantSigningKey(): crypto.KeyObject {
+    try {
+      const key = crypto.createPrivateKey(normalizePayPem(this.privateKeyPem));
+      if (key.asymmetricKeyType === "rsa") return key;
+    } catch {
+      // 不向客户端返回 OpenSSL 内部错误或密钥内容。
+    }
+    throw new Error(
+      "微信支付商户私钥解析失败，请检查 WECHAT_PAY_PRIVATE_KEY 或 WECHAT_PAY_PRIVATE_KEY_PATH 是否提供完整的 apiclient_key.pem"
+    );
   }
 
   /** 商户私钥与证书序列号齐备时可调真实下单 */
@@ -270,7 +301,7 @@ export class WechatPayService {
    * 生成小程序调起支付参数（RSA 签名 paySign）。
    */
   buildMiniProgramPaymentParams(prepayId: string): MiniProgramPaymentParams {
-    const privateKey = crypto.createPrivateKey(this.privateKeyPem);
+    const privateKey = this.merchantSigningKey();
     const timeStamp = String(Math.floor(Date.now() / 1000));
     const nonceStr = crypto.randomBytes(16).toString("hex");
     const pkg = `prepay_id=${prepayId}`;
@@ -388,7 +419,7 @@ export class WechatPayService {
 
     const inline = process.env.WECHAT_PAY_PUBLIC_KEY_PEM ?? "";
     if (inline.includes("BEGIN")) {
-      this.wechatPayPublicKeyPemCache = inline.replace(/\\n/g, "\n");
+      this.wechatPayPublicKeyPemCache = normalizePayPem(inline);
       return this.wechatPayPublicKeyPemCache;
     }
 
@@ -444,7 +475,7 @@ export class WechatPayService {
     const timestamp = String(Math.floor(Date.now() / 1000));
     const nonce = crypto.randomBytes(16).toString("hex");
     const message = `${method}\n${urlPath}\n${timestamp}\n${nonce}\n${body}\n`;
-    const privateKey = crypto.createPrivateKey(this.privateKeyPem);
+    const privateKey = this.merchantSigningKey();
     const signature = crypto.sign("sha256", Buffer.from(message, "utf8"), privateKey);
     const signBase64 = signature.toString("base64");
 
