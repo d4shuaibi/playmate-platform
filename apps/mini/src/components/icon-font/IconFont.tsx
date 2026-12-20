@@ -1,5 +1,6 @@
-import { IconFont } from "@nutui/icons-react-taro";
+import { Image } from "@tarojs/components";
 import type { CSSProperties } from "react";
+import bellIcon from "../../assets/font/notification-bell.svg";
 
 type AppIconFontProps = {
   name: string;
@@ -9,15 +10,29 @@ type AppIconFontProps = {
   style?: CSSProperties;
 };
 
-export const AppIconFont = ({ name, className, size, color, style }: AppIconFontProps) => {
+const ICON_SRC: Record<string, string> = {
+  notice: bellIcon
+};
+
+const toCssSize = (size?: string | number) => {
+  if (size == null || size === "") return undefined;
+  return typeof size === "number" ? `${size}px` : size;
+};
+
+export const AppIconFont = ({ name, className, size, style }: AppIconFontProps) => {
+  const src = ICON_SRC[name];
+  if (!src) return null;
+
+  const cssSize = toCssSize(size);
   return (
-    <IconFont
-      name={name}
+    <Image
       className={className}
-      size={size}
-      color={color}
-      style={style}
-      tag={"view" as keyof React.ReactHTML}
+      src={src}
+      mode="aspectFit"
+      style={{
+        ...(cssSize ? { width: cssSize, height: cssSize } : {}),
+        ...style
+      }}
     />
   );
 };

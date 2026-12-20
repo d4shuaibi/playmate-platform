@@ -1,4 +1,5 @@
 import Taro from "@tarojs/taro";
+import { fetchMiniBanners, fetchMiniNotices } from "../services/home-content";
 import { fetchMiniMe } from "../services/mini-me";
 import { fetchMiniOrders } from "../services/orders";
 import { fetchMiniProductCategories, fetchMiniProducts } from "../services/products";
@@ -19,6 +20,8 @@ export const preloadNextWebview = () => {
 export const prefetchUserTabData = () => {
   void fetchMiniProductCategories().catch(() => undefined);
   void fetchMiniProducts().catch(() => undefined);
+  void fetchMiniBanners().catch(() => undefined);
+  void fetchMiniNotices().catch(() => undefined);
 
   if (getToken() && getRole() !== "worker") {
     void fetchMiniOrders({ page: 1, pageSize: 50 }).catch(() => undefined);

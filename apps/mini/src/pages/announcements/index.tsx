@@ -1,19 +1,32 @@
 import { View, Image } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
 import { useState, useEffect } from "react";
-import { fetchMiniNotices, type MiniNotice } from "../../services/home-content";
+import { fetchMiniNotices, peekMiniNotices, type MiniNotice } from "../../services/home-content";
+
+const filterNotices = (rows: MiniNotice[], id?: string) =>
+  rows.filter((row) => !id || row.id === id);
+
 export default function News() {
   const id = useRouter().params.id;
-  const [items, set] = useState<MiniNotice[]>([]),
-    [hint, msg] = useState("加载中…");
+  const cached = peekMiniNotices();
+  const [items, set] = useState<MiniNotice[]>(() => (cached ? filterNotices(cached, id) : []));
+  const [hint, msg] = useState(() => {
+    if (!cached) return "加载中…";
+    return filterNotices(cached, id).length ? "" : "暂无公告";
+  });
+
   useEffect(() => {
     fetchMiniNotices()
       .then((rows) => {
-        set(rows.filter((r) => !id || r.id === id));
-        msg("暂无公告");
+        const next = filterNotices(rows, id);
+        set(next);
+        msg(next.length ? "" : "暂无公告");
       })
-      .catch(() => msg("加载失败，请稍后重试"));
+      .catch(() => {
+        if (!peekMiniNotices()) msg("加载失败，请稍后重试");
+      });
   }, [id]);
+
   return (
     <View className="flow-page">
       {items.length

@@ -1,9 +1,9 @@
+import serviceIcon from "../../assets/font/ui-service.svg";
 import { QueryParams } from "../../utils/query-params";
-import { View, Text } from "@tarojs/components";
+import { View, Text, Image } from "@tarojs/components";
 import Taro from "@tarojs/taro";
-import { Service } from "@nutui/icons-react-taro";
 import { getRole } from "../../utils/role";
-import { isUserTabPath } from "../../utils/tab-nav";
+import { isUserTabPath, openAppPage } from "../../utils/tab-nav";
 import "./contact-support.scss";
 
 type ContactSupportFabProps = {
@@ -22,7 +22,7 @@ export const ContactSupportFab = ({ from, role, bizId }: ContactSupportFabProps)
     query.set("from", from);
     if (role) query.set("role", role);
     if (bizId) query.set("id", bizId);
-    void Taro.navigateTo({ url: `/pages/customer-service/index?${query.toString()}` });
+    void openAppPage(`/pages/customer-service/index?${query.toString()}`);
   };
 
   return (
@@ -31,7 +31,7 @@ export const ContactSupportFab = ({ from, role, bizId }: ContactSupportFabProps)
       onClick={handleClick}
       aria-label="联系客服"
     >
-      <Service className="contactSupportFab__icon" />
+      <Image src={serviceIcon} mode="aspectFit" className="contactSupportFab__icon" />
       <Text className="contactSupportFab__text">客服</Text>
     </View>
   );

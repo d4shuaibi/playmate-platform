@@ -4,6 +4,7 @@ const path = require("path");
 
 const taroJsPath = path.join(process.cwd(), "dist", "taro.js");
 const patchScriptPath = path.join(process.cwd(), "scripts", "patch-taro-jsx.cjs");
+const ensureVendorsPath = path.join(process.cwd(), "scripts", "ensure-vendors.cjs");
 
 let patchInFlight = false;
 let patchPending = false;
@@ -21,10 +22,13 @@ const runPatch = () => {
   try {
     const child = spawn(process.execPath, [patchScriptPath], { stdio: "inherit" });
     child.on("exit", () => {
-      patchInFlight = false;
-      if (patchPending) {
-        runPatch();
-      }
+      const vendors = spawn(process.execPath, [ensureVendorsPath], { stdio: "inherit" });
+      vendors.on("exit", () => {
+        patchInFlight = false;
+        if (patchPending) {
+          runPatch();
+        }
+      });
     });
   } catch (e) {
     patchInFlight = false;
@@ -55,7 +59,8 @@ const watchTaroJs = () => {
   try {
     fs.watch(distDir, { persistent: true }, (_eventType, filename) => {
       if (!filename) return;
-      if (String(filename).replace(/\\/g, "/").endsWith("taro.js")) {
+      const name = String(filename).replace(/\\/g, "/");
+      if (name.endsWith("taro.js") || name.endsWith("vendors.js") || name === "vendors.js") {
         schedulePatch();
       }
     });

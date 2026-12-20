@@ -1,11 +1,14 @@
 import { QueryParams } from "../../utils/query-params";
 import { View, Text, Swiper, SwiperItem, ScrollView, Input, Image } from "@tarojs/components";
 import Taro from "@tarojs/taro";
-import { Notice, Search, Star, HeartFill } from "@nutui/icons-react-taro";
 import React, { useEffect, useMemo, useState } from "react";
 import "./index.scss";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
 import { AppIconFont } from "../../components/icon-font/IconFont";
+import searchIcon from "../../assets/font/ui-search.svg";
+import noticeIcon from "../../assets/font/ui-notice.svg";
+import starIcon from "../../assets/font/ui-star.svg";
+import heartFillIcon from "../../assets/font/ui-heartfill.svg";
 import { LoginModal } from "../../components/login-modal/LoginModal";
 import { getRole } from "../../utils/role";
 import { getToken } from "../../utils/session";
@@ -19,6 +22,7 @@ import {
   MiniBanner,
   MiniNotice
 } from "../../services/home-content";
+import { GUIDE_SECTIONS } from "../guide/guide-content";
 
 type ServiceTab = { key: string; label: string };
 
@@ -40,15 +44,6 @@ type ServiceItem = {
 
 const DEFAULT_TABS: ServiceTab[] = [{ key: "all", label: "全部类型" }];
 
-function openPage(link?: string | null) {
-  if (!link) return;
-  const url = "/" + link.trim().replace(/^\//, "");
-  if (!/^\/pages\/[\w-]+\/index(?:\?|$)/.test(url)) {
-    void Taro.showToast({ title: "仅支持小程序内页面", icon: "none" });
-    return;
-  }
-  void openAppPage(url).catch(() => Taro.showToast({ title: "页面暂不可用", icon: "none" }));
-}
 const UserHomePage = () => {
   useTabBarSync();
   const role = getRole();
@@ -60,6 +55,9 @@ const UserHomePage = () => {
   const [searchDraft, setSearchDraft] = useState("");
   const [banners, setBanners] = useState<MiniBanner[]>([]);
   const [notices, setNotices] = useState<MiniNotice[]>([]);
+  const [noticePanelOpen, setNoticePanelOpen] = useState(false);
+  const [noticeFocusId, setNoticeFocusId] = useState<string | undefined>();
+  const [guidePanelOpen, setGuidePanelOpen] = useState(false);
 
   useEffect(() => {
     prefetchUserTabData();
@@ -214,8 +212,31 @@ const UserHomePage = () => {
     }
 
     // TODO(backend): 改为根据 serviceId 查询真实商品详情
-    void Taro.navigateTo({ url: `/pages/goods-detail/index?id=${encodeURIComponent(serviceId)}` });
+    void openAppPage(`/pages/goods-detail/index?id=${encodeURIComponent(serviceId)}`);
   };
+
+  const openNoticePanel = (id?: string) => {
+    setNoticeFocusId(id);
+    setNoticePanelOpen(true);
+  };
+
+  const openPage = (link?: string | null) => {
+    if (!link) return;
+    const url = "/" + link.trim().replace(/^\//, "");
+    if (!/^\/pages\/[\w-]+\/index(?:\?|$)/.test(url)) {
+      void Taro.showToast({ title: "仅支持小程序内页面", icon: "none" });
+      return;
+    }
+    if (url.split("?")[0] === "/pages/guide/index") {
+      setGuidePanelOpen(true);
+      return;
+    }
+    void openAppPage(url).catch(() => Taro.showToast({ title: "页面暂不可用", icon: "none" }));
+  };
+
+  const visibleNotices = noticeFocusId
+    ? notices.filter((notice) => notice.id === noticeFocusId)
+    : notices;
 
   return (
     <View className="userHome">
@@ -226,18 +247,14 @@ const UserHomePage = () => {
             <Text className="userHome__brandName">澜动电竞</Text>
           </View>
           <View className="userHome__brandRight">
-            <View
-              className="userHome__iconBtn"
-              aria-label="通知"
-              onClick={() => openPage("/pages/announcements/index")}
-            >
+            <View className="userHome__iconBtn" aria-label="通知" onClick={() => openNoticePanel()}>
               <AppIconFont className="userHome__iconText" name="notice" />
             </View>
           </View>
         </View>
 
         <View className="userHome__search" aria-label="搜索服务">
-          <Search className="userHome__searchIcon" />
+          <Image src={searchIcon} mode="aspectFit" className="userHome__searchIcon" />
           <Input
             className="userHome__searchInput"
             type="text"
@@ -283,7 +300,7 @@ const UserHomePage = () => {
           </Swiper>
 
           <View className="userHome__noticeBar">
-            <Notice className="userHome__noticeIcon" />
+            <Image src={noticeIcon} mode="aspectFit" className="userHome__noticeIcon" />
             <Swiper
               className="userHome__noticeSwiper"
               circular
@@ -294,10 +311,7 @@ const UserHomePage = () => {
             >
               {notices.map((notice) => (
                 <SwiperItem key={notice.id}>
-                  <View
-                    className="userHome__noticeItem"
-                    onClick={() => openPage("/pages/announcements/index?id=" + notice.id)}
-                  >
+                  <View className="userHome__noticeItem" onClick={() => openNoticePanel(notice.id)}>
                     <Text className="userHome__noticeText">{notice.content}</Text>
                   </View>
                 </SwiperItem>
@@ -308,10 +322,10 @@ const UserHomePage = () => {
           <View className="userHome__quickGrid">
             <View
               className="userHome__quickCard userHome__quickCard--left"
-              onClick={() => openPage("/pages/guide/index")}
+              onClick={() => setGuidePanelOpen(true)}
             >
               <View className="userHome__quickTitleRow">
-                <Star className="userHome__quickTitleIcon" />
+                <Image src={starIcon} mode="aspectFit" className="userHome__quickTitleIcon" />
                 <Text className="userHome__quickTitle">下单必看</Text>
               </View>
               <Text className="userHome__quickDesc">派单与售后规则</Text>
@@ -321,7 +335,7 @@ const UserHomePage = () => {
               onClick={() => openPage("/pages/category/index?sort=sales")}
             >
               <View className="userHome__quickTitleRow">
-                <HeartFill className="userHome__quickTitleIcon" />
+                <Image src={heartFillIcon} mode="aspectFit" className="userHome__quickTitleIcon" />
                 <Text className="userHome__quickTitle">热销服务</Text>
               </View>
               <Text className="userHome__quickDesc">按销量浏览</Text>
@@ -456,6 +470,75 @@ const UserHomePage = () => {
       <ContactSupportFab from="home-user" role={role} />
 
       <LoginModal visible={loginOpen} onClose={() => setLoginOpen(false)} />
+
+      {noticePanelOpen ? (
+        <View className="userHome__noticePanel">
+          <View className="userHome__noticePanelHeader">
+            <View
+              className="userHome__noticePanelBack"
+              aria-label="返回"
+              onClick={() => setNoticePanelOpen(false)}
+            >
+              <Text className="userHome__noticePanelBackText">返回</Text>
+            </View>
+            <Text className="userHome__noticePanelTitle">平台公告</Text>
+          </View>
+          <ScrollView className="userHome__noticePanelBody" scrollY enhanced showScrollbar={false}>
+            {visibleNotices.length ? (
+              visibleNotices.map((notice) => (
+                <View key={notice.id} className="userHome__noticePanelCard">
+                  <Text className="userHome__noticePanelCopy">{notice.content}</Text>
+                  {notice.imageUrl ? (
+                    <Image
+                      className="userHome__noticePanelImage"
+                      mode="widthFix"
+                      src={notice.imageUrl}
+                      onClick={() => Taro.previewImage({ urls: [notice.imageUrl!] })}
+                    />
+                  ) : null}
+                </View>
+              ))
+            ) : (
+              <Text className="userHome__noticePanelHint">
+                {notices.length ? "暂无公告" : "加载中…"}
+              </Text>
+            )}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      {guidePanelOpen ? (
+        <View className="userHome__noticePanel">
+          <View className="userHome__noticePanelHeader">
+            <View
+              className="userHome__noticePanelBack"
+              aria-label="返回"
+              onClick={() => setGuidePanelOpen(false)}
+            >
+              <Text className="userHome__noticePanelBackText">返回</Text>
+            </View>
+            <Text className="userHome__noticePanelTitle">下单必看</Text>
+          </View>
+          <ScrollView className="userHome__noticePanelBody" scrollY enhanced showScrollbar={false}>
+            {GUIDE_SECTIONS.map((section) => (
+              <View key={section.title} className="userHome__guidePanelCard">
+                <Text className="userHome__guidePanelTitle">{section.title}</Text>
+                <Text className="userHome__noticePanelCopy">{section.text}</Text>
+              </View>
+            ))}
+            <View
+              className="userHome__guidePanelAction"
+              onClick={() =>
+                void openAppPage("/pages/customer-service/index?from=guide").catch(() =>
+                  Taro.showToast({ title: "页面暂不可用", icon: "none" })
+                )
+              }
+            >
+              <Text className="userHome__guidePanelActionText">联系客服</Text>
+            </View>
+          </ScrollView>
+        </View>
+      ) : null}
     </View>
   );
 };

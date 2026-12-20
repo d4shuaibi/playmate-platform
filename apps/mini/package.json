@@ -6,7 +6,7 @@
   "scripts": {
     "dev:weapp": "cross-env NODE_ENV=development node scripts/dev-weapp.cjs",
     "dev:weapp:prod": "cross-env NODE_ENV=production node scripts/dev-weapp.cjs",
-    "build:weapp": "cross-env NODE_ENV=production taro build --type weapp && node scripts/patch-taro-jsx.cjs",
+    "build:weapp": "cross-env NODE_ENV=production taro build --type weapp && node scripts/patch-taro-jsx.cjs && node scripts/ensure-vendors.cjs",
     "clean": "node scripts/clean.cjs",
     "lint": "eslint . --ext ts,tsx --max-warnings 0",
     "type-check": "tsc --noEmit",

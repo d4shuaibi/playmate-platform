@@ -24,9 +24,24 @@ export const fetchMiniBanners = async () => {
   return res.data.items;
 };
 
+let noticesCache: MiniNotice[] | null = null;
+let noticesTask: Promise<MiniNotice[]> | null = null;
+
+/** 首页已拉过的公告，供公告页首屏直接展示 */
+export const peekMiniNotices = () => noticesCache;
+
 export const fetchMiniNotices = async () => {
-  const res = await request<{ items: MiniNotice[]; total: number }>(apiPaths.miniNotices, {
-    skipAuth: true
+  if (noticesTask) return noticesTask;
+
+  noticesTask = (async () => {
+    const res = await request<{ items: MiniNotice[]; total: number }>(apiPaths.miniNotices, {
+      skipAuth: true
+    });
+    noticesCache = res.data.items;
+    return noticesCache;
+  })().finally(() => {
+    noticesTask = null;
   });
-  return res.data.items;
+
+  return noticesTask;
 };
