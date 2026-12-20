@@ -280,6 +280,10 @@ export class OrderService {
     private readonly wechatPayService: WechatPayService
   ) {}
 
+  private fulfillmentFilter(status: OrderStatus): Prisma.BizOrderWhereInput {
+    return { status: toBizOrderStatus(status), refundStatus: { not: BizRefundStatus.pending } };
+  }
+
   /** 管理端：订单列表（全量） */
   public async listOrders(
     filters: ListFilters
@@ -299,7 +303,7 @@ export class OrderService {
       });
     if (filters.queue === "complaints")
       whereParts.push({ complaint: { not: null }, resolution: null });
-    if (filters.status) whereParts.push({ status: toBizOrderStatus(filters.status) });
+    if (filters.status) whereParts.push(this.fulfillmentFilter(filters.status));
     if (keywordRaw.length > 0) {
       whereParts.push({
         OR: [
@@ -606,7 +610,7 @@ export class OrderService {
 
     const listWhereBase: Prisma.BizOrderWhereInput = {
       userId,
-      ...(filters.status ? { status: toBizOrderStatus(filters.status) } : {})
+      ...(filters.status ? this.fulfillmentFilter(filters.status) : {})
     };
 
     const listWhere: Prisma.BizOrderWhereInput =
@@ -1027,12 +1031,16 @@ export class OrderService {
     };
 
     for (const order of mine) {
+      if (order.refundStatus === "pending") {
+        counts.refundAfterSale += 1;
+        continue;
+      }
       if (order.status === "pendingPay") counts.pendingPay += 1;
       else if (order.status === "pendingTake") counts.pendingTake += 1;
       else if (order.status === "serving") counts.serving += 1;
       else if (order.status === "pendingDone") counts.pendingDone += 1;
       else if (order.status === "cancelled") counts.cancelled += 1;
-      if (order.refundStatus === "pending" || order.refundStatus === "approved") {
+      if (order.refundStatus === "approved") {
         counts.refundAfterSale += 1;
       }
     }

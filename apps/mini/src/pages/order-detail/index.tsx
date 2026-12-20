@@ -127,8 +127,14 @@ const OrderDetailPage = () => {
   }, [loadDetail]);
 
   const runtimeStatus = detail?.status ?? "pendingPay";
-  const statusInfo =
-    runtimeStatus === "pendingTake" && !detail?.assignedWorkerId
+  const refundPending = detail?.refundStatus === "pending";
+  const statusInfo = refundPending
+    ? {
+        statusText: "退款待处理",
+        sessionText: "售后",
+        statusDesc: "退款申请已提交，请等待客服审核。"
+      }
+    : runtimeStatus === "pendingTake" && !detail?.assignedWorkerId
       ? {
           statusText: "待分配",
           sessionText: "客服派单",
@@ -145,7 +151,7 @@ const OrderDetailPage = () => {
   const progressWidth = useMemo(() => computeProgressWidth(progressSteps), [progressSteps]);
 
   const refundLabelForStatus = (status: MiniRefundStatus): string => {
-    if (status === "pending") return "退款处理中";
+    if (status === "pending") return "";
     if (status === "approved") return "已退款";
     if (status === "rejected") return "退款被拒";
     return "";
@@ -286,27 +292,29 @@ const OrderDetailPage = () => {
             </View>
           ) : null}
 
-          <View className="orderDetail__progressWrap">
-            <View className="orderDetail__progressLine">
-              <View className="orderDetail__progressLineFill" style={{ width: progressWidth }} />
+          {!refundPending && (
+            <View className="orderDetail__progressWrap">
+              <View className="orderDetail__progressLine">
+                <View className="orderDetail__progressLineFill" style={{ width: progressWidth }} />
+              </View>
+              <View className="orderDetail__progressRow">
+                {progressSteps.map((step) => (
+                  <View key={step.key} className="orderDetail__progressItem">
+                    <View
+                      className={`orderDetail__progressDot ${step.done ? "orderDetail__progressDot--done" : ""}`}
+                    />
+                    <Text
+                      className={`orderDetail__progressLabel ${
+                        step.done ? "orderDetail__progressLabel--done" : ""
+                      }`}
+                    >
+                      {step.label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
             </View>
-            <View className="orderDetail__progressRow">
-              {progressSteps.map((step) => (
-                <View key={step.key} className="orderDetail__progressItem">
-                  <View
-                    className={`orderDetail__progressDot ${step.done ? "orderDetail__progressDot--done" : ""}`}
-                  />
-                  <Text
-                    className={`orderDetail__progressLabel ${
-                      step.done ? "orderDetail__progressLabel--done" : ""
-                    }`}
-                  >
-                    {step.label}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          </View>
+          )}
         </View>
 
         <View className="orderDetail__section orderDetail__productSection">
@@ -340,7 +348,9 @@ const OrderDetailPage = () => {
             {detail.workerName ||
               (detail.assignedWorkerId
                 ? "认证打手 · " + detail.assignedWorkerId.slice(-6)
-                : "客服统一安排")}
+                : refundPending
+                  ? "—"
+                  : "客服统一安排")}
           </View>
           {detail.rules && <View className="flow-copy">{detail.rules}</View>}
           <View className="flow-links">

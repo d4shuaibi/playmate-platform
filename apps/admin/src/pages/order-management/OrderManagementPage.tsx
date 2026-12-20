@@ -233,18 +233,15 @@ export const OrderManagementPage = () => {
       dataIndex: "status",
       key: "status",
       width: 120,
-      render: (status: OrderStatus, row) => (
-        <div className="flex flex-col items-start gap-1">
+      render: (status: OrderStatus, row) => {
+        if (row.refundStatus === "pending") return <Tag color="warning">退款待处理</Tag>;
+        if (row.refundStatus === "approved") return <Tag color="error">已退款</Tag>;
+        return (
           <Tag color={statusColorMap[status]}>
             {status === "pendingTake" && !row.assignedWorkerId ? "待分配" : statusLabelMap[status]}
           </Tag>
-          {row.refundStatus === "pending" ? (
-            <Tag color="warning">退款待处理</Tag>
-          ) : row.refundStatus === "approved" ? (
-            <Tag color="error">已退款</Tag>
-          ) : null}
-        </div>
-      )
+        );
+      }
     },
     {
       title: "创建时间",
@@ -265,6 +262,8 @@ export const OrderManagementPage = () => {
       width: 120,
       render: (_, row) => {
         const assignedId = row.assignedWorkerId?.trim();
+        if (!assignedId && (row.refundStatus === "pending" || row.refundStatus === "approved"))
+          return "—";
         if (!assignedId)
           return (
             <span className="text-xs text-slate-400">

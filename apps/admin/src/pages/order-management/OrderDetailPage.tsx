@@ -44,7 +44,7 @@ const statusColorMap: Record<OrderStatus, string> = {
 
 const refundStatusLabelMap: Record<RefundStatus, string> = {
   none: "无",
-  pending: "退款处理中",
+  pending: "退款待处理",
   approved: "已退款",
   rejected: "已驳回"
 };
@@ -164,11 +164,13 @@ export const OrderDetailPage = () => {
                       {refundStatusLabelMap[detail.refundStatus]}
                     </Tag>
                   ) : null}
-                  <Tag color={statusColorMap[detail.status]}>
-                    {detail.status === "pendingTake" && !detail.assignedWorkerId
-                      ? "待分配"
-                      : statusLabelMap[detail.status]}
-                  </Tag>
+                  {detail.refundStatus !== "pending" && detail.refundStatus !== "approved" && (
+                    <Tag color={statusColorMap[detail.status]}>
+                      {detail.status === "pendingTake" && !detail.assignedWorkerId
+                        ? "待分配"
+                        : statusLabelMap[detail.status]}
+                    </Tag>
+                  )}
                   {session?.profile.permissions.includes("order.write") &&
                   detail.status === "pendingPay" ? (
                     <Popconfirm

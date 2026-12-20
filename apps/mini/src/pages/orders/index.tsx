@@ -101,7 +101,7 @@ const mapOrderToCard = (order: MiniOrder): OrderCard => {
   // 退款申请处理中/已退款时，状态文案优先展示退款进度
   const refundLabel =
     order.refundStatus === "pending"
-      ? "退款中"
+      ? "退款待处理"
       : order.refundStatus === "approved"
         ? "已退款"
         : null;
