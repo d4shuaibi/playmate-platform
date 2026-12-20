@@ -1,3 +1,4 @@
+import type { CardScan } from "../worker/card-ocr";
 import { PrismaService } from "../../prisma/prisma.service";
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { createHash, randomUUID } from "crypto";
@@ -15,7 +16,7 @@ export class FilesService {
   constructor(private readonly prisma: PrismaService) {}
 
   // 仅供公开展示的素材和头像使用，按内容去重，避免反复提交产生相同的图片。
-  private imageType(buffer: Buffer) {
+  imageType(buffer: Buffer) {
     if (!buffer.length || buffer.length > 5 * 1024 * 1024)
       throw new BadRequestException("图片需在 5 MB 以内");
     const magic = buffer.subarray(0, 12).toString("hex");
@@ -32,9 +33,14 @@ export class FilesService {
     return mimeType;
   }
 
-  async saveDocument(ownerId: string, buffer: Buffer) {
+  async saveDocument(ownerId: string, buffer: Buffer, cardScan?: CardScan) {
     const file = await this.prisma.privateDocument.create({
-      data: { ownerId, mimeType: this.imageType(buffer), content: new Uint8Array(buffer) },
+      data: {
+        ownerId,
+        cardScan,
+        mimeType: this.imageType(buffer),
+        content: new Uint8Array(buffer)
+      },
       select: { id: true }
     });
     return { url: "private:" + file.id };

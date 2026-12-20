@@ -1,3 +1,4 @@
+import { adultAge, checkValidity, type CardScan } from "./card-ocr";
 import { Injectable } from "@nestjs/common";
 import type {
   Prisma,
@@ -40,7 +41,7 @@ const buildRefNo = (): string => {
 };
 
 const normalizePhone = (value: string): string => value.trim();
-const normalizeIdNo = (value: string): string => value.trim();
+const normalizeIdNo = (value: string): string => value.trim().toUpperCase();
 const normalizeName = (value: string): string => value.trim();
 
 const resolveAssessmentType = (raw: unknown): WorkerAssessmentType | null => {
@@ -84,6 +85,7 @@ const mapApplicationRow = (row: WorkerJoinApplicationRow): WorkerJoinApplication
   age: row.age,
   phone: row.phone,
   idNo: row.idNo,
+  cardReview: row.cardReview ?? undefined,
   idCardFrontUrl: row.idCardFrontUrl ?? undefined,
   idCardBackUrl: row.idCardBackUrl ?? undefined,
   assessmentType: toApiAssessment(row.assessmentType),
@@ -197,6 +199,14 @@ export class WorkerService {
     }));
   }
 
+  private async readScan(ownerId: string, ref: string) {
+    if (!ref.startsWith("private:")) return null;
+    const doc = await this.prisma.privateDocument.findFirst({
+      where: { ownerId, id: ref.slice(8) },
+      select: { cardScan: true }
+    });
+    return doc?.cardScan as CardScan | null;
+  }
   async submitApplication(input: {
     userId: string;
     realName: string;
@@ -212,7 +222,7 @@ export class WorkerService {
     const idNo = normalizeIdNo(input.idNo);
     const idCardFrontUrl = (input.idCardFrontUrl ?? "").trim();
     const idCardBackUrl = (input.idCardBackUrl ?? "").trim();
-    const age = Math.floor(input.age);
+    const age = adultAge(idNo);
     const assessmentType = resolveAssessmentType(input.assessmentType);
 
     if (!realName) return { code: 400, message: "Missing realName", data: null };
@@ -225,11 +235,31 @@ export class WorkerService {
       return { code: 400, message: "Invalid assessmentType", data: null };
     }
 
+    const [front, back] = await Promise.all([
+      this.readScan(input.userId, idCardFrontUrl),
+      this.readScan(input.userId, idCardBackUrl)
+    ]);
+    if (front?.side !== "front" || back?.side !== "back")
+      return { code: 400, message: "请重新上传本人身份证正反面", data: null };
+    if (!front.manual && (front.idNo !== idNo || front.realName !== realName))
+      return { code: 400, message: "姓名或身份证号与识别结果不符，请重新上传", data: null };
+    if (!back.manual) checkValidity(back.validDate ?? "");
+    const cardReview = [
+      front.manual ? "人像面识别异常，须人工核实" : "人像面已识别",
+      back.manual ? "国徽面识别异常，须人工核实有效期" : back.authority + " " + back.validDate
+    ].join(" · ");
+    const duplicate = { code: 409, message: "该身份证或账号已有入驻记录", data: null };
     if (
-      !(await this.ownsDocument(input.userId, idCardFrontUrl)) ||
-      !(await this.ownsDocument(input.userId, idCardBackUrl))
+      (await this.prisma.workerAccount.findFirst({
+        where: { OR: [{ idNo }, { userId: input.userId }] },
+        select: { id: true }
+      })) ||
+      (await this.prisma.workerJoinApplication.findFirst({
+        where: { idNo, status: { not: WorkerJoinApplicationStatus.rejected } },
+        select: { id: true }
+      }))
     )
-      return { code: 400, message: "请重新上传本人的证件照片", data: null };
+      return duplicate;
     const existed = await this.prisma.workerJoinApplication.findFirst({
       where: { userId: input.userId },
       orderBy: { updatedAt: "desc" }
@@ -241,10 +271,44 @@ export class WorkerService {
 
     const prismaEnum = toPrismaAssessment(assessmentType);
 
-    if (existed) {
-      const row = await this.prisma.workerJoinApplication.update({
-        where: { id: existed.id },
+    const claims = { create: [{ key: "card:" + idNo }, { key: "user:" + input.userId }] };
+    try {
+      if (existed) {
+        const row = await this.prisma.workerJoinApplication.update({
+          where: { id: existed.id, status: WorkerJoinApplicationStatus.rejected },
+          data: {
+            claims,
+            cardReview,
+            realName,
+            age,
+            phone,
+            idNo,
+            idCardFrontUrl,
+            idCardBackUrl,
+            assessmentType: prismaEnum,
+            status: WorkerJoinApplicationStatus.reviewing,
+            rejectReason: null,
+            updatedAt: new Date()
+          }
+        });
+        return {
+          code: 0,
+          message: "ok",
+          data: {
+            id: row.id,
+            refNo: row.refNo,
+            status: mapJoinStatus(row.status)
+          }
+        };
+      }
+
+      const row = await this.prisma.workerJoinApplication.create({
         data: {
+          id: randomUUID(),
+          claims,
+          cardReview,
+          refNo: buildRefNo(),
+          userId: input.userId,
           realName,
           age,
           phone,
@@ -252,11 +316,10 @@ export class WorkerService {
           idCardFrontUrl,
           idCardBackUrl,
           assessmentType: prismaEnum,
-          status: WorkerJoinApplicationStatus.reviewing,
-          rejectReason: null,
-          updatedAt: new Date()
+          status: WorkerJoinApplicationStatus.reviewing
         }
       });
+
       return {
         code: 0,
         message: "ok",
@@ -266,33 +329,10 @@ export class WorkerService {
           status: mapJoinStatus(row.status)
         }
       };
+    } catch (error) {
+      if (["P2002", "P2025"].includes((error as { code?: string }).code ?? "")) return duplicate;
+      throw error;
     }
-
-    const row = await this.prisma.workerJoinApplication.create({
-      data: {
-        id: randomUUID(),
-        refNo: buildRefNo(),
-        userId: input.userId,
-        realName,
-        age,
-        phone,
-        idNo,
-        idCardFrontUrl,
-        idCardBackUrl,
-        assessmentType: prismaEnum,
-        status: WorkerJoinApplicationStatus.reviewing
-      }
-    });
-
-    return {
-      code: 0,
-      message: "ok",
-      data: {
-        id: row.id,
-        refNo: row.refNo,
-        status: mapJoinStatus(row.status)
-      }
-    };
   }
 
   async auditApplication(input: {
@@ -303,12 +343,24 @@ export class WorkerService {
     const found = await this.prisma.workerJoinApplication.findUnique({ where: { id: input.id } });
     if (!found) return { code: 404, message: "Application not found", data: null };
 
+    if (found.status === "approved" || found.status === "rejected")
+      return { code: 409, message: "申请已处理", data: null };
     const ts = new Date();
 
     if (input.action === "approve") {
+      adultAge(found.idNo.toUpperCase());
+      const back = await this.readScan(found.userId, found.idCardBackUrl ?? "");
+      if (back?.validDate) checkValidity(back.validDate);
+      if (
+        await this.prisma.workerAccount.findFirst({
+          where: { idNo: found.idNo, userId: { not: found.userId } },
+          select: { id: true }
+        })
+      )
+        return { code: 409, message: "此身份证已入驻", data: null };
       await this.prisma.$transaction([
         this.prisma.workerJoinApplication.update({
-          where: { id: input.id },
+          where: { id: input.id, status: found.status },
           data: {
             status: WorkerJoinApplicationStatus.approved,
             rejectReason: null,
@@ -357,9 +409,10 @@ export class WorkerService {
 
     const reason = (input.rejectReason ?? "").trim();
     await this.prisma.workerJoinApplication.update({
-      where: { id: input.id },
+      where: { id: input.id, status: found.status },
       data: {
         status: WorkerJoinApplicationStatus.rejected,
+        claims: { deleteMany: {} },
         rejectReason: reason || "资料不符合要求",
         updatedAt: ts
       }

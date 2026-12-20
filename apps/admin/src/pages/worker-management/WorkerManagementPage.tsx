@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAdminAuthSession } from "../../services/auth/session";
 import {
+  documentPreview,
   requestAuditWorkerApplication,
   requestDisableWorker,
   requestEnableWorker,
@@ -167,6 +168,39 @@ export const WorkerManagementPage = () => {
 
     setLoading(true);
     try {
+      const [front, back] = await Promise.all(
+        [row.idCardFrontUrl, row.idCardBackUrl].map((ref) => documentPreview(accessToken, ref))
+      );
+      if (!front || !back) throw new Error("证件照片读取失败，请核实后再审核");
+      const confirmed = await new Promise<boolean>((resolve) =>
+        Modal.confirm({
+          title: "请核对本人资料、证件正反面与有效期",
+          width: 680,
+          content: (
+            <div>
+              <p>
+                {row.realName} · {row.idNo}
+              </p>
+              <p>{row.cardReview || "历史申请，请人工核验"}</p>
+              <img
+                src={front}
+                alt="人像面"
+                style={{ width: "100%", maxHeight: "32vh", objectFit: "contain" }}
+              />
+              <img
+                src={back}
+                alt="国徽面"
+                style={{ width: "100%", maxHeight: "32vh", objectFit: "contain" }}
+              />
+            </div>
+          ),
+          okText: "已核实，确认通过",
+          cancelText: "返回",
+          onOk: () => resolve(true),
+          onCancel: () => resolve(false)
+        })
+      );
+      if (!confirmed) return;
       await requestAuditWorkerApplication(accessToken, row.id, { action: "approve" });
       message.success("已通过");
       loadData();

@@ -6,7 +6,7 @@ import { ContactSupportFab } from "../../components/contact-support/ContactSuppo
 import { consumeOrdersTabIntent, peekOrdersTabIntent } from "../../utils/tab-nav";
 import { useTabBarSync } from "../../hooks/useTabBarSync";
 import { LoginModal } from "../../components/login-modal/LoginModal";
-import { fetchRefunds, markOrdersRead } from "../../services/refund-inbox";
+import { fetchRefunds, waitForOrderReads } from "../../services/refund-inbox";
 import { getRole } from "../../utils/role";
 import { getToken } from "../../utils/session";
 import {
@@ -34,6 +34,7 @@ type OrderTab = {
 type OrderAccent = "primary" | "secondary" | "error" | "neutral";
 
 type OrderCard = {
+  unread: boolean;
   id: string;
   orderNo: string;
   statusKey: MiniOrderStatus;
@@ -113,6 +114,7 @@ const mapOrderToCard = (order: MiniOrder): OrderCard => {
         ? "已退款"
         : null;
   return {
+    unread: order.unread === true,
     id: order.id,
     orderNo: order.orderNo,
     statusKey,
@@ -174,6 +176,8 @@ const OrdersPage = () => {
       try {
         setMoreLoading(append);
         setLoading(!append && ordersRef.current.length === 0);
+        await waitForOrderReads();
+        if (id !== requestId.current) return;
         const data =
           activeTab === "refundAfterSale"
             ? await fetchRefunds(keyword.trim())
@@ -187,7 +191,6 @@ const OrdersPage = () => {
         const merged = append ? [...ordersRef.current, ...data.items] : data.items;
         ordersRef.current = merged;
         setOrders(merged);
-        if (activeTab !== "all") markOrdersRead(data.items);
         setHasMore(
           "total" in data &&
             typeof data.total === "number" &&
@@ -239,7 +242,7 @@ const OrdersPage = () => {
 
   const handleOpenDetail = (order: Pick<OrderCard, "id">) => {
     void Taro.navigateTo({
-      url: `/pages/order-detail/index?id=${encodeURIComponent(order.id)}`
+      url: `/pages/order-detail/index?id=${encodeURIComponent(order.id)}&from=orders`
     });
   };
 
@@ -331,6 +334,7 @@ const OrdersPage = () => {
                       <View
                         className={`ordersPage__statusChip ordersPage__statusChip--${o.accent}`}
                       >
+                        {o.unread && <View className="ordersPage__unreadDot" aria-label="未读" />}
                         <Text className="ordersPage__statusChipText">{o.statusLabel}</Text>
                       </View>
                     </View>

@@ -193,6 +193,12 @@ export const request = async <TData>(
   }
 
   if (response.statusCode && response.statusCode >= 400) {
+    if (
+      path.startsWith("/api/mini/worker-join/") &&
+      [400, 503].includes(response.statusCode) &&
+      typeof response.data?.message === "string"
+    )
+      throw new Error(response.data.message);
     throw new Error(`HTTP ${response.statusCode}：${path}`);
   }
 

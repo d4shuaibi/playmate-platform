@@ -28,6 +28,7 @@ export type MiniOrderDeliveryItem = {
 
 /** 小程序订单行（与后端 Order 一致） */
 export type MiniOrder = {
+  unread?: boolean;
   gameId: string;
   region: string;
   note: string;

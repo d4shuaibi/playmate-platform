@@ -123,6 +123,7 @@ model ProductCategory {
 
 /// 实名证件独立于公共素材，只允许有权限的后台人员读取。
 model PrivateDocument {
+  cardScan Json?
   id String @id @default(uuid())
   ownerId String
   mimeType String
@@ -185,7 +186,16 @@ model CustomerServiceAgent {
 }
 
 /// 入驻申请（userId 不强制 FK User，兼容演示数据与离线审核）
+model WorkerIdentityClaim {
+  key String @id
+  applicationId String
+  application WorkerJoinApplication @relation(fields:[applicationId],references:[id],onDelete:Cascade)
+  @@index([applicationId])
+}
+
 model WorkerJoinApplication {
+  claims WorkerIdentityClaim[]
+  cardReview String?
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

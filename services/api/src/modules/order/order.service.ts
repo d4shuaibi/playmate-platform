@@ -162,6 +162,18 @@ const resolveCreatorName = (user: CreatorUser): string => {
 };
 
 const clean = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const isBuyerUnread = ({
+  status,
+  refundStatus,
+  buyerReadState
+}: Pick<BizOrder, "status" | "refundStatus" | "buyerReadState">) => {
+  if (refundStatus === "pending" || refundStatus === "approved")
+    return buyerReadState !== refundStatus;
+  return (
+    status !== "done" && status !== "cancelled" && buyerReadState !== status + ":" + refundStatus
+  );
+};
+
 const privateDetails = (row: BizOrder) => ({
   rating: row.rating,
   review: row.review,
@@ -582,13 +594,7 @@ export class OrderService {
       where: { userId },
       select: { status: true, refundStatus: true, buyerReadState: true }
     });
-    const unread = rows.filter(
-      ({ status, refundStatus, buyerReadState }) =>
-        buyerReadState !==
-        (refundStatus === "pending" || refundStatus === "approved"
-          ? refundStatus
-          : status + ":" + refundStatus)
-    );
+    const unread = rows.filter(isBuyerUnread);
     return {
       orderCounts: this.buildMiniTabCounts(rows),
       unreadOrderCounts: this.buildMiniTabCounts(unread)
@@ -683,7 +689,11 @@ export class OrderService {
       code: 0,
       message: "ok",
       data: {
-        items: pageRows.map((row) => ({ ...mapRowToOrder(row), rating: row.rating })),
+        items: pageRows.map((row) => ({
+          ...mapRowToOrder(row),
+          unread: isBuyerUnread(row),
+          rating: row.rating
+        })),
         total: filteredTotal,
         counts
       }

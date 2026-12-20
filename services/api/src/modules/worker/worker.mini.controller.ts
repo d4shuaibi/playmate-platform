@@ -1,3 +1,17 @@
+import { scanCard } from "./card-ocr";
+import { createDecipheriv, createHash, randomBytes } from "crypto";
+import { BadRequestException, ServiceUnavailableException } from "@nestjs/common";
+import { CosStorageService } from "../files/cos-storage.service";
+import { wechatCloudEnvId } from "../../lib/wechat-openapi";
+function documentPath(userId: string, secret: string) {
+  return (
+    "worker-documents/" +
+    createHash("sha256")
+      .update(userId + ":" + secret)
+      .digest("hex") +
+    ".bin"
+  );
+}
 import {
   Body,
   Controller,
@@ -23,6 +37,7 @@ type RequestWithMini = Request & {
 @Controller("mini/worker-join")
 export class WorkerMiniController {
   constructor(
+    private readonly storage: CosStorageService,
     private readonly workerService: WorkerService,
     private readonly filesService: FilesService
   ) {}
@@ -81,20 +96,82 @@ export class WorkerMiniController {
   // 兼容已有客户端，证件照只走受保护的存储。
   @Post("id-card/upload-url")
   @UseGuards(MiniAuthGuard)
-  async createIdCardUploadUrl() {
-    return { code: 0, message: "ok", data: { mode: "direct" as const } };
+  createIdCardUploadUrl(@Req() req: RequestWithMini, @Body() body?: { mode?: string }) {
+    if (!req.miniAuth?.sub) throw new UnauthorizedException();
+    if (body?.mode !== "cloud") return { code: 0, message: "ok", data: { mode: "direct" } };
+    if (!this.storage.isEnabled())
+      throw new ServiceUnavailableException("未配置微信云存储读取服务");
+    const secret = randomBytes(44).toString("hex");
+    return {
+      code: 0,
+      message: "ok",
+      data: { secret, cloudPath: documentPath(req.miniAuth.sub, secret) }
+    };
+  }
+
+  private async importPhoto(userId: string, fileID: unknown, secret: unknown) {
+    if (
+      typeof secret !== "string" ||
+      !/^[a-f0-9]{88}$/.test(secret) ||
+      typeof fileID !== "string" ||
+      !this.storage.isEnabled() ||
+      !fileID.startsWith("cloud://" + wechatCloudEnvId() + ".") ||
+      !/^cloud:\/\/[\w.-]+\/worker-documents\/[a-f0-9]{64}\.bin$/.test(fileID) ||
+      !fileID.endsWith("/" + documentPath(userId, secret))
+    )
+      throw new BadRequestException("证件上传凭证无效");
+    try {
+      const url = await this.storage.getDownloadUrl(fileID);
+      if (!url.startsWith("https://")) throw new Error();
+      const response = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: "error" });
+      if (!response.ok || !response.body) throw new Error();
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > 5 * 1024 * 1024 + 16) {
+          await reader.cancel();
+          throw new Error();
+        }
+        chunks.push(value);
+      }
+      const encrypted = Buffer.concat(chunks);
+      const material = Buffer.from(secret, "hex");
+      const decipher = createDecipheriv(
+        "aes-256-gcm",
+        material.subarray(0, 32),
+        material.subarray(32)
+      );
+      decipher.setAuthTag(encrypted.subarray(-16));
+      return Buffer.concat([decipher.update(encrypted.subarray(0, -16)), decipher.final()]);
+    } catch {
+      throw new ServiceUnavailableException("云端证件读取失败，请重新上传");
+    }
   }
 
   @Post("id-card/upload")
   @UseGuards(MiniAuthGuard)
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: 5 * 1024 * 1024 } }))
-  async uploadIdCard(@Req() req: RequestWithMini, @UploadedFile() file?: { buffer: Buffer }) {
+  async uploadIdCard(
+    @Req() req: RequestWithMini,
+    @UploadedFile() file?: { buffer: Buffer },
+    @Body() body?: { fileID?: unknown; secret?: unknown; side?: unknown; consent?: unknown }
+  ) {
     if (!req.miniAuth?.sub) throw new UnauthorizedException();
-    if (!file) return { code: 400, message: "请选择证件照", data: null };
+    if (body?.consent !== "yes" || (body.side !== "front" && body.side !== "back"))
+      throw new BadRequestException("请更新小程序并同意识别身份证");
+    const bytes =
+      file?.buffer ?? (await this.importPhoto(req.miniAuth.sub, body?.fileID, body?.secret));
+    if (!["image/jpeg", "image/png"].includes(this.filesService.imageType(bytes)))
+      throw new BadRequestException("请上传 JPG 或 PNG 格式的身份证照片");
+    const scan = await scanCard(req.miniAuth.sub, bytes, body.side);
     return {
       code: 0,
       message: "ok",
-      data: await this.filesService.saveDocument(req.miniAuth.sub, file.buffer)
+      data: { ...(await this.filesService.saveDocument(req.miniAuth.sub, bytes, scan)), scan }
     };
   }
 }

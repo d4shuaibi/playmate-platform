@@ -81,6 +81,7 @@ const formatMoney = (amount: number): string => {
 
 const OrderDetailPage = () => {
   const router = useRouter();
+  const openedFromOrders = router.params?.from === "orders";
   const orderId = String(router.params?.id ?? "").trim();
 
   const [rating, rate] = useState(0),
@@ -112,7 +113,7 @@ const OrderDetailPage = () => {
       setLoading(true);
       const next = await fetchMiniOrderDetail(orderId);
       setDetail(next);
-      markOrdersRead([next]);
+      return next;
     } catch (error: unknown) {
       setDetail(null);
       void Taro.showToast({
@@ -125,8 +126,15 @@ const OrderDetailPage = () => {
   }, [orderId]);
 
   useEffect(() => {
-    void loadDetail();
-  }, [loadDetail]);
+    // 只有主动打开某一笔订单才算阅读，下单跳转和支付、退款后的刷新不清除提醒。
+    let active = true;
+    void loadDetail().then((order) => {
+      if (active && openedFromOrders && order?.id === orderId) markOrdersRead([order]);
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadDetail, openedFromOrders, orderId]);
 
   const runtimeStatus = detail?.status ?? "pendingPay";
   const refundPending = detail?.refundStatus === "pending";

@@ -22,6 +22,7 @@ export type OrderDeliveryItem = {
 export type RefundStatus = "none" | "pending" | "approved" | "rejected";
 
 export type Order = {
+  unread?: boolean;
   gameId: string;
   region: string;
   note: string;

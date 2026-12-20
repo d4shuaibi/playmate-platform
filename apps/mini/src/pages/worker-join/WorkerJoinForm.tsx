@@ -46,6 +46,9 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
     idCardBackUrl: "",
     assessmentType: ""
   });
+  const [consent, setConsent] = useState(false);
+  const [frontRead, setFrontRead] = useState(false);
+  const [cardNotes, setCardNotes] = useState({ front: "", back: "" });
   const [preview, setPreview] = useState({ front: "", back: "" });
   const [uploadingFront, setUploadingFront] = useState(false);
   const [uploadingBack, setUploadingBack] = useState(false);
@@ -100,9 +103,20 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
   }, [draft, assessmentOptions.length]);
 
   const handleChooseIdCardPhoto = (side: "front" | "back") => {
-    if (side === "front" ? uploadingFront : uploadingBack) return;
+    if (submitting || uploadingFront || uploadingBack) return;
     void (async () => {
       try {
+        if (!consent) {
+          const answer = await Taro.showModal({
+            title: "身份证识别授权",
+            content:
+              "为核对入驻资格，我们会将身份证照片提交腾讯云 OCR 识别姓名、证件号、出生日期、签发机关和有效期，并保存证件和结果供平台客服审核。拒绝后无法继续上传。",
+            confirmText: "同意识别",
+            cancelText: "暂不上传"
+          });
+          if (!answer.confirm) return;
+          setConsent(true);
+        }
         const chosen = await Taro.chooseImage({
           count: 1,
           sizeType: ["compressed"],
@@ -114,16 +128,33 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
         if (side === "front") setUploadingFront(true);
         else setUploadingBack(true);
 
-        const url = await uploadIdCardPhoto(tempPath, side);
+        const { url, scan } = await uploadIdCardPhoto(tempPath, side, chosen.tempFiles?.[0]?.size);
+        if (side === "front") setFrontRead(!scan.manual);
+        setCardNotes((prev) => ({
+          ...prev,
+          [side]: scan.manual
+            ? side === "front"
+              ? "人像面识别异常，请手填资料交客服复核"
+              : "国徽面识别异常，须客服核实有效期"
+            : side === "front"
+              ? "姓名、身份证号和年龄已填写，请核对"
+              : scan.authority + " · " + scan.validDate
+        }));
         setPreview((prev) => ({ ...prev, [side]: tempPath }));
         setDraft((prev) => ({
           ...prev,
+          ...(side === "front"
+            ? { realName: scan.realName ?? "", age: String(scan.age ?? ""), idNo: scan.idNo ?? "" }
+            : {}),
           [side === "front" ? "idCardFrontUrl" : "idCardBackUrl"]: url
         }));
       } catch (error) {
-        void Taro.showToast({
-          title: error instanceof Error ? error.message : "上传失败，请重试",
-          icon: "none"
+        const reason = String((error as { errMsg?: string })?.errMsg ?? "");
+        if (/cancel/i.test(reason)) return;
+        void Taro.showModal({
+          title: side === "front" ? "正面上传失败" : "反面上传失败",
+          content: error instanceof Error ? error.message : "无法选择图片，请检查相册或相机权限",
+          showCancel: false
         });
       } finally {
         if (side === "front") setUploadingFront(false);
@@ -146,6 +177,8 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
   };
 
   const handleSubmit = () => {
+    if (uploadingFront || uploadingBack)
+      return void Taro.showToast({ title: "请等待证件照上传完成", icon: "none" });
     if (!canSubmit) {
       void Taro.showToast({ title: "请完善入驻资料", icon: "none" });
       return;
@@ -206,9 +239,76 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
 
         <View className="workerJoin__form">
           <View className="workerJoin__field">
+            <Text className="workerJoin__label">身份证照片</Text>
+            <View className="workerJoin__idCardRow">
+              <View
+                className="workerJoin__idCardBox"
+                onClick={() => handleChooseIdCardPhoto("front")}
+                aria-label="上传身份证正面照片"
+              >
+                {draft.idCardFrontUrl ? (
+                  <>
+                    <Image
+                      className="workerJoin__idCardPreview"
+                      src={preview.front}
+                      mode="aspectFill"
+                    />
+                    <View className="workerJoin__idCardBoxMask">
+                      <Text className="workerJoin__idCardBoxMaskText">
+                        {uploadingFront ? "识别中…" : "重新上传"}
+                      </Text>
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <Text className="workerJoin__idCardBoxIcon">+</Text>
+                    <Text className="workerJoin__idCardBoxText">
+                      {uploadingFront ? "识别中…" : "正面 · 人像面"}
+                    </Text>
+                  </>
+                )}
+              </View>
+              <View
+                className="workerJoin__idCardBox"
+                onClick={() => handleChooseIdCardPhoto("back")}
+                aria-label="上传身份证反面照片"
+              >
+                {draft.idCardBackUrl ? (
+                  <>
+                    <Image
+                      className="workerJoin__idCardPreview"
+                      src={preview.back}
+                      mode="aspectFill"
+                    />
+                    <View className="workerJoin__idCardBoxMask">
+                      <Text className="workerJoin__idCardBoxMaskText">
+                        {uploadingBack ? "识别中…" : "重新上传"}
+                      </Text>
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <Text className="workerJoin__idCardBoxIcon">+</Text>
+                    <Text className="workerJoin__idCardBoxText">
+                      {uploadingBack ? "识别中…" : "反面 · 国徽面"}
+                    </Text>
+                  </>
+                )}
+              </View>
+            </View>
+          </View>
+
+          <Text
+            style={{ display: "block", color: "#cfc4ef", fontSize: "13px", lineHeight: "20px" }}
+          >
+            {[cardNotes.front, cardNotes.back].filter(Boolean).join(" · ") ||
+              "请先上传身份证，自动填写资料后核对。如有误请重拍。"}
+          </Text>
+          <View className="workerJoin__field">
             <Text className="workerJoin__label">真实姓名</Text>
             <Input
               id="worker-join-realName"
+              disabled={frontRead}
               name="realName"
               className="workerJoin__input"
               type="text"
@@ -226,6 +326,7 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
             <Text className="workerJoin__label">年龄</Text>
             <Input
               id="worker-join-age"
+              disabled={frontRead}
               name="age"
               className="workerJoin__input"
               type="number"
@@ -261,6 +362,7 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
             <Text className="workerJoin__label">身份证号</Text>
             <Input
               id="worker-join-idNo"
+              disabled={frontRead}
               name="idNo"
               className="workerJoin__input"
               type="idcard"
@@ -270,66 +372,6 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
               placeholderClass="workerJoin__placeholder"
               aria-label="输入身份证号"
             />
-          </View>
-
-          <View className="workerJoin__field">
-            <Text className="workerJoin__label">身份证照片</Text>
-            <View className="workerJoin__idCardRow">
-              <View
-                className="workerJoin__idCardBox"
-                onClick={() => handleChooseIdCardPhoto("front")}
-                aria-label="上传身份证正面照片"
-              >
-                {draft.idCardFrontUrl ? (
-                  <>
-                    <Image
-                      className="workerJoin__idCardPreview"
-                      src={preview.front}
-                      mode="aspectFill"
-                    />
-                    <View className="workerJoin__idCardBoxMask">
-                      <Text className="workerJoin__idCardBoxMaskText">
-                        {uploadingFront ? "上传中..." : "重新上传"}
-                      </Text>
-                    </View>
-                  </>
-                ) : (
-                  <>
-                    <Text className="workerJoin__idCardBoxIcon">+</Text>
-                    <Text className="workerJoin__idCardBoxText">
-                      {uploadingFront ? "上传中..." : "身份证正面"}
-                    </Text>
-                  </>
-                )}
-              </View>
-              <View
-                className="workerJoin__idCardBox"
-                onClick={() => handleChooseIdCardPhoto("back")}
-                aria-label="上传身份证反面照片"
-              >
-                {draft.idCardBackUrl ? (
-                  <>
-                    <Image
-                      className="workerJoin__idCardPreview"
-                      src={preview.back}
-                      mode="aspectFill"
-                    />
-                    <View className="workerJoin__idCardBoxMask">
-                      <Text className="workerJoin__idCardBoxMaskText">
-                        {uploadingBack ? "上传中..." : "重新上传"}
-                      </Text>
-                    </View>
-                  </>
-                ) : (
-                  <>
-                    <Text className="workerJoin__idCardBoxIcon">+</Text>
-                    <Text className="workerJoin__idCardBoxText">
-                      {uploadingBack ? "上传中..." : "身份证反面"}
-                    </Text>
-                  </>
-                )}
-              </View>
-            </View>
           </View>
 
           <View className="workerJoin__field">

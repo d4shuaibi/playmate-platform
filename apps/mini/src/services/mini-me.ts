@@ -1,3 +1,4 @@
+import { useCloudUpload, uploadCloudFile } from "./cloud-upload";
 import Taro from "@tarojs/taro";
 import { miniEnv } from "../config/env";
 import { getToken } from "../utils/session";
@@ -76,8 +77,6 @@ type AvatarUploadTicket =
       accessUrl: string;
     };
 
-const useCloudUpload = __APP_ENV__ === "production" && !!__CLOUD_ENV_ID__;
-
 const avatarExt = (tempFilePath: string): string => {
   const matched = tempFilePath.toLowerCase().match(/\.(png|jpe?g|gif|webp)(?:\?|$)/);
   if (!matched) return ".jpg";
@@ -138,13 +137,12 @@ const readErrorMessage = (error: unknown, fallback: string): string => {
  */
 const uploadAvatarViaCloud = async (tempFilePath: string): Promise<string> => {
   try {
-    const uploaded = await Taro.cloud.uploadFile({
-      cloudPath: `avatars/${Date.now()}-${Math.random().toString(36).slice(2, 10)}${avatarExt(tempFilePath)}`,
-      filePath: tempFilePath,
-      config: { env: __CLOUD_ENV_ID__ }
-    });
-    if (!uploaded.fileID) throw new Error("头像上传失败");
-    return toCosAccessUrl(uploaded.fileID);
+    return toCosAccessUrl(
+      await uploadCloudFile(
+        tempFilePath,
+        `avatars/${Date.now()}-${Math.random().toString(36).slice(2, 10)}${avatarExt(tempFilePath)}`
+      )
+    );
   } catch (error) {
     throw new Error(readErrorMessage(error, "头像上传失败"));
   }

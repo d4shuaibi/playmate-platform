@@ -114,6 +114,7 @@ export class FilesController {
     } catch {
       throw new NotFoundException("invalid file token");
     }
+    if (fileId.includes("/worker-documents/")) throw new NotFoundException();
     const url = await this.cosStorage.getDownloadUrl(fileId);
     res.setHeader("Cache-Control", "private, no-store");
     res.redirect(302, url);

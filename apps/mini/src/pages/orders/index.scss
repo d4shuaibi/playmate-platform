@@ -238,7 +238,19 @@
   color: rgba(149, 142, 160, 0.75);
 }
 
+.ordersPage__unreadDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  background: #ef4444;
+  box-shadow: 0 0 0 1px #1a1c1e;
+}
+
 .ordersPage__statusChip {
+  position: relative;
   height: 18px;
   padding: 0 8px;
   border-radius: 6px;

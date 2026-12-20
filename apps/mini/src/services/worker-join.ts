@@ -1,3 +1,6 @@
+import { useCloudUpload, uploadCloudFile } from "./cloud-upload";
+import { gcm } from "@noble/ciphers/aes";
+import { hexToBytes } from "@noble/ciphers/utils";
 import Taro from "@tarojs/taro";
 import { miniEnv } from "../config/env";
 import { getToken } from "../utils/session";
@@ -66,61 +69,95 @@ export const applyWorkerJoin = async (input: {
   return res.data;
 };
 
-type IdCardUploadTicket =
-  | { mode: "direct" }
-  | {
-      mode: "cos";
-      uploadUrl: string;
-      formFields: Record<string, string>;
-      fileId: string;
-      accessUrl: string;
-    };
+// 只有密文进入云存储，后台导入私有证件库后即可删除。
+type PhotoResult = {
+  url: string;
+  scan: {
+    side: "front" | "back";
+    manual?: boolean;
+    realName?: string;
+    age?: number;
+    idNo?: string;
+    authority?: string;
+    validDate?: string;
+  };
+};
+async function uploadPrivatePhoto(path: string, side: string) {
+  const { data } = await request<{ cloudPath: string; secret: string }>(
+    apiPaths.miniWorkerJoinIdCardUploadUrl,
+    { method: "POST", body: { mode: "cloud" } }
+  );
+  if (!data?.cloudPath || !data.secret) throw new Error("请先更新证件上传服务");
+  const fs = Taro.getFileSystemManager();
+  const bytes = new Uint8Array(fs.readFileSync(path) as ArrayBuffer);
+  if (bytes.length > 5 * 1024 * 1024) throw new Error("图片不能超过 5 MB");
+  const secret = hexToBytes(data.secret);
+  const encrypted = gcm(secret.subarray(0, 32), secret.subarray(32)).encrypt(bytes);
+  const temp = Taro.env.USER_DATA_PATH + "/" + side + "-" + data.cloudPath.split("/").pop();
+  let fileID = "";
+  try {
+    fs.writeFileSync(temp, encrypted.buffer as ArrayBuffer);
+    fileID = await uploadCloudFile(temp, data.cloudPath);
+    const result = await request<PhotoResult>(apiPaths.miniWorkerJoinIdCardUpload, {
+      method: "POST",
+      body: { side, consent: "yes", fileID, secret: data.secret }
+    });
+    return result.data;
+  } finally {
+    try {
+      fs.unlinkSync(temp);
+    } catch {
+      /* 写入失败时文件可能不存在 */
+    }
+    if (fileID)
+      void Taro.cloud
+        .deleteFile({ fileList: [fileID], config: { env: __CLOUD_ENV_ID__ } })
+        .catch(() => undefined);
+  }
+}
+function uploadError(error: unknown): Error {
+  const msg =
+    error instanceof Error ? error.message : String((error as { errMsg?: string })?.errMsg ?? "");
+  if (/domain|合法域名/i.test(msg)) return new Error("上传域名受限，请检查后台版本");
+  if (/413|too large|exceed.*size/i.test(msg)) return new Error("图片过大，请裁剪后重试");
+  if (/401|403|登录/.test(msg)) return new Error("登录已失效，请重新登录");
+  if (/timeout|超时/i.test(msg)) return new Error("上传超时，请检查网络后重试");
+  const code = msg.match(/HTTP (\d{3})/)?.[1];
+  if (code) return new Error("证件上传接口异常（" + code + "）");
+  return error instanceof Error ? error : new Error("上传连接失败，请检查网络后重试");
+}
 
-/**
- * 上传身份证正/反面临时文件，返回可长期展示的图片直链。
- * 优先走对象存储直传（cos）；云存储不可用时回退本地 multipart 直传（direct）。
- */
 export const uploadIdCardPhoto = async (
   tempFilePath: string,
-  side: "front" | "back"
-): Promise<string> => {
-  const ticket = (
-    await request<IdCardUploadTicket>(apiPaths.miniWorkerJoinIdCardUploadUrl, {
-      method: "POST",
-      body: { filename: `id-card-${side}.png` }
-    })
-  ).data;
-
-  if (ticket.mode === "cos") {
-    const res = await Taro.uploadFile({
-      url: ticket.uploadUrl,
-      filePath: tempFilePath,
-      name: "file",
-      formData: ticket.formFields
-    });
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw new Error("身份证照片上传失败");
+  side: "front" | "back",
+  size?: number
+): Promise<PhotoResult> => {
+  try {
+    if (size && size > 5 * 1024 * 1024) throw new Error("图片不能超过 5 MB");
+    let ref: PhotoResult | undefined;
+    if (useCloudUpload) ref = await uploadPrivatePhoto(tempFilePath, side);
+    else {
+      const token = getToken();
+      if (!token) throw new Error("请先登录");
+      const res = await Taro.uploadFile({
+        url: miniEnv.apiBaseUrl + apiPaths.miniWorkerJoinIdCardUpload,
+        filePath: tempFilePath,
+        name: "file",
+        formData: { side, consent: "yes" },
+        header: { Authorization: "Bearer " + token }
+      });
+      const payload = JSON.parse(res.data) as {
+        code: number;
+        message: string;
+        data?: PhotoResult;
+      };
+      if (payload.code !== 0) throw new Error(payload.message || "证件照上传失败");
+      ref = payload.data;
     }
-    return ticket.accessUrl;
+    if (ref?.scan?.side !== side || !ref?.url?.startsWith("private:"))
+      throw new Error("未获取到私有证件凭证，请重试");
+    return ref;
+  } catch (error) {
+    throw uploadError(error);
   }
-
-  const token = getToken();
-  const res = await Taro.uploadFile({
-    url: `${miniEnv.apiBaseUrl}${apiPaths.miniWorkerJoinIdCardUpload}`,
-    filePath: tempFilePath,
-    name: "file",
-    header: token ? { Authorization: `Bearer ${token}` } : {}
-  });
-  if (res.statusCode < 200 || res.statusCode >= 300) {
-    throw new Error("身份证照片上传失败");
-  }
-  const payload = JSON.parse(res.data) as {
-    code: number;
-    message: string;
-    data?: { url?: string };
-  };
-  if (payload.code !== 0 || !payload.data?.url) {
-    throw new Error(payload.message || "身份证照片上传失败");
-  }
-  return payload.data.url;
 };

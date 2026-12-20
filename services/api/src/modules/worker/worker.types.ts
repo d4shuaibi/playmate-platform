@@ -19,6 +19,7 @@ export type WorkerJoinApplication = {
   realName: string;
   age: number;
   phone: string;
+  cardReview?: string;
   idNo: string;
   /** 身份证正反面照片直链 */
   idCardFrontUrl?: string;

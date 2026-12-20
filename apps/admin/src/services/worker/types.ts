@@ -9,7 +9,10 @@ export type WorkerJoinApplication = {
   realName: string;
   age: number;
   phone: string;
+  cardReview?: string;
   idNo: string;
+  idCardFrontUrl?: string;
+  idCardBackUrl?: string;
   assessmentType: WorkerAssessmentType;
   status: WorkerJoinStatus;
   rejectReason?: string;
