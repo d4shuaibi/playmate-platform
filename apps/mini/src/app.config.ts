@@ -1,6 +1,7 @@
 export default defineAppConfig({
   // 微信云托管配置，Taro AppConfig 未声明该扩展字段。
   ...{ cloud: true },
+  lazyCodeLoading: "requiredComponents",
   pages: [
     "pages/home-user/index",
     "pages/home-worker/index",
