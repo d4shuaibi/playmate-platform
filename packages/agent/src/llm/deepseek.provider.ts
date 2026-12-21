@@ -1,3 +1,4 @@
+import { completeChat } from "./complete-chat";
 import type { AgentEnv } from "../config/env";
 import type {
   ChatCompletionResult,
@@ -31,7 +32,7 @@ export class DeepSeekProvider implements LLMProvider {
    * 差异点：DeepSeek 的 tool_calls 字段结构相同，但流式分片字段需要实测确认。
    */
   async chat(options: ChatRequestOptions): Promise<ChatCompletionResult> {
-    throw new Error("Not implemented: DeepSeekProvider.chat", { cause: options });
+    return completeChat(this.name, this.apiKey, this.baseUrl, this.model, options);
   }
 
   /** 流式对话：复用 llm/stream.ts 的 SSE 解析与 tool_call 分片聚合逻辑。 */

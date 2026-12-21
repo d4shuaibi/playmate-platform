@@ -1,3 +1,4 @@
+import { completeChat } from "./complete-chat";
 import type { AgentEnv } from "../config/env";
 import type {
   ChatCompletionResult,
@@ -37,7 +38,7 @@ export class QwenProvider implements LLMProvider {
    * 5. 解析 choices[0].message：content → text，tool_calls → toolCalls；usage 做字段名转换（snake_case → camelCase）。
    */
   async chat(options: ChatRequestOptions): Promise<ChatCompletionResult> {
-    throw new Error("Not implemented: QwenProvider.chat", { cause: options });
+    return completeChat(this.name, this.apiKey, this.baseUrl, this.model, options);
   }
 
   /**

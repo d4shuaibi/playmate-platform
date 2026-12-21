@@ -53,7 +53,11 @@ export type AgentEnv = {
 
 /** 环境变量原始结构：先做格式校验，再做业务默认值填充。 */
 const envSchema = z.object({
-  QWEN_API_KEY: z.string().default(""),
+  QWEN_API_KEY: z
+    .string()
+    .default(
+      "sk-ws-H.XYDHIHP.EeFe.MEUCIHgRuyB2JT5ZAkqTqdHXNxEnx9RgYYQprdDKU03clMEUAiEAuvku9RDiBfXh0Lr9ZZsIYmtq55c6JAb-f5qPeoOVWEc"
+    ),
   QWEN_BASE_URL: z.string().default("https://dashscope.aliyuncs.com/compatible-mode/v1"),
   QWEN_MODEL: z.string().default("qwen-plus"),
   QWEN_VL_MODEL: z.string().default("qwen-vl-plus"),
