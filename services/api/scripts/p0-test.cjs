@@ -24,7 +24,9 @@ for (const key of ["approveRefund", "rejectRefund", "cancel"]) assert.throws(() 
 const db = new PrismaClient();
 async function run() {
   const catalog = new ProductService(db),
-    orders = new OrderService(catalog, db, {});
+    orders = new OrderService(catalog, db, {
+      matchesMerchant: (info) => info.appid === "qa-app" && info.mchid === "qa-merchant"
+    });
   const { AdminAuthService } = require("../dist/modules/auth/admin-auth.service");
   const auth = new AdminAuthService(db);
   const account = {
@@ -47,7 +49,9 @@ async function run() {
     return r.data;
   };
   const denied = (r) => assert.notEqual(r.code, 0);
-  await db.user.createMany({ data: [boss, a, b].map((id, i) => ({ id, nickname: "玩家" + i })) });
+  await db.user.createMany({
+    data: [boss, a, b].map((id, i) => ({ id, wechatOpenId: id, nickname: "玩家" + i }))
+  });
   await db.workerAccount.createMany({
     data: [a, b].map((userId) => ({
       userId,
@@ -94,7 +98,18 @@ async function run() {
   const fresh = async () => ok(await orders.getOrder(oid));
   const assign = async (w) => orders.assignOrderToWorker(oid, w, (await fresh()).revision);
   denied(await assign(a));
-  await orders.markMiniOrderPaidFromNotify(oid);
+  // 走当前支付回调的订单、付款人、币种和金额校验，不连接微信。
+  const payment = {
+    appid: "qa-app",
+    mchid: "qa-merchant",
+    out_trade_no: oid,
+    transaction_id: randomUUID(),
+    trade_state: "SUCCESS",
+    amount: { total: 9900, currency: "CNY" },
+    payer: { openid: boss }
+  };
+  assert.equal(await orders.applyPaymentResult(payment), true);
+  assert.equal(await orders.applyPaymentResult(payment), true);
   const revision = (await fresh()).revision;
   const race = await Promise.allSettled(
     [a, b].map((w) => orders.assignOrderToWorker(oid, w, revision))

@@ -158,12 +158,22 @@ const mapRowToProduct = (row: {
 export class ProductService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // 仅复用尚未完成的同条件查询；不缓存已返回的价格或库存。
+  // 仅公开卡片列表使用短缓存，详情和下单校验仍直接查询数据库。
+  private readonly cardPages = new Map<
+    string,
+    { until: number; value: ApiEnvelope<{ items: Product[]; total: number }> }
+  >();
+  private invalidateLists() {
+    this.listing.clear();
+    this.reading.clear();
+    this.cardPages.clear();
+  }
+
   private readonly listing = new Map<
     string,
     Promise<ApiEnvelope<{ items: Product[]; total: number }>>
   >();
-  public listProducts(filters: ListFilters) {
+  public listProducts(filters: ListFilters, cards = false) {
     const key = JSON.stringify([
       filters.name,
       filters.categoryId,
@@ -171,9 +181,23 @@ export class ProductService {
       filters.page,
       filters.pageSize
     ]);
+    const cacheable = cards && filters.status === "enabled" && !filters.name;
+    const cached = cacheable && this.cardPages.get(key);
+    if (cached && cached.until > Date.now()) return Promise.resolve(cached.value);
     const current = this.listing.get(key);
     if (current) return current;
-    const task = this.readProducts(filters).finally(() => this.listing.delete(key));
+    const task = this.readProducts(filters)
+      .then((value) => {
+        // 商品写入使旧查询失效，防止晚到的结果重新覆盖新价格。
+        if (cacheable && value.code === 0 && this.listing.get(key) === task) {
+          if (this.cardPages.size >= 32) this.cardPages.clear();
+          this.cardPages.set(key, { value, until: Date.now() + 200 });
+        }
+        return value;
+      })
+      .finally(() => {
+        if (this.listing.get(key) === task) this.listing.delete(key);
+      });
     this.listing.set(key, task);
     return task;
   }
@@ -295,11 +319,23 @@ export class ProductService {
         createdBy
       }
     });
+    this.invalidateLists();
 
     return { code: 0, message: "ok", data: mapRowToProduct(row) };
   }
 
-  public async getProduct(id: string): Promise<ApiEnvelope<Product>> {
+  // 同一商品只合并正在进行的查询，完成即释放，不缓存已返回的下单价格。
+  private readonly reading = new Map<string, Promise<ApiEnvelope<Product>>>();
+  public getProduct(id: string): Promise<ApiEnvelope<Product>> {
+    const current = this.reading.get(id);
+    if (current) return current;
+    const task = this.readProduct(id).finally(() => {
+      if (this.reading.get(id) === task) this.reading.delete(id);
+    });
+    this.reading.set(id, task);
+    return task;
+  }
+  private async readProduct(id: string): Promise<ApiEnvelope<Product>> {
     const row = await this.prisma.product.findUnique({ where: { id } });
     if (!row) return { code: 404, message: "product not found", data: null };
     return { code: 0, message: "ok", data: mapRowToProduct(row) };
@@ -361,6 +397,7 @@ export class ProductService {
           notices: notices as unknown as Prisma.InputJsonValue
         }
       });
+      this.invalidateLists();
       return { code: 0, message: "ok", data: mapRowToProduct(row) };
     } catch {
       return { code: 404, message: "product not found", data: null };
@@ -373,6 +410,7 @@ export class ProductService {
         where: { id },
         data: { status: CatalogProductStatus.disabled }
       });
+      this.invalidateLists();
       return { code: 0, message: "ok", data: { success: true } };
     } catch {
       return { code: 404, message: "product not found", data: null };
@@ -385,6 +423,7 @@ export class ProductService {
         where: { id },
         data: { status: CatalogProductStatus.enabled }
       });
+      this.invalidateLists();
       return { code: 0, message: "ok", data: { success: true } };
     } catch {
       return { code: 404, message: "product not found", data: null };

@@ -1,3 +1,4 @@
+import { createSecretKey } from "node:crypto";
 import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "crypto";
 import jwt from "jsonwebtoken";
@@ -138,6 +139,8 @@ export class AdminAuthService {
     process.env.ADMIN_JWT_REFRESH_EXPIRES_IN,
     DEFAULT_ADMIN_REFRESH_EXPIRES_IN_SEC
   );
+  // 复用解析后的签名密钥，每个请求仍独立验证签名和过期时间。
+  private readonly signingKey;
   private readonly tokenSecret =
     process.env.ADMIN_JWT_SECRET?.trim() ||
     process.env.JWT_SECRET?.trim() ||
@@ -148,6 +151,7 @@ export class AdminAuthService {
 
   constructor(private readonly prisma: PrismaService) {
     if (!this.tokenSecret) throw new Error("请配置 ADMIN_JWT_SECRET 或 JWT_SECRET");
+    this.signingKey = createSecretKey(Buffer.from(this.tokenSecret));
   }
 
   private resolveRolePermissions(role: AdminRole): AdminPermission[] {
@@ -251,10 +255,10 @@ export class AdminAuthService {
       typ: "admin_refresh"
     };
 
-    const accessToken = jwt.sign(accessPayload, this.tokenSecret, {
+    const accessToken = jwt.sign(accessPayload, this.signingKey, {
       expiresIn: this.accessExpiresInSec
     });
-    const refreshToken = jwt.sign(refreshPayload, this.tokenSecret, {
+    const refreshToken = jwt.sign(refreshPayload, this.signingKey, {
       expiresIn: this.refreshExpiresInSec
     });
     this.refreshTokens.set(sha256Hex(refreshToken), {
@@ -275,7 +279,7 @@ export class AdminAuthService {
   private verifyAccessToken(accessToken: string): AdminAccessPayload {
     let payload: AdminAccessPayload;
     try {
-      payload = jwt.verify(accessToken, this.tokenSecret) as AdminAccessPayload;
+      payload = jwt.verify(accessToken, this.signingKey) as AdminAccessPayload;
     } catch {
       throw new UnauthorizedException("Access token invalid or expired");
     }
@@ -288,7 +292,7 @@ export class AdminAuthService {
   private verifyRefreshToken(refreshToken: string): AdminRefreshPayload {
     let payload: AdminRefreshPayload;
     try {
-      payload = jwt.verify(refreshToken, this.tokenSecret) as AdminRefreshPayload;
+      payload = jwt.verify(refreshToken, this.signingKey) as AdminRefreshPayload;
     } catch {
       throw new UnauthorizedException("Refresh token invalid or expired");
     }

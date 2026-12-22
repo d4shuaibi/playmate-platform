@@ -748,12 +748,11 @@ export class OrderService {
         throw new ConflictException("此次提交已创建订单，请在我的订单中查看");
       return { code: 0 as const, message: "ok", data: mapRowToOrder(old) };
     };
-    if (requestId) {
-      const previous = await existing();
-      if (previous) return previous;
-    }
+    // 正常路径直接依靠主键唯一约束；重复提交在 P2002 分支核对原始订单。
     const productEnvelope = await this.productService.getProduct(trimmedId);
     if (productEnvelope.code !== 0 || !productEnvelope.data) {
+      const previous = requestId && (await existing());
+      if (previous) return previous;
       return { code: productEnvelope.code, message: productEnvelope.message, data: null };
     }
     const product = productEnvelope.data;
@@ -765,6 +764,9 @@ export class OrderService {
       product.price !== input.price ||
       product.rules !== input.rules
     ) {
+      // 重试时商品可能已变价或售罄，原请求仍应拿到相同订单。
+      const previous = requestId && (await existing());
+      if (previous) return previous;
       return { code: 400, message: "商品已售罄或信息变更，请刷新确认", data: null };
     }
 
@@ -989,26 +991,43 @@ export class OrderService {
   }
 
   /** 比对读取时的版本、状态和接单人，避免并发派单或退款覆盖履约进度。 */
-  private async transition(row: BizOrder, data: Prisma.BizOrderUpdateInput) {
+  private async transition(
+    row: BizOrder,
+    data: Partial<
+      Pick<
+        BizOrder,
+        | "status"
+        | "completedAt"
+        | "updatedAt"
+        | "dispatchLog"
+        | "refundStatus"
+        | "buyerReadState"
+        | "assignedWorkerId"
+        | "assignedAt"
+        | "workerName"
+      >
+    >
+  ): Promise<BizOrder> {
     if (row.refundStatus === "pending" || row.refundStatus === "approved")
       throw new ConflictException("退款处理中或已退款");
-    return this.prisma.$transaction(async (tx) => {
-      // MySQL 下先锁定订单，再核验版本，避免两个客服同时派单都返回成功。
-      await tx.$queryRaw`SELECT id FROM biz_orders WHERE id = ${row.id} FOR UPDATE`;
-      const current = await tx.bizOrder.findUnique({ where: { id: row.id } });
-      if (
-        !current ||
-        current.updatedAt.getTime() !== row.updatedAt.getTime() ||
-        current.status !== row.status ||
-        current.assignedWorkerId !== row.assignedWorkerId ||
-        current.refundStatus !== row.refundStatus
-      )
-        throw new ConflictException("订单已变更，请刷新");
-      return tx.bizOrder.update({
-        where: { id: row.id },
-        data: { ...data, updatedAt: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1)) }
-      });
+    // 一条带版本条件的 UPDATE 原子完成核对和写入。同毫秒也必须推进版本，避免旧请求覆盖新状态。
+    const patch = {
+      ...data,
+      updatedAt: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1))
+    };
+    const { count } = await this.prisma.bizOrder.updateMany({
+      where: {
+        id: row.id,
+        updatedAt: row.updatedAt,
+        status: row.status,
+        assignedWorkerId: row.assignedWorkerId,
+        refundStatus: row.refundStatus
+      },
+      data: patch
     });
+    if (count !== 1) throw new ConflictException("订单已变更，请刷新");
+    // 这里只接受直接赋值的字段，返回本次写入的版本，不再读到其他客服随后的改动。
+    return { ...row, ...patch };
   }
   public async decline(workerId: string, id: string, reason: unknown) {
     const row = await this.prisma.bizOrder.findUnique({ where: { id } });
@@ -1106,7 +1125,8 @@ export class OrderService {
       return { code: 400, message: "订单退款处理中，暂不可指派", data: null };
     }
 
-    const worker = await this.prisma.workerAccount.findFirst({
+    const worker = await this.prisma.workerAccount.findUnique({
+      select: { id: true, userId: true },
       where: {
         userId: targetUserId,
         status: WorkerAccountOperationalStatus.active,

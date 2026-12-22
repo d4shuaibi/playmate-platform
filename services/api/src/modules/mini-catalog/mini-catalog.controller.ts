@@ -39,14 +39,17 @@ export class MiniCatalogController {
     @Query("categoryId") categoryId?: string,
     @Query("view") view?: string
   ) {
-    const result = await this.productService.listProducts({
-      name: keyword ?? "",
-      categoryId: categoryId ?? "",
-      status: "enabled",
-      page: Number(page) || 1,
-      pageSize: 100
-    });
-    // 同一批在途请求共享不可变的 JSON 字节；结果释放后不保留商品快照。
+    const result = await this.productService.listProducts(
+      {
+        name: keyword ?? "",
+        categoryId: categoryId ?? "",
+        status: "enabled",
+        page: Number(page) || 1,
+        pageSize: 100
+      },
+      view === "card"
+    );
+    // 同一份查询结果只编码一次，结果释放时 WeakMap 条目也随之回收。
     const buffers = view === "card" ? this.cards : this.encoded;
     let bytes = buffers.get(result);
     if (!bytes) {

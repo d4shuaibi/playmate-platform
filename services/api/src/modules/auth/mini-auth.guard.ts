@@ -28,7 +28,12 @@ export class MiniAuthGuard implements CanActivate {
     if (!token) {
       throw new UnauthorizedException("Missing access token");
     }
-    request.miniAuth = this.tokenService.verifyAccessToken(token);
+    try {
+      request.miniAuth = this.tokenService.verifyAccessToken(token);
+    } catch {
+      // 过期、签名无效和误用 refresh token 都需要客户端重新认证。
+      throw new UnauthorizedException("登录凭证无效或已过期");
+    }
     return true;
   }
 }

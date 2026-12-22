@@ -1,3 +1,5 @@
+import { APP_FILTER, APP_INTERCEPTOR } from "@nestjs/core";
+import { ApiExceptionFilter, BusinessErrorTrace } from "./error-trace";
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { HealthModule } from "../health/health.module";
@@ -28,7 +30,11 @@ import { HomeContentModule } from "../home-content/home-content.module";
     HomeContentModule,
     HealthModule
   ],
-  providers: [PrismaService],
+  providers: [
+    PrismaService,
+    { provide: APP_FILTER, useClass: ApiExceptionFilter },
+    { provide: APP_INTERCEPTOR, useClass: BusinessErrorTrace }
+  ],
   exports: [PrismaService]
 })
 export class AppModule {}

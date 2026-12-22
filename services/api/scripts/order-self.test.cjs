@@ -16,7 +16,7 @@ function setup(status, assignedWorkerId) {
   };
   const db = {
     bizOrder: { findUnique: async () => row },
-    workerAccount: { findFirst: async ({ where }) => ({ userId: where.userId.toLowerCase() }) },
+    workerAccount: { findUnique: async ({ where }) => ({ userId: where.userId.toLowerCase() }) },
     user: { findUnique: async () => ({ nickname: "打手乙" }) }
   };
   const service = new OrderService(null, db, null);
