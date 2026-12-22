@@ -3,6 +3,7 @@ import Taro, { useRouter } from "@tarojs/taro";
 import { useCallback, useEffect, useState } from "react";
 import "./index.scss";
 import { getRole } from "../../utils/role";
+import { navigateToPage } from "../../utils/tab-nav";
 import {
   declineOrder,
   completeWorkerOrder,
@@ -132,9 +133,9 @@ const WorkerOrderDetailPage = () => {
   }, [loadDetail]);
 
   const handleContactService = () => {
-    void Taro.navigateTo({
-      url: `/pages/customer-service/index?from=worker-order-detail&id=${encodeURIComponent(orderId)}`
-    });
+    void navigateToPage(
+      `/pages/customer-service/index?from=worker-order-detail&id=${encodeURIComponent(orderId)}`
+    );
   };
 
   const handleStartOrder = async () => {

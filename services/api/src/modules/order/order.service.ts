@@ -794,7 +794,7 @@ export class OrderService {
           serviceTitle,
           amount: product.price,
           quantityText: "× 1 套服务",
-          coverImage: product.heroImages[0] ?? product.imageUrl,
+          coverImage: product.imageUrl?.trim() || "",
           payMethod: "待支付",
           paidAmount: 0,
           deliveries: deliveriesPayload as unknown as Prisma.InputJsonValue,

@@ -104,22 +104,25 @@ const toCosAccessUrl = (fileId: string): string =>
  * 把对象存储代理地址还原成 cloud:// 文件 ID。
  * 小程序 image 可直接使用 cloud://，正式版不必再走 downloadFile 域名和 302。
  */
-export const avatarDisplaySrc = (avatarUrl: string): string => {
-  if (!useCloudUpload) return avatarUrl;
+export const avatarDisplaySrc = (avatarUrl: string): string => miniImageSrc(avatarUrl);
+
+/** 正式版把对象存储代理地址还原成 cloud://，商品图、订单封面和头像共用。 */
+export const miniImageSrc = (imageUrl: string): string => {
+  if (!useCloudUpload) return imageUrl;
   const marker = "/api/files/cos/";
-  const index = avatarUrl.indexOf(marker);
-  if (index < 0) return avatarUrl;
-  const token = avatarUrl.slice(index + marker.length).split(/[?#]/)[0];
-  if (!token) return avatarUrl;
+  const index = imageUrl.indexOf(marker);
+  if (index < 0) return imageUrl;
+  const token = imageUrl.slice(index + marker.length).split(/[?#]/)[0];
+  if (!token) return imageUrl;
   try {
     const padded =
       token.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (token.length % 4)) % 4);
     const bytes = new Uint8Array(Taro.base64ToArrayBuffer(padded));
     let fileId = "";
     for (let i = 0; i < bytes.length; i += 1) fileId += String.fromCharCode(bytes[i]);
-    return fileId.startsWith("cloud://") ? fileId : avatarUrl;
+    return fileId.startsWith("cloud://") ? fileId : imageUrl;
   } catch {
-    return avatarUrl;
+    return imageUrl;
   }
 };
 

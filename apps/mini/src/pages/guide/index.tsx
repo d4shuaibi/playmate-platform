@@ -1,6 +1,6 @@
 import { View } from "@tarojs/components";
-import Taro from "@tarojs/taro";
 import { GUIDE_SECTIONS } from "./guide-content";
+import { navigateToPage } from "../../utils/tab-nav";
 
 export default function Guide() {
   return (
@@ -13,7 +13,7 @@ export default function Guide() {
       ))}
       <View
         className="flow-action"
-        onClick={() => Taro.navigateTo({ url: "/pages/customer-service/index" })}
+        onClick={() => void navigateToPage("/pages/customer-service/index")}
       >
         联系客服
       </View>

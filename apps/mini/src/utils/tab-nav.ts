@@ -95,6 +95,35 @@ export const openRoleHome = async (role: AppRole) => {
   if (role === "worker" && getRole() === role) setWorkerPermission(true);
 };
 
+const WINDOW_BG = "#0b0c10";
+
+/** 跳转前先把窗口底部涂成深色，避免 tabBar 收起时露出默认白底。 */
+export const applyDarkWindowBackground = () => {
+  try {
+    void Promise.resolve(
+      Taro.setBackgroundColor({
+        backgroundColor: WINDOW_BG,
+        backgroundColorTop: WINDOW_BG,
+        backgroundColorBottom: WINDOW_BG
+      })
+    ).catch(() => undefined);
+  } catch {
+    /* 低版本基础库忽略 */
+  }
+};
+
+const withLeadingSlash = (url: string) => (url.startsWith("/") ? url : `/${url}`);
+
+export const navigateToPage = async (url: string) => {
+  applyDarkWindowBackground();
+  await Taro.navigateTo({ url: withLeadingSlash(url) });
+};
+
+export const redirectToPage = async (url: string) => {
+  applyDarkWindowBackground();
+  await Taro.redirectTo({ url: withLeadingSlash(url) });
+};
+
 /** 打开页面：四个主入口走 switchTab，避免 navigateTo 动画和重复建页。 */
 export const openAppPage = async (url: string) => {
   const path = resolveTabPath(url);
@@ -103,5 +132,5 @@ export const openAppPage = async (url: string) => {
     await Taro.switchTab({ url: `/${path}` });
     return;
   }
-  await Taro.navigateTo({ url: url.startsWith("/") ? url : `/${url}` });
+  await navigateToPage(url);
 };

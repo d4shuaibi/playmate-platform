@@ -3,6 +3,7 @@ import { PropsWithChildren, useRef, useEffect } from "react";
 import Taro, { useLaunch, useDidShow, useDidHide } from "@tarojs/taro";
 import { setRole } from "./utils/role";
 import { prefetchUserTabData } from "./utils/tab-prefetch";
+import { applyDarkWindowBackground } from "./utils/tab-nav";
 import "./app.scss";
 
 const App = ({ children }: PropsWithChildren) => {
@@ -24,6 +25,7 @@ const App = ({ children }: PropsWithChildren) => {
       Taro.cloud.init({ env: __CLOUD_ENV_ID__ });
     }
 
+    applyDarkWindowBackground();
     prefetchUserTabData();
 
     // 保存广告/渠道 clickId 供登录上报

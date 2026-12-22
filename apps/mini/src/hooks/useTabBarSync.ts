@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Taro, { useDidShow, useReady } from "@tarojs/taro";
 import { getRole, subscribeRoleChange, type AppRole } from "../utils/role";
 import { preloadNextWebview } from "../utils/tab-prefetch";
+import { applyDarkWindowBackground } from "../utils/tab-nav";
 
 // 多个缓存页会同时收到身份变化。相同身份只更新一次，失败时允许下一次显示重试。
 let synced: AppRole | undefined;
@@ -30,6 +31,7 @@ export const useTabBarSync = () => {
   }, []);
 
   useDidShow(() => {
+    applyDarkWindowBackground();
     const nextRole = getRole();
     setRoleState((prev) => (prev === nextRole ? prev : nextRole));
     syncNativeTabBar(nextRole);

@@ -35,6 +35,20 @@ export type MiniProduct = {
 
 export type MiniProductCard = Omit<MiniProduct, "rules" | "badges" | "notices" | "titleAccent">;
 
+/** 列表、搜索和订单封面只用商品封面。 */
+export const productCoverUrl = (item: { imageUrl?: string | null }) => item.imageUrl?.trim() || "";
+
+/** 商品详情只用详情页轮播图；没有轮播时再回退封面，避免详情空白。 */
+export const productHeroImages = (item: {
+  imageUrl?: string | null;
+  heroImages?: string[] | null;
+}) => {
+  const heroes = (item.heroImages ?? []).map((url) => url.trim()).filter(Boolean);
+  if (heroes.length > 0) return heroes;
+  const cover = productCoverUrl(item);
+  return cover ? [cover] : [];
+};
+
 const categories = publicResource(
   async () =>
     (

@@ -5,6 +5,7 @@ import "./index.scss";
 import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
 import { getRole } from "../../utils/role";
+import { navigateToPage } from "../../utils/tab-nav";
 import {
   fetchWorkerIncomeLedger,
   fetchWorkerIncomeSummary,
@@ -97,15 +98,15 @@ const IncomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
     : "";
 
   const handleOpenRecordDetail = (record: SettlementRecordUi) => {
-    void Taro.navigateTo({
-      url: `/pages/worker-income-detail/index?id=${encodeURIComponent(record.orderId)}`
-    });
+    void navigateToPage(
+      `/pages/worker-income-detail/index?id=${encodeURIComponent(record.orderId)}`
+    );
   };
 
   const handleViewAllHistory = () => {
-    void Taro.navigateTo({
-      url: `/pages/worker-income-history/index?yearMonth=${encodeURIComponent(yearMonth)}`
-    });
+    void navigateToPage(
+      `/pages/worker-income-history/index?yearMonth=${encodeURIComponent(yearMonth)}`
+    );
   };
 
   if (!hideBar && role !== "worker") {

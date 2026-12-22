@@ -14,6 +14,8 @@ import {
   type MiniOrderStatus,
   type MiniRefundStatus
 } from "../../services/orders";
+import { miniImageSrc } from "../../services/mini-me";
+import { navigateToPage } from "../../utils/tab-nav";
 
 type ProgressStep = {
   key: string;
@@ -201,9 +203,9 @@ const OrderDetailPage = () => {
 
   const handleContactService = () => {
     const idParam = orderId || detail?.id || "";
-    void Taro.navigateTo({
-      url: `/pages/customer-service/index?from=order-detail&id=${encodeURIComponent(idParam)}`
-    });
+    void navigateToPage(
+      `/pages/customer-service/index?from=order-detail&id=${encodeURIComponent(idParam)}`
+    );
   };
 
   const handleConfirmCloseOrder = async () => {
@@ -331,7 +333,11 @@ const OrderDetailPage = () => {
 
         <View className="orderDetail__section orderDetail__productSection">
           <View className="orderDetail__coverWrap">
-            <Image className="orderDetail__cover" src={detail.coverImage} mode="aspectFill" />
+            <Image
+              className="orderDetail__cover"
+              src={miniImageSrc(detail.coverImage)}
+              mode="aspectFill"
+            />
             <View className="orderDetail__coverMask" />
             <View className="orderDetail__coverMeta">
               <Text className="orderDetail__packageTag">{detail.packageTag}</Text>

@@ -182,7 +182,7 @@ export const CreateProductPage = () => {
               </Form.Item>
 
               <Form.Item
-                label="商品图片"
+                label="商品封面（列表和订单）"
                 name="imageFiles"
                 valuePropName="fileList"
                 getValueFromEvent={normalizeUploadFiles}
@@ -213,7 +213,7 @@ export const CreateProductPage = () => {
               </Form.Item>
 
               <Form.Item
-                label="轮播图（至少 1 张）"
+                label="详情页轮播图（至少 1 张）"
                 name="heroImageFiles"
                 valuePropName="fileList"
                 getValueFromEvent={normalizeUploadFiles}

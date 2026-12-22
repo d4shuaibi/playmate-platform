@@ -3,6 +3,7 @@ import Taro, { useRouter } from "@tarojs/taro";
 import { useEffect, useState, useRef } from "react";
 import { fetchMiniProductDetail, type MiniProduct } from "../../services/products";
 import { createMiniOrder } from "../../services/orders";
+import { redirectToPage } from "../../utils/tab-nav";
 export default function Checkout() {
   const id = useRouter().params.id || "";
   const [p, set] = useState<MiniProduct>(),
@@ -34,9 +35,9 @@ export default function Checkout() {
         note,
         accepted
       });
-      await Taro.redirectTo({
-        url: "/pages/order-detail/index?id=" + encodeURIComponent(order.id)
-      }).catch(() => fail("订单已创建，请在我的订单中支付"));
+      await redirectToPage("/pages/order-detail/index?id=" + encodeURIComponent(order.id)).catch(
+        () => fail("订单已创建，请在我的订单中支付")
+      );
     } catch (e) {
       lock.current = false;
       fail(e instanceof Error ? e.message : "下单失败");

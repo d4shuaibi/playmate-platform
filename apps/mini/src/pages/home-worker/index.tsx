@@ -5,6 +5,7 @@ import "./index.scss";
 import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
 import { getRole } from "../../utils/role";
+import { navigateToPage } from "../../utils/tab-nav";
 import type { MiniOrder } from "../../services/orders";
 import {
   fetchWorkerWorkbench,
@@ -99,9 +100,7 @@ const WorkerHomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
   const handleStartOrder = async (orderId: string) => {
     try {
       // 先核对履约要求，再确认接单。
-      void Taro.navigateTo({
-        url: `/pages/worker-order-detail/index?id=${encodeURIComponent(orderId)}`
-      });
+      void navigateToPage(`/pages/worker-order-detail/index?id=${encodeURIComponent(orderId)}`);
     } catch (error: unknown) {
       void Taro.showToast({
         title: error instanceof Error ? error.message : "开始执行失败",

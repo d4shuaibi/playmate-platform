@@ -6,6 +6,8 @@ import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
 import { getRole } from "../../utils/role";
 import { fetchWorkerIncomeDetail, type WorkerIncomeDetail } from "../../services/worker-income";
+import { miniImageSrc } from "../../services/mini-me";
+import { navigateToPage } from "../../utils/tab-nav";
 
 const BOSS_STATUS_LABEL: Record<string, string> = {
   pendingPay: "待付款",
@@ -54,9 +56,9 @@ const WorkerIncomeDetailPage = () => {
 
   const handleContactDispatcher = () => {
     const idParam = orderId || detail?.orderId || "";
-    void Taro.navigateTo({
-      url: `/pages/customer-service/index?from=worker-income-detail&id=${encodeURIComponent(idParam)}`
-    });
+    void navigateToPage(
+      `/pages/customer-service/index?from=worker-income-detail&id=${encodeURIComponent(idParam)}`
+    );
   };
 
   if (role !== "worker") {
@@ -146,7 +148,11 @@ const WorkerIncomeDetailPage = () => {
         </View>
 
         <View className="workerIncomeDetail__posterWrap">
-          <Image className="workerIncomeDetail__poster" src={detail.coverImage} mode="aspectFill" />
+          <Image
+            className="workerIncomeDetail__poster"
+            src={miniImageSrc(detail.coverImage)}
+            mode="aspectFill"
+          />
           <View className="workerIncomeDetail__posterMask" />
           <Text className="workerIncomeDetail__posterTag">Income Ledger</Text>
         </View>

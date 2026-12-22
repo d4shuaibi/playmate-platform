@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import "./panel.scss";
 import { fetchWorkerJoinProgress } from "../../services";
 import { getToken } from "../../utils/session";
-import { openRoleHome } from "../../utils/tab-nav";
+import { openRoleHome, redirectToPage } from "../../utils/tab-nav";
 
 type JoinProgressStatus = "submitted" | "reviewing" | "approved" | "rejected";
 
@@ -211,7 +211,7 @@ const WorkerJoinProgressPage = ({
         onResubmit?.();
         return;
       }
-      void Taro.redirectTo({ url: "/pages/worker-join/index" });
+      void redirectToPage("/pages/worker-join/index");
       return;
     }
     void Taro.showToast({ title: "审核处理中，请耐心等待", icon: "none" });

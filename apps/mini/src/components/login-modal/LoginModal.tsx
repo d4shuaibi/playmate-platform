@@ -2,6 +2,7 @@ import { View, Text, Button, CheckboxGroup, Checkbox } from "@tarojs/components"
 import Taro from "@tarojs/taro";
 import { useEffect, useState } from "react";
 import { loginWithPhoneCode } from "../../services/auth";
+import { navigateToPage } from "../../utils/tab-nav";
 import "./login-modal.scss";
 
 type LoginModalProps = {
@@ -38,7 +39,7 @@ export const LoginModal = (props: LoginModalProps) => {
   };
 
   const handleOpenAgreement = () => {
-    void Taro.navigateTo({ url: "/pages/agreement/index" });
+    void navigateToPage("/pages/agreement/index");
   };
 
   const handleGetPhoneNumber = async (e: { detail: { code?: string; errMsg?: string } }) => {

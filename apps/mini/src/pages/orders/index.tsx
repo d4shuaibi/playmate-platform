@@ -4,7 +4,7 @@ import Taro, { useDidShow } from "@tarojs/taro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./index.scss";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
-import { consumeOrdersTabIntent, peekOrdersTabIntent } from "../../utils/tab-nav";
+import { consumeOrdersTabIntent, navigateToPage, peekOrdersTabIntent } from "../../utils/tab-nav";
 import { useTabBarSync } from "../../hooks/useTabBarSync";
 import { LoginModal } from "../../components/login-modal/LoginModal";
 import { fetchRefunds, waitForOrderReads } from "../../services/refund-inbox";
@@ -17,6 +17,7 @@ import {
   type MiniOrderStatus,
   type MiniOrderTabCounts
 } from "../../services/orders";
+import { miniImageSrc } from "../../services/mini-me";
 
 type OrderStatusKey =
   | "all"
@@ -128,7 +129,7 @@ const mapOrderToCard = (order: MiniOrder): OrderCard => {
     planText: order.packageTag,
     accent: refundLabel ? "error" : resolveAccent(statusKey),
     actionLabel,
-    coverImage: order.coverImage
+    coverImage: order.coverImage ? miniImageSrc(order.coverImage) : ""
   };
 };
 
@@ -365,9 +366,7 @@ const OrdersPage = () => {
   });
 
   const handleOpenDetail = (order: Pick<OrderCard, "id">) => {
-    void Taro.navigateTo({
-      url: `/pages/order-detail/index?id=${encodeURIComponent(order.id)}&from=orders`
-    });
+    void navigateToPage(`/pages/order-detail/index?id=${encodeURIComponent(order.id)}&from=orders`);
   };
 
   if (role === "worker") {

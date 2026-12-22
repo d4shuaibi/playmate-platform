@@ -6,6 +6,7 @@ import "./index.scss";
 import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
 import { getRole } from "../../utils/role";
+import { navigateToPage } from "../../utils/tab-nav";
 import type { MiniOrder, MiniOrderStatus } from "../../services/orders";
 import {
   fetchWorkerOrders,
@@ -164,9 +165,7 @@ const WorkerOrdersPage = ({ hideBar = false }: { hideBar?: boolean }) => {
   });
 
   const handleWorkerOrderAction = (order: WorkerOrderCard) => {
-    void Taro.navigateTo({
-      url: `/pages/worker-order-detail/index?id=${encodeURIComponent(order.id)}`
-    });
+    void navigateToPage(`/pages/worker-order-detail/index?id=${encodeURIComponent(order.id)}`);
   };
 
   if (!hideBar && role !== "worker") {

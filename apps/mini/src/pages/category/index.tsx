@@ -9,9 +9,11 @@ import {
   fetchMiniProductCategories,
   fetchMiniProducts,
   peekMiniProductCategories,
-  peekMiniProducts
+  peekMiniProducts,
+  productCoverUrl
 } from "../../services/products";
-import { consumeCategoryTabIntent } from "../../utils/tab-nav";
+import { miniImageSrc } from "../../services/mini-me";
+import { consumeCategoryTabIntent, navigateToPage } from "../../utils/tab-nav";
 import { useTabBarSync } from "../../hooks/useTabBarSync";
 
 type ServiceCategory = { key: string; label: string; subtitle: string };
@@ -58,7 +60,7 @@ const toServiceCards = (
     title: item.name,
     desc: item.descriptionLines?.[0] ?? "",
     priceText: `¥${item.price.toFixed(2)}`,
-    image: item.heroImages?.[0] || item.imageUrl,
+    image: miniImageSrc(productCoverUrl(item)),
     sales: item.sales,
     price: item.price,
     old: item.originPrice && item.originPrice > item.price ? "¥" + item.originPrice.toFixed(2) : "",
@@ -185,7 +187,7 @@ const CategoryPage = () => {
   );
 
   const handleBuy = (service: ServiceCard) => {
-    void Taro.navigateTo({ url: `/pages/goods-detail/index?id=${encodeURIComponent(service.id)}` });
+    void navigateToPage(`/pages/goods-detail/index?id=${encodeURIComponent(service.id)}`);
   };
 
   if (role === "worker") {

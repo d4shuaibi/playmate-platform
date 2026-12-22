@@ -2,7 +2,9 @@ import { View, Text, ScrollView, Swiper, SwiperItem, Image } from "@tarojs/compo
 import Taro from "@tarojs/taro";
 import { useEffect, useMemo, useState } from "react";
 import "./index.scss";
-import { fetchMiniProductDetail } from "../../services/products";
+import { fetchMiniProductDetail, productHeroImages } from "../../services/products";
+import { navigateToPage } from "../../utils/tab-nav";
+import { miniImageSrc } from "../../services/mini-me";
 import { getToken } from "../../utils/session";
 import { isFavoriteProductId, toggleFavoriteProductId } from "../../utils/product-favorites";
 
@@ -41,7 +43,7 @@ const GoodsDetailPage = () => {
         setDetail({
           rules: product.rules,
           soldOut: product.soldOut,
-          heroImages: product.heroImages,
+          heroImages: productHeroImages(product).map((url) => miniImageSrc(url)),
           priceText: `¥${product.price.toFixed(2)}`,
           originPriceText: product.originPrice ? `¥${product.originPrice.toFixed(2)}` : "",
           stockText: product.stockText || "",
@@ -75,9 +77,9 @@ const GoodsDetailPage = () => {
   };
 
   const handleContactService = () => {
-    void Taro.navigateTo({
-      url: `/pages/customer-service/index?from=goods-detail&id=${encodeURIComponent(productId)}`
-    });
+    void navigateToPage(
+      `/pages/customer-service/index?from=goods-detail&id=${encodeURIComponent(productId)}`
+    );
   };
 
   const handlePlaceOrder = async () => {
@@ -90,7 +92,7 @@ const GoodsDetailPage = () => {
       return;
     }
     if (!detail?.soldOut)
-      void Taro.navigateTo({ url: "/pages/checkout/index?id=" + encodeURIComponent(productId) });
+      void navigateToPage("/pages/checkout/index?id=" + encodeURIComponent(productId));
   };
 
   if (loading || !detail) {

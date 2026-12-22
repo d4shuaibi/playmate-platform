@@ -1,7 +1,7 @@
 import { View, Text, Image } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import type { AppRole } from "../../utils/role";
-import { isUserTabPath, openAppPage } from "../../utils/tab-nav";
+import { isUserTabPath, navigateToPage, openAppPage, redirectToPage } from "../../utils/tab-nav";
 
 import homeIcon from "../../assets/font/首页.svg";
 import homeIconActive from "../../assets/font/首页-active.svg";
@@ -105,15 +105,15 @@ const navigateByKey = async (url: string, label: string) => {
 
     // 栈未命中时优先 navigateTo，尽量保留页面缓存；接近栈上限再退化 redirectTo。
     if (pages.length >= 9) {
-      await Taro.redirectTo({ url });
+      await redirectToPage(url);
       return;
     }
 
-    await Taro.navigateTo({ url });
+    await navigateToPage(url);
   } catch {
     // TODO: 底部导航页面待补齐时，统一替换为真实页面。
     const fallbackUrl = `/pages/blank/index?title=${encodeURIComponent(label)}&target=${encodeURIComponent(url)}`;
-    await Taro.redirectTo({ url: fallbackUrl });
+    await redirectToPage(fallbackUrl);
   }
 };
 

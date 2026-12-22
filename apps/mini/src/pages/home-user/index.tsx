@@ -22,9 +22,11 @@ import {
   fetchMiniProducts,
   peekMiniProducts,
   peekMiniProductCategories,
+  productCoverUrl,
   type MiniProductCard,
   type MiniProductCategory
 } from "../../services/products";
+import { miniImageSrc } from "../../services/mini-me";
 import {
   peekMiniBanners,
   peekMiniNotices,
@@ -69,7 +71,7 @@ const mapServices = (items: MiniProductCard[]): ServiceItem[] =>
           : index % 4 === 2
             ? "userHome__serviceCover--c"
             : "userHome__serviceCover--d";
-    const resolvedImageUrl = item.heroImages?.[0] ?? item.imageUrl ?? "";
+    const resolvedImageUrl = miniImageSrc(productCoverUrl(item));
     return {
       id: item.id,
       categoryKey: item.categoryId,

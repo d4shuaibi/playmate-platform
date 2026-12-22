@@ -12,6 +12,7 @@ import {
   type WorkerAssessmentOption
 } from "../../services";
 import { getToken } from "../../utils/session";
+import { navigateToPage } from "../../utils/tab-nav";
 
 export type WorkerJoinSubmitResult = {
   status: string;
@@ -283,9 +284,9 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
           onSubmitted?.({ status: result.status, refNo: result.refNo });
           return;
         }
-        void Taro.navigateTo({
-          url: `/pages/worker-join-progress/index?status=${encodeURIComponent(result.status)}&ref=${encodeURIComponent(result.refNo)}`
-        });
+        void navigateToPage(
+          `/pages/worker-join-progress/index?status=${encodeURIComponent(result.status)}&ref=${encodeURIComponent(result.refNo)}`
+        );
       } catch (error) {
         void Taro.showToast({
           title: error instanceof Error ? error.message : "提交失败，请稍后重试",
