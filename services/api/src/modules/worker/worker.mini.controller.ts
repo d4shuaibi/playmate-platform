@@ -1,3 +1,5 @@
+import sharp from "sharp";
+import { Header } from "@nestjs/common";
 import { scanCard } from "./card-ocr";
 import { createDecipheriv, createHash, randomBytes } from "crypto";
 import { BadRequestException, ServiceUnavailableException } from "@nestjs/common";
@@ -16,7 +18,9 @@ import {
   Body,
   Controller,
   Get,
+  NotFoundException,
   Post,
+  Query,
   Req,
   UnauthorizedException,
   UploadedFile,
@@ -91,6 +95,32 @@ export class WorkerMiniController {
       idCardBackUrl: body?.idCardBackUrl ?? "",
       assessmentType: body?.assessmentType
     });
+  }
+
+  @Get("id-card/preview")
+  @Header("Cache-Control", "private, no-store")
+  @UseGuards(MiniAuthGuard)
+  async previewIdCard(@Req() req: RequestWithMini, @Query("side") side?: string) {
+    if (!req.miniAuth?.sub) throw new UnauthorizedException();
+    if (side !== "front" && side !== "back") throw new BadRequestException("证件方向无效");
+    const id = await this.workerService.getOwnCardRef(req.miniAuth.sub, side);
+    if (!id) throw new NotFoundException("证件照片不存在");
+    const doc = await this.filesService.readOwnedDocument(req.miniAuth.sub, id);
+    if (!doc) throw new NotFoundException("证件照片不存在");
+    // 仅下发去除元数据的缩略图，避免把数 MB 原图直接塞入云托管 JSON 响应。
+    const preview = await sharp(doc.content, { limitInputPixels: 50_000_000 })
+      .rotate()
+      .resize({ width: 480, height: 320, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 78 })
+      .toBuffer();
+    return {
+      code: 0,
+      message: "ok",
+      data: {
+        mimeType: "image/jpeg",
+        contentBase64: preview.toString("base64")
+      }
+    };
   }
 
   // 兼容已有客户端，证件照只走受保护的存储。

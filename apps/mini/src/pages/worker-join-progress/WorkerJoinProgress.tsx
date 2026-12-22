@@ -51,7 +51,7 @@ const buildDetail = (
     refNo,
     status,
     heroTitle: "入驻进度",
-    heroDesc: "审核由网页端处理中，请耐心等待",
+    heroDesc: "审核处理中，请耐心等待",
     steps: [],
     rejectReason
   };
@@ -252,71 +252,79 @@ const WorkerJoinProgressPage = ({
           </View>
 
           <View className="workerJoinProgress__timeline">
-            <View className="workerJoinProgress__timelineLine" />
-
-            {detail.steps.map((step, idx) => (
-              <View
-                key={step.key}
-                className={`workerJoinProgress__step ${idx === detail.steps.length - 1 ? "" : "workerJoinProgress__step--spaced"}`}
-              >
-                {step.state === "active" ? (
-                  <View className="workerJoinProgress__stepActiveLine" />
-                ) : null}
+            {detail.steps.map((step, idx) => {
+              const next = detail.steps[idx + 1];
+              const connectorDone = step.state === "done" && !!next && next.state !== "todo";
+              return (
                 <View
-                  className={`workerJoinProgress__stepIcon ${
-                    step.state === "done"
-                      ? "workerJoinProgress__stepIcon--done"
-                      : step.state === "active"
-                        ? "workerJoinProgress__stepIcon--active"
-                        : step.state === "failed"
-                          ? "workerJoinProgress__stepIcon--failed"
-                          : "workerJoinProgress__stepIcon--todo"
-                  }`}
-                  aria-label={`${step.title}状态`}
+                  key={step.key}
+                  className={`workerJoinProgress__step ${idx === detail.steps.length - 1 ? "" : "workerJoinProgress__step--spaced"}`}
                 >
-                  <Text className="workerJoinProgress__stepIconText">
-                    {step.state === "done"
-                      ? "✓"
-                      : step.state === "active"
-                        ? "↻"
-                        : step.state === "failed"
-                          ? "!"
-                          : "○"}
-                  </Text>
-                </View>
-
-                <View className="workerJoinProgress__stepMain">
-                  <Text
-                    className={`workerJoinProgress__stepTitle ${
-                      step.state === "active"
-                        ? "workerJoinProgress__stepTitle--active"
-                        : step.state === "todo"
-                          ? "workerJoinProgress__stepTitle--todo"
-                          : step.state === "failed"
-                            ? "workerJoinProgress__stepTitle--failed"
-                            : ""
-                    }`}
-                  >
-                    {step.title}
-                  </Text>
-                  <Text className="workerJoinProgress__stepSub">{step.subtitle}</Text>
-
-                  {step.timestampText ? (
-                    <View className="workerJoinProgress__timestampChip">
-                      <Text className="workerJoinProgress__timestampText">
-                        {step.timestampText}
+                  <View className="workerJoinProgress__stepRail">
+                    <View
+                      className={`workerJoinProgress__stepIcon ${
+                        step.state === "done"
+                          ? "workerJoinProgress__stepIcon--done"
+                          : step.state === "active"
+                            ? "workerJoinProgress__stepIcon--active"
+                            : step.state === "failed"
+                              ? "workerJoinProgress__stepIcon--failed"
+                              : "workerJoinProgress__stepIcon--todo"
+                      }`}
+                      aria-label={`${step.title}状态`}
+                    >
+                      <Text className="workerJoinProgress__stepIconText">
+                        {step.state === "done"
+                          ? "✓"
+                          : step.state === "active"
+                            ? "↻"
+                            : step.state === "failed"
+                              ? "!"
+                              : "○"}
                       </Text>
                     </View>
-                  ) : null}
+                    {next ? (
+                      <View
+                        className={`workerJoinProgress__stepConnector ${
+                          connectorDone ? "workerJoinProgress__stepConnector--done" : ""
+                        }`}
+                      />
+                    ) : null}
+                  </View>
 
-                  {step.hintText ? (
-                    <View className="workerJoinProgress__hintBox">
-                      <Text className="workerJoinProgress__hintText">{step.hintText}</Text>
-                    </View>
-                  ) : null}
+                  <View className="workerJoinProgress__stepMain">
+                    <Text
+                      className={`workerJoinProgress__stepTitle ${
+                        step.state === "active"
+                          ? "workerJoinProgress__stepTitle--active"
+                          : step.state === "todo"
+                            ? "workerJoinProgress__stepTitle--todo"
+                            : step.state === "failed"
+                              ? "workerJoinProgress__stepTitle--failed"
+                              : ""
+                      }`}
+                    >
+                      {step.title}
+                    </Text>
+                    <Text className="workerJoinProgress__stepSub">{step.subtitle}</Text>
+
+                    {step.timestampText ? (
+                      <View className="workerJoinProgress__timestampChip">
+                        <Text className="workerJoinProgress__timestampText">
+                          {step.timestampText}
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    {step.hintText ? (
+                      <View className="workerJoinProgress__hintBox">
+                        <Text className="workerJoinProgress__hintText">{step.hintText}</Text>
+                      </View>
+                    ) : null}
+                  </View>
                 </View>
-              </View>
-            ))}
+              );
+            })}
           </View>
 
           <View className="workerJoinProgress__bgGlow" />

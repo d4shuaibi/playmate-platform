@@ -168,6 +168,17 @@ export class WorkerService {
     };
   }
 
+  async getOwnCardRef(userId: string, side: "front" | "back") {
+    const row = await this.prisma.workerJoinApplication.findFirst({
+      where: { userId },
+      orderBy: { updatedAt: "desc" },
+      select: { status: true, idCardFrontUrl: true, idCardBackUrl: true }
+    });
+    if (row?.status !== WorkerJoinApplicationStatus.rejected) return null;
+    const ref = side === "front" ? row.idCardFrontUrl : row.idCardBackUrl;
+    return typeof ref === "string" && ref.startsWith("private:") ? ref.slice(8) : null;
+  }
+
   async getApplicationByUserId(userId: string): Promise<ApiEnvelope<WorkerJoinApplication | null>> {
     const row = await this.prisma.workerJoinApplication.findFirst({
       where: { userId },

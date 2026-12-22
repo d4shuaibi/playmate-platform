@@ -25,6 +25,8 @@ export type WorkerJoinProgressData = {
   age: number;
   phone: string;
   idNo: string;
+  idCardFrontUrl?: string;
+  idCardBackUrl?: string;
   assessmentType: WorkerAssessmentType;
   status: WorkerJoinStatus;
   rejectReason?: string;
@@ -48,6 +50,18 @@ export const fetchWorkerJoinProgress = async () => {
     method: "GET"
   });
   return res.data;
+};
+
+export const fetchIdCardPreview = async (side: "front" | "back") => {
+  const res = await request<{ mimeType: string; contentBase64: string }>(
+    apiPaths.miniWorkerJoinIdCardPreview + "?side=" + side,
+    { method: "GET" }
+  );
+  const mimeType = res.data?.mimeType === "image/png" ? "image/png" : "image/jpeg";
+  const contentBase64 = res.data?.contentBase64 ?? "";
+  if (!contentBase64) throw new Error("证件预览失败");
+  // 缩略图只保留在本次表单内存，不把身份证写入可跨账号复用的固定文件。
+  return "data:" + mimeType + ";base64," + contentBase64;
 };
 
 export const applyWorkerJoin = async (input: {

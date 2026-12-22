@@ -51,6 +51,12 @@ export class FilesService {
       select: { mimeType: true, content: true }
     });
   }
+  async readOwnedDocument(ownerId: string, id: string) {
+    return this.prisma.privateDocument.findFirst({
+      where: { id, ownerId },
+      select: { mimeType: true, content: true }
+    });
+  }
   async isLegacyDocument(token: string) {
     const suffix = "/api/files/cos/" + token;
     const where = {

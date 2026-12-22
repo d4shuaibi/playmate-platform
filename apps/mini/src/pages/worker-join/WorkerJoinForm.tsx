@@ -6,6 +6,8 @@ import "./panel.scss";
 import {
   applyWorkerJoin,
   fetchWorkerAssessmentOptions,
+  fetchIdCardPreview,
+  fetchWorkerJoinProgress,
   uploadIdCardPhoto,
   type WorkerAssessmentOption
 } from "../../services";
@@ -31,6 +33,56 @@ type JoinDraft = {
   idCardBackUrl: string;
   assessmentType: string;
 };
+
+/** 每一面独立加载。用户重拍后，旧请求即使迟到也不能覆盖本地新照片。 */
+function CardPhoto({ side, localPath }: { side: "front" | "back"; localPath: string }) {
+  const [source, setSource] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (localPath) return;
+    let active = true;
+    setFailed(false);
+    setSource("");
+    void fetchIdCardPreview(side).then(
+      (src) => {
+        if (active) setSource(src);
+      },
+      () => {
+        if (active) setFailed(true);
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [side, localPath, attempt]);
+
+  const label = side === "front" ? "人像面" : "国徽面";
+  if (localPath)
+    return <Image className="workerJoin__idCardPreview" src={localPath} mode="aspectFit" />;
+  if (failed)
+    return (
+      <View
+        className="workerJoin__previewRetry"
+        onClick={(event) => {
+          event.stopPropagation();
+          setAttempt((value) => value + 1);
+        }}
+      >
+        <Text>{label}预览失败</Text>
+        <Text>点击重试</Text>
+      </View>
+    );
+  if (!source) return <Text className="workerJoin__idCardBoxText">{label}加载中…</Text>;
+  return (
+    <Image
+      className="workerJoin__idCardPreview"
+      src={source}
+      mode="aspectFit"
+      onError={() => setFailed(true)}
+    />
+  );
+}
 
 const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPageProps) => {
   const menu = Taro.getMenuButtonBoundingClientRect();
@@ -68,6 +120,31 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
             assessmentType: keep ? prev.assessmentType : (filtered[0]?.value ?? "")
           };
         });
+        if (!getToken()) return;
+        try {
+          const progress = await fetchWorkerJoinProgress();
+          if (progress?.status !== "rejected") return;
+          setDraft((prev) => {
+            const echoedType = progress.assessmentType;
+            const keepEchoed =
+              !!echoedType && filtered.some((option) => option.value === echoedType);
+            return {
+              realName: progress.realName ?? "",
+              age: progress.age ? String(progress.age) : "",
+              phone: progress.phone ?? "",
+              idNo: progress.idNo ?? "",
+              idCardFrontUrl: progress.idCardFrontUrl ?? "",
+              idCardBackUrl: progress.idCardBackUrl ?? "",
+              assessmentType: keepEchoed ? echoedType : prev.assessmentType
+            };
+          });
+          setCardNotes({
+            front: progress.idCardFrontUrl ? "已保留上次人像面，可点击重拍" : "",
+            back: progress.idCardBackUrl ? "已保留上次国徽面，可点击重拍" : ""
+          });
+        } catch {
+          /* 回显失败时仍可重新填写 */
+        }
       } catch (error: unknown) {
         void Taro.showToast({
           title: error instanceof Error ? error.message : "考核类型加载失败",
@@ -103,7 +180,7 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
   }, [draft, assessmentOptions.length]);
 
   const handleChooseIdCardPhoto = (side: "front" | "back") => {
-    if (submitting || uploadingFront || uploadingBack) return;
+    if (optionsLoading || submitting || uploadingFront || uploadingBack) return;
     void (async () => {
       try {
         if (!consent) {
@@ -248,11 +325,7 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
               >
                 {draft.idCardFrontUrl ? (
                   <>
-                    <Image
-                      className="workerJoin__idCardPreview"
-                      src={preview.front}
-                      mode="aspectFill"
-                    />
+                    <CardPhoto side="front" localPath={preview.front} />
                     <View className="workerJoin__idCardBoxMask">
                       <Text className="workerJoin__idCardBoxMaskText">
                         {uploadingFront ? "识别中…" : "重新上传"}
@@ -275,11 +348,7 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
               >
                 {draft.idCardBackUrl ? (
                   <>
-                    <Image
-                      className="workerJoin__idCardPreview"
-                      src={preview.back}
-                      mode="aspectFill"
-                    />
+                    <CardPhoto side="back" localPath={preview.back} />
                     <View className="workerJoin__idCardBoxMask">
                       <Text className="workerJoin__idCardBoxMaskText">
                         {uploadingBack ? "识别中…" : "重新上传"}

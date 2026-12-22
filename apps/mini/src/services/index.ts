@@ -5,6 +5,7 @@ export {
   applyWorkerJoin,
   fetchWorkerAssessmentOptions,
   fetchWorkerJoinProgress,
+  fetchIdCardPreview,
   uploadIdCardPhoto,
   type WorkerAssessmentOption,
   type WorkerAssessmentType

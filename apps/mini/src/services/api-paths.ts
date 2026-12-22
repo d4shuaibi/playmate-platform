@@ -31,6 +31,8 @@ export const apiPaths = {
   miniWorkerJoinIdCardUploadUrl: "/api/mini/worker-join/id-card/upload-url",
   /** POST multipart 本地回退身份证照片直传（无云存储时） */
   miniWorkerJoinIdCardUpload: "/api/mini/worker-join/id-card/upload",
+  /** GET 当前用户已保存的身份证人像面/国徽面预览 */
+  miniWorkerJoinIdCardPreview: "/api/mini/worker-join/id-card/preview",
 
   /** GET 当前登录用户「我的」聚合：昵称头像、余额、订单 Tab 统计；PATCH body `{ nickname?, avatarUrl? }` 更新资料 */
   miniMe: "/api/mini/me",
