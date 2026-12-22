@@ -1,5 +1,6 @@
 import { PasswordDialog } from "../../pages/PasswordDialog";
 import {
+  DashboardOutlined,
   AppstoreOutlined,
   NotificationOutlined,
   SearchOutlined,
@@ -36,6 +37,14 @@ export const AppLayout = () => {
 
   const navItems: NavItem[] = [
     {
+      key: "overview",
+      label: "经营总览",
+      icon: <DashboardOutlined />,
+      path: "/overview",
+      permission: "system_overview.view",
+      role: "owner"
+    },
+    {
       key: "adminManagement",
       label: "管理员管理",
       icon: <SafetyCertificateOutlined />,
@@ -48,7 +57,7 @@ export const AppLayout = () => {
       label: "商品管理",
       icon: <AppstoreOutlined />,
       path: "/product-management",
-      permission: "product.read"
+      permission: "product.write"
     },
     {
       key: "productCategoryManagement",

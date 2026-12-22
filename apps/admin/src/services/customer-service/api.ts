@@ -104,15 +104,20 @@ export const requestUploadFile = async (
     // file 字段必须最后追加（COS 要求 file 在表单字段之后）。
     cosForm.append("file", file);
 
-    // 直传到云托管对象存储。需在「云开发/云托管控制台 → 存储 → 存储配置 → 安全域名」
-    // 把 admin 的来源 origin 加入白名单，否则浏览器会因缺少跨域响应头而报 CORS 错误。
-    const cosResponse = await fetch(meta.uploadUrl, { method: "POST", body: cosForm });
-    if (!cosResponse.ok) {
+    // 浏览器可能因跨域策略拒绝读取已成功上传的响应。仅在本次凭证对应的图片可解码时继续。
+    let cosResponse: Response | undefined;
+    try {
+      cosResponse = await fetch(meta.uploadUrl, { method: "POST", body: cosForm });
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+    }
+    if (cosResponse && !cosResponse.ok) {
       throw new Error(`上传到对象存储失败：${cosResponse.status}`);
     }
+    await verifyPublicImage(meta.accessUrl, cosResponse ? "上传图片" : "未收到云存储响应，且图片");
     return {
       id: meta.fileId,
-      url: await verifyPublicImage(meta.accessUrl, "上传图片"),
+      url: meta.accessUrl,
       originalName: file.name,
       mimeType: file.type
     };

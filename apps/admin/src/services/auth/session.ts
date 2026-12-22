@@ -51,9 +51,10 @@ export const getAdminDefaultPath = (profile: AdminAuthProfile | null | undefined
     permission?: AdminPermission;
     roles?: AdminAuthProfile["role"][];
   }> = [
+    { path: "/overview", permission: "system_overview.view", roles: ["owner"] },
     { path: "/admin-management", permission: "admin.manage", roles: ["owner"] },
     { path: "/order-management", permission: "order.read" },
-    { path: "/product-management", permission: "product.read" },
+    { path: "/product-management", permission: "product.write" },
     { path: "/product-category-management", permission: "product.write" },
     { path: "/worker-management", permission: "worker.read" },
     { path: "/customer-service-management", permission: "customer_service.write" }

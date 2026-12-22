@@ -321,6 +321,11 @@ model BizOrder {
   assignedAt       String          @default("")
   completedAt      String          @default("")
   wxTransactionId  String?
+  paidAt DateTime?
+  refundedAt DateTime?
+
+  @@index([paidAt])
+  @@index([refundedAt])
 
   @@index([userId, status])
   @@index([status])

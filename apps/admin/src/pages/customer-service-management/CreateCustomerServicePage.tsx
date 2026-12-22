@@ -62,9 +62,18 @@ export const CreateCustomerServicePage = () => {
           return;
         }
 
+        const upload = async (file: File, label: string) => {
+          try {
+            return await requestUploadFile(accessToken, file);
+          } catch (error) {
+            throw new Error(
+              label + "上传失败，" + (error instanceof Error ? error.message : "请重试")
+            );
+          }
+        };
         const [avatarUploaded, qrUploaded] = await Promise.all([
-          requestUploadFile(accessToken, avatarFile),
-          requestUploadFile(accessToken, qrFile)
+          upload(avatarFile, "客服头像"),
+          upload(qrFile, "微信二维码")
         ]);
 
         const result = await requestCreateCustomerServiceAgent(accessToken, {

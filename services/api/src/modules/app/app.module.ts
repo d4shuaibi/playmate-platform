@@ -1,3 +1,4 @@
+import { OverviewController } from "../overview/overview.controller";
 import { APP_FILTER, APP_INTERCEPTOR } from "@nestjs/core";
 import { ApiExceptionFilter, BusinessErrorTrace } from "./error-trace";
 import { Module } from "@nestjs/common";
@@ -30,6 +31,7 @@ import { HomeContentModule } from "../home-content/home-content.module";
     HomeContentModule,
     HealthModule
   ],
+  controllers: [OverviewController],
   providers: [
     PrismaService,
     { provide: APP_FILTER, useClass: ApiExceptionFilter },

@@ -1,3 +1,4 @@
+import { OverviewPage } from "../pages/overview/OverviewPage";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./layouts/AppLayout";
 import { NotFoundPage } from "../pages/NotFoundPage";
@@ -36,6 +37,16 @@ export const AppRouter = () => {
       <Route element={<RequireAdminAuth />}>
         <Route path="/" element={<NavigateToDefaultPage />} />
         <Route element={<AppLayout />}>
+          <Route
+            path="/overview"
+            element={
+              <RequireAdminRole role="owner">
+                <RequireAdminPermission permission="system_overview.view">
+                  <OverviewPage />
+                </RequireAdminPermission>
+              </RequireAdminRole>
+            }
+          />
           <Route
             path="/customer-service-management"
             element={

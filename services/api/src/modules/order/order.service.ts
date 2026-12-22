@@ -926,7 +926,12 @@ export class OrderService {
   private async finishRefund(id: string, refundNo: string, refundProviderId: string) {
     await this.prisma.bizOrder.updateMany({
       where: { id, refundNo, refundStatus: "pending" },
-      data: { refundStatus: "approved", status: "cancelled", refundProviderId }
+      data: {
+        refundStatus: "approved",
+        status: "cancelled",
+        refundedAt: new Date(),
+        refundProviderId
+      }
     });
   }
 
@@ -1266,6 +1271,7 @@ export class OrderService {
           data: {
             wxTransactionId: tx,
             paidAmount: row.amount,
+            paidAt: new Date(),
             payMethod: "微信支付",
             paymentAlert: "取消后到账，请人工核对退款"
           }
@@ -1279,6 +1285,7 @@ export class OrderService {
         data: {
           status: "pendingTake",
           paidAmount: row.amount,
+          paidAt: new Date(),
           payMethod: "微信支付",
           wxTransactionId: tx
         }
