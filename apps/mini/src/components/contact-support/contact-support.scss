@@ -16,7 +16,7 @@
 }
 
 .contactSupportFab--tab {
-  bottom: 24px;
+  bottom: calc(24px + var(--tab-bar-height));
 }
 
 .contactSupportFab__icon {

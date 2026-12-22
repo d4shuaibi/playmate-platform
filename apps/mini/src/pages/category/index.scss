@@ -2,7 +2,7 @@
   position: fixed;
   top: 0;
   right: 0;
-  bottom: calc(48px + env(safe-area-inset-bottom));
+  bottom: var(--tab-bar-height);
   left: 0;
   background: #121416;
   color: #e2e2e5;

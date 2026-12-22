@@ -9,7 +9,7 @@
   top: 0;
   left: 0;
   width: 100%;
-  height: 100%;
+  height: calc(100% - var(--tab-bar-height));
   z-index: 120;
   display: flex;
   flex-direction: column;
@@ -384,6 +384,11 @@
   width: 28px;
   background: #4edea3;
   box-shadow: 0 0 10px rgba(78, 222, 163, 0.6);
+}
+
+.customerService--embedded .customerService__footer {
+  bottom: var(--tab-bar-height);
+  padding-bottom: 12px;
 }
 
 .customerService__footer {

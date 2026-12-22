@@ -30,6 +30,27 @@ export const LoginModal = (props: LoginModalProps) => {
     }
   }, [visible]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const applyHidden = (hidden: boolean) => {
+      const page = Taro.getCurrentInstance().page as
+        | { getTabBar?: () => { setHidden?: (hidden: boolean) => void } }
+        | undefined;
+      page?.getTabBar?.()?.setHidden?.(hidden);
+    };
+    applyHidden(visible);
+    const timer = setTimeout(() => {
+      if (!cancelled) {
+        applyHidden(visible);
+      }
+    }, 50);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      applyHidden(false);
+    };
+  }, [visible]);
+
   if (!visible) {
     return null;
   }

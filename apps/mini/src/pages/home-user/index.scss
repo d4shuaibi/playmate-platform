@@ -2,7 +2,7 @@
   min-height: 100vh;
   background: #0b0c10;
   color: #e5e7eb;
-  padding-bottom: 16px;
+  padding-bottom: calc(16px + var(--tab-bar-height));
 }
 
 .userHome__topFixed {
@@ -499,7 +499,7 @@
   top: 0;
   left: 0;
   width: 100%;
-  height: 100%;
+  height: calc(100% - var(--tab-bar-height));
   z-index: 100;
   background: #101115;
   display: flex;

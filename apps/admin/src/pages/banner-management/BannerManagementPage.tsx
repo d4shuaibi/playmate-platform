@@ -1,10 +1,25 @@
 import { PlusOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Button, Card, Form, Select, Table, Tag, Typography, message, Image } from "antd";
+import {
+  Button,
+  Card,
+  Form,
+  Popconfirm,
+  Select,
+  Table,
+  Tag,
+  Typography,
+  message,
+  Image
+} from "antd";
 import { type ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAdminAuthSession } from "../../services/auth/session";
-import { requestBanners, requestDeleteBanner } from "../../services/home-content/api";
+import {
+  requestBanners,
+  requestDeleteBanner,
+  requestUpdateBanner
+} from "../../services/home-content/api";
 import { type HomeBanner } from "../../services/home-content/types";
 
 type StatusFilter = "all" | "enabled" | "disabled";
@@ -80,6 +95,27 @@ export const BannerManagementPage = () => {
     })();
   };
 
+  const handleToggleEnabled = (row: HomeBanner) => {
+    if (!accessToken) return;
+    const nextEnabled = !row.enabled;
+    void (async () => {
+      try {
+        await requestUpdateBanner(accessToken, row.id, {
+          title: row.title,
+          subtitle: row.subtitle,
+          imageUrl: row.imageUrl,
+          linkUrl: row.linkUrl,
+          sortOrder: row.sortOrder,
+          enabled: nextEnabled
+        });
+        message.success(`${row.title} 已${nextEnabled ? "启用" : "停用"}`);
+        loadBanners(currentQuery);
+      } catch (error) {
+        message.error(error instanceof Error ? error.message : "操作失败");
+      }
+    })();
+  };
+
   const columns: ColumnsType<HomeBanner> = [
     {
       title: "轮播图",
@@ -119,7 +155,7 @@ export const BannerManagementPage = () => {
       key: "enabled",
       width: 100,
       render: (enabled: boolean) => (
-        <Tag color={enabled ? "success" : "error"}>{enabled ? "启用" : "禁用"}</Tag>
+        <Tag color={enabled ? "success" : "error"}>{enabled ? "启用" : "停用"}</Tag>
       )
     },
     {
@@ -132,13 +168,30 @@ export const BannerManagementPage = () => {
     {
       title: "操作",
       key: "actions",
-      width: 150,
+      width: 220,
       align: "left",
       render: (_, row) => (
         <div className="flex flex-wrap items-center justify-start gap-1">
           <Button type="text" size="small" onClick={() => handleEdit(row)}>
             编辑
           </Button>
+          {row.enabled ? (
+            <Popconfirm
+              title={`确认停用「${row.title}」？`}
+              description="停用后小程序首页将不再展示该轮播图。"
+              okText="确认停用"
+              cancelText="取消"
+              onConfirm={() => handleToggleEnabled(row)}
+            >
+              <Button danger type="text" size="small">
+                停用
+              </Button>
+            </Popconfirm>
+          ) : (
+            <Button type="text" size="small" onClick={() => handleToggleEnabled(row)}>
+              启用
+            </Button>
+          )}
           <Button danger type="text" size="small" onClick={() => handleDelete(row)}>
             删除
           </Button>
@@ -173,7 +226,7 @@ export const BannerManagementPage = () => {
               options={[
                 { label: "全部", value: "all" },
                 { label: "启用", value: "enabled" },
-                { label: "禁用", value: "disabled" }
+                { label: "停用", value: "disabled" }
               ]}
             />
           </Form.Item>

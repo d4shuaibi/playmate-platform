@@ -35,8 +35,9 @@ export default defineAppConfig({
     navigationBarTextStyle: "white",
     handleWebviewPreload: "static"
   },
+  usingComponents: {},
   tabBar: {
-    custom: false,
+    custom: true,
     color: "#9ca3af",
     selectedColor: "#a78bfa",
     backgroundColor: "#090a0e",

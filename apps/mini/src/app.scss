@@ -1,5 +1,6 @@
 page {
   background: #0b0c10;
+  --tab-bar-height: calc(48px + env(safe-area-inset-bottom));
 }
 
 .flow-page {

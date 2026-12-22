@@ -8,7 +8,7 @@
 }
 
 .ordersWorker--nativeTab {
-  padding-bottom: 16px;
+  padding-bottom: calc(16px + var(--tab-bar-height));
 }
 
 .ordersWorker__topBar {

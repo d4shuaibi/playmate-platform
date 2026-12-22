@@ -17,7 +17,10 @@ export default function Checkout() {
   useEffect(() => {
     fetchMiniProductDetail(id)
       .then(set)
-      .catch(() => fail("商品不可用，请返回重新选择"));
+      .catch(() => {
+        fail("商品不可用，请返回重新选择");
+        void Taro.showToast({ title: "商品不可用，请返回重新选择", icon: "none" });
+      });
   }, [id]);
   async function submit() {
     if (!p || p.soldOut || lock.current) return;
@@ -36,11 +39,23 @@ export default function Checkout() {
         accepted
       });
       await redirectToPage("/pages/order-detail/index?id=" + encodeURIComponent(order.id)).catch(
-        () => fail("订单已创建，请在我的订单中支付")
+        () => {
+          void Taro.showToast({
+            title: "订单已创建，请在我的订单中支付",
+            icon: "none",
+            duration: 3000
+          });
+        }
       );
     } catch (e) {
       lock.current = false;
-      fail(e instanceof Error ? e.message : "下单失败");
+      const message = e instanceof Error ? e.message : "下单失败";
+      void Taro.showToast({ title: message, icon: "none", duration: 3000 });
+      if (message.includes("售罄") || message.includes("信息变更")) {
+        void fetchMiniProductDetail(id)
+          .then(set)
+          .catch(() => undefined);
+      }
     }
   }
   return (
@@ -87,10 +102,9 @@ export default function Checkout() {
             {p.soldOut ? "已售罄" : "提交订单 · ¥" + p.price.toFixed(2)}
           </View>
         </>
-      ) : !error ? (
-        "加载中…"
-      ) : null}
-      {error && <View className="flow-copy">{error}</View>}
+      ) : (
+        error || "加载中…"
+      )}
     </View>
   );
 }

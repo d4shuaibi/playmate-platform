@@ -139,7 +139,7 @@ export const CreateBannerPage = () => {
           </Form.Item>
 
           <Form.Item label="是否启用" name="enabled" valuePropName="checked">
-            <Switch />
+            <Switch checkedChildren="启用" unCheckedChildren="停用" />
           </Form.Item>
 
           <Form.Item>

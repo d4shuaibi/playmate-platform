@@ -25,7 +25,7 @@ const App = ({ children }: PropsWithChildren) => {
       Taro.cloud.init({ env: __CLOUD_ENV_ID__ });
     }
 
-    applyDarkWindowBackground();
+    void applyDarkWindowBackground();
     prefetchUserTabData();
 
     // 保存广告/渠道 clickId 供登录上报

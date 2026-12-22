@@ -2,7 +2,7 @@
   min-height: 100vh;
   background: #121416;
   color: #e2e2e5;
-  padding-bottom: 16px;
+  padding-bottom: calc(16px + var(--tab-bar-height));
 }
 
 .ordersPage__topBar {

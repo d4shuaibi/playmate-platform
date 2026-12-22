@@ -97,16 +97,14 @@ export const openRoleHome = async (role: AppRole) => {
 
 const WINDOW_BG = "#0b0c10";
 
-/** 跳转前先把窗口底部涂成深色，避免 tabBar 收起时露出默认白底。 */
-export const applyDarkWindowBackground = () => {
+/** 跳转前先把窗口底部涂成深色，避免页面切换时露出默认白底。 */
+export const applyDarkWindowBackground = async () => {
   try {
-    void Promise.resolve(
-      Taro.setBackgroundColor({
-        backgroundColor: WINDOW_BG,
-        backgroundColorTop: WINDOW_BG,
-        backgroundColorBottom: WINDOW_BG
-      })
-    ).catch(() => undefined);
+    await Taro.setBackgroundColor({
+      backgroundColor: WINDOW_BG,
+      backgroundColorTop: WINDOW_BG,
+      backgroundColorBottom: WINDOW_BG
+    });
   } catch {
     /* 低版本基础库忽略 */
   }
@@ -115,12 +113,12 @@ export const applyDarkWindowBackground = () => {
 const withLeadingSlash = (url: string) => (url.startsWith("/") ? url : `/${url}`);
 
 export const navigateToPage = async (url: string) => {
-  applyDarkWindowBackground();
+  await applyDarkWindowBackground();
   await Taro.navigateTo({ url: withLeadingSlash(url) });
 };
 
 export const redirectToPage = async (url: string) => {
-  applyDarkWindowBackground();
+  await applyDarkWindowBackground();
   await Taro.redirectTo({ url: withLeadingSlash(url) });
 };
 

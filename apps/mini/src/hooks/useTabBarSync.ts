@@ -4,41 +4,58 @@ import { getRole, subscribeRoleChange, type AppRole } from "../utils/role";
 import { preloadNextWebview } from "../utils/tab-prefetch";
 import { applyDarkWindowBackground } from "../utils/tab-nav";
 
-// 多个缓存页会同时收到身份变化。相同身份只更新一次，失败时允许下一次显示重试。
-let synced: AppRole | undefined;
-let generation = 0;
-const syncNativeTabBar = (role: AppRole) => {
-  if (synced === role) return;
-  synced = role;
-  const id = ++generation;
-  const labels = role === "worker" ? ["工作台", "收益"] : ["首页", "分类"];
-  void Promise.all(labels.map(async (text, index) => Taro.setTabBarItem({ index, text }))).catch(
-    () => {
-      if (id === generation) synced = undefined;
-    }
-  );
+const TAB_INDEX: Record<string, number> = {
+  "pages/home-user/index": 0,
+  "pages/category/index": 1,
+  "pages/orders/index": 2,
+  "pages/me/index": 3
 };
 
-/** 四个主入口页共用原生 tabBar；身份变化时同步内容和文案。 */
+type CustomTabBar = {
+  setData?: (data: Record<string, unknown>) => void;
+  syncRole?: (role: AppRole) => void;
+};
+
+const currentRoute = () =>
+  (Taro.getCurrentInstance().router?.path ?? "").replace(/^\//, "").split("?")[0] ?? "";
+
+const getCustomTabBar = (): CustomTabBar | undefined => {
+  const page = Taro.getCurrentInstance().page as { getTabBar?: () => CustomTabBar } | undefined;
+  return page?.getTabBar?.();
+};
+
+const syncCustomTabBar = (role: AppRole) => {
+  const tabBar = getCustomTabBar();
+  if (!tabBar) {
+    return;
+  }
+  tabBar.syncRole?.(role);
+  tabBar.setData?.({
+    selected: TAB_INDEX[currentRoute()] ?? 0,
+    role
+  });
+};
+
+/** 四个主入口页共用自定义 tabBar；身份变化时同步文案和选中态。 */
 export const useTabBarSync = () => {
   const [role, setRoleState] = useState<AppRole>(() => getRole());
 
   useEffect(() => {
     return subscribeRoleChange((nextRole) => {
       setRoleState((prev) => (prev === nextRole ? prev : nextRole));
-      syncNativeTabBar(nextRole);
+      syncCustomTabBar(nextRole);
     });
   }, []);
 
   useDidShow(() => {
-    applyDarkWindowBackground();
+    void applyDarkWindowBackground();
     const nextRole = getRole();
     setRoleState((prev) => (prev === nextRole ? prev : nextRole));
-    syncNativeTabBar(nextRole);
+    syncCustomTabBar(nextRole);
   });
 
   useReady(() => {
-    syncNativeTabBar(getRole());
+    syncCustomTabBar(getRole());
     preloadNextWebview();
   });
 
