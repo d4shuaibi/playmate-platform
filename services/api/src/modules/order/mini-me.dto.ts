@@ -7,6 +7,7 @@ export type MiniMeDto = {
   userId: string;
   /** 展示用短 ID（非敏感掩码） */
   displayId: string;
+  hasWorkerAccount?: boolean;
   walletBalance: number;
   orderCounts: MiniOrderTabCounts;
   unreadOrderCounts: MiniOrderTabCounts;

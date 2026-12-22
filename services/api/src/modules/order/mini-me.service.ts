@@ -53,12 +53,16 @@ export class MiniMeService {
         ? (walletRaw as { toNumber: () => number }).toNumber()
         : Number(walletRaw);
 
-    const summary = await this.orderService.getMiniOrderSummary(userId);
+    const [summary, worker] = await Promise.all([
+      this.orderService.getMiniOrderSummary(userId),
+      this.prisma.workerAccount.findUnique({ where: { userId }, select: { id: true } })
+    ]);
 
     return {
       code: 0,
       message: "ok",
       data: {
+        hasWorkerAccount: !!worker,
         nickname: formatNickname(user),
         avatarUrl: user.avatarUrl,
         userId: user.id,

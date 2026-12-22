@@ -182,7 +182,7 @@ export const request = async <TData>(
   if (
     response.statusCode === 403 &&
     response.data?.code === 40301 &&
-    path.startsWith("/api/worker/")
+    (path.startsWith("/api/worker/") || path === "/api/mini/earnings")
   ) {
     const message = response.data.message || "当前账号暂无打手权限";
     if (token && getToken() === token) {
@@ -214,6 +214,8 @@ export const request = async <TData>(
   }
 
   if (response.statusCode && response.statusCode >= 400) {
+    if (path === "/api/mini/earnings" && typeof response.data?.message === "string")
+      throw new Error(response.data.message);
     if (
       path.startsWith("/api/mini/worker-join/") &&
       [400, 503].includes(response.statusCode) &&

@@ -445,7 +445,13 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
           </View>
 
           <View className="workerJoin__field">
-            <Text className="workerJoin__label">考核类型</Text>
+            <Text className="workerJoin__label">考核项目 · 客服审核定档</Text>
+            <Text
+              style={{ display: "block", fontSize: "13px", color: "#c8c2da", lineHeight: "1.65" }}
+            >
+              普通档平台抽成 20%，顶级档 15%。每笔结单收益优先抵扣押金，累计补足 300
+              元后剩余可提现。
+            </Text>
             <Picker
               mode="selector"
               range={pickerRange.length > 0 ? pickerRange : ["暂无选项"]}

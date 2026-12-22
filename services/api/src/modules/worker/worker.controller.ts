@@ -36,18 +36,24 @@ export class WorkerAdminController {
   @RequireAdminPermissions("worker.audit")
   async auditApplication(
     @Param("id") id: string,
-    @Body() body: { action: "approve" | "reject"; rejectReason?: string }
+    @Body() body: { action: "approve" | "reject"; grade?: string; rejectReason?: string }
   ) {
     return this.workerService.auditApplication({
       id,
       action: body?.action,
+      grade: body?.grade,
       rejectReason: body?.rejectReason
     });
   }
 
   /**
-   * GET /api/workers
+   * 修改打手档位，已接单的抽成不变。
    */
+  @Patch("workers/:id/grade")
+  @RequireAdminPermissions("worker.audit")
+  grade(@Param("id") id: string, @Body() body: { grade: string }) {
+    return this.workerService.setGrade(id, body?.grade);
+  }
   @Get("workers")
   @RequireAdminPermissions("worker.read")
   async listWorkers(

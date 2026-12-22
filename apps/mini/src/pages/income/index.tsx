@@ -1,6 +1,6 @@
 import { View, Text, ScrollView } from "@tarojs/components";
-import Taro from "@tarojs/taro";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import Taro, { useDidShow } from "@tarojs/taro";
+import { useCallback, useEffect, useRef, useMemo, useState } from "react";
 import "./index.scss";
 import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
@@ -89,12 +89,20 @@ const IncomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
     void load();
   }, [hideBar, load, role]);
 
+  const first = useRef(true);
+  useDidShow(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (getRole() === "worker") void load();
+  });
   const recordsUi = useMemo(() => recent.map((item, idx) => mapToUi(item, idx)), [recent]);
 
   const heroMainText = summary ? formatMoney(summary.monthEstimateTotal) : loading ? "…" : "¥0.00";
 
   const heroSubText = summary
-    ? `已结算入账 ${formatMoney(summary.settledTotal)} · 订单 ${summary.settledOrderCount} 笔`
+    ? `已结单分成 ${formatMoney(summary.settledTotal)} · 订单 ${summary.settledOrderCount} 笔`
     : "";
 
   const handleOpenRecordDetail = (record: SettlementRecordUi) => {
@@ -119,6 +127,18 @@ const IncomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
     <View className={`incomeWorker ${hideBar ? "incomeWorker--nativeTab" : ""}`}>
       <ScrollView className="incomeWorker__scroll" scrollY enhanced showScrollbar={false}>
         <View className="incomeWorker__body">
+          <View
+            className="incomeWorker__hintCard"
+            style={{ marginBottom: "14px", padding: "16px", background: "#28213e" }}
+            onClick={() => void Taro.navigateTo({ url: "/pages/withdraw/index" })}
+          >
+            <Text style={{ color: "#e1d7ff", fontSize: "17px", fontWeight: "bold" }}>
+              提现与押金 ›
+            </Text>
+            <Text className="incomeWorker__hintDesc">
+              查看可提现余额、逐单核对、申请提现和发放记录
+            </Text>
+          </View>
           <View className="incomeWorker__heroWrap">
             <View className="incomeWorker__heroGlow" />
             <View className="incomeWorker__heroCard">

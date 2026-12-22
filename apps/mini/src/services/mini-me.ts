@@ -12,6 +12,7 @@ export type MiniMePayload = {
   avatarUrl: string | null;
   userId: string;
   displayId: string;
+  hasWorkerAccount?: boolean;
   walletBalance: number;
   orderCounts: MiniOrderTabCounts;
   unreadOrderCounts?: MiniOrderTabCounts;

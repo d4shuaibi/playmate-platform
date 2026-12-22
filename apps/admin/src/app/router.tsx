@@ -1,3 +1,4 @@
+import { FinancePage } from "../pages/finance/FinancePage";
 import { OverviewPage } from "../pages/overview/OverviewPage";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./layouts/AppLayout";
@@ -37,6 +38,14 @@ export const AppRouter = () => {
       <Route element={<RequireAdminAuth />}>
         <Route path="/" element={<NavigateToDefaultPage />} />
         <Route element={<AppLayout />}>
+          <Route
+            path="/finance"
+            element={
+              <RequireAdminPermission permission="worker.write">
+                <FinancePage />
+              </RequireAdminPermission>
+            }
+          />
           <Route
             path="/overview"
             element={

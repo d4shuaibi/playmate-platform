@@ -222,6 +222,7 @@ model WorkerJoinApplication {
 
 /// 已通过审核的打手账号（工作台接单用 JWT sub = userId；与 WorkerProfile 不同）
 model WorkerAccount {
+  grade String @default("normal")
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -277,6 +278,8 @@ model AdminAccount {
 }
 
 model BizOrder {
+  workerGrade String?
+  workerFeePct Int?
   buyerReadState String? @db.VarChar(48)
   refundNo String?
   refundProviderId String?
@@ -364,4 +367,60 @@ model HomeNotice {
   createdBy  String
 
   @@index([enabled, sortOrder])
+}
+
+// 金额以分存储。订单、实缴凭证各自唯一，原始分摊不随打手调档重算。
+model WorkerCredit {
+  id String @id @default(cuid())
+  userId String
+  orderId String @unique
+  orderNo String
+  title String
+  grade String
+  feePct Int
+  gross Decimal @db.Decimal(14,0)
+  fee Decimal @db.Decimal(14,0)
+  deposit Decimal @db.Decimal(14,0)
+  net Decimal @db.Decimal(14,0)
+  state String @default("valid")
+  withdrawalId String?
+  createdAt DateTime @default(now())
+  reversedAt DateTime?
+  @@index([userId,state,withdrawalId])
+  @@index([withdrawalId])
+}
+
+model WorkerDeposit {
+  id String @id @default(cuid())
+  userId String
+  amount Int
+  reference String @unique
+  operatorId String
+  createdAt DateTime @default(now())
+  @@index([userId])
+}
+
+model WorkerWithdrawal {
+  id String @id @default(cuid())
+  userId String
+  amount Decimal @db.Decimal(16,0)
+  lines Json
+  status String @default("pending")
+  reason String?
+  createdAt DateTime @default(now())
+  reviewedAt DateTime?
+  reviewedBy String?
+  scheduledDay String?
+  paidAt DateTime?
+  paidBy String?
+  recovery Decimal @default(0) @db.Decimal(16,0)
+  proof WorkerPayoutProof?
+  @@index([userId,status])
+  @@index([status,scheduledDay])
+}
+
+model WorkerPayoutProof {
+ withdrawalId String @id
+ withdrawal WorkerWithdrawal @relation(fields:[withdrawalId],references:[id])
+ content Bytes @db.MediumBlob
 }

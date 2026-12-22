@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAdminAuthSession } from "../../services/auth/session";
 import {
+  changeGrade,
   documentPreview,
   requestAuditWorkerApplication,
   requestDisableWorker,
@@ -172,6 +173,7 @@ export const WorkerManagementPage = () => {
         [row.idCardFrontUrl, row.idCardBackUrl].map((ref) => documentPreview(accessToken, ref))
       );
       if (!front || !back) throw new Error("证件照片读取失败，请核实后再审核");
+      let grade = "normal";
       const confirmed = await new Promise<boolean>((resolve) =>
         Modal.confirm({
           title: "请核对本人资料、证件正反面与有效期",
@@ -180,6 +182,20 @@ export const WorkerManagementPage = () => {
             <div>
               <p>
                 {row.realName} · {row.idNo}
+              </p>
+              <p>
+                考核定档
+                <Select
+                  defaultValue="normal"
+                  style={{ width: 240 }}
+                  onChange={(value) => {
+                    grade = value;
+                  }}
+                  options={[
+                    { value: "normal", label: "普通 · 平台抽成 20%" },
+                    { value: "top", label: "顶级 · 平台抽成 15%" }
+                  ]}
+                />
               </p>
               <p>{row.cardReview || "历史申请，请人工核验"}</p>
               <img
@@ -201,7 +217,7 @@ export const WorkerManagementPage = () => {
         })
       );
       if (!confirmed) return;
-      await requestAuditWorkerApplication(accessToken, row.id, { action: "approve" });
+      await requestAuditWorkerApplication(accessToken, row.id, { action: "approve", grade });
       message.success("已通过");
       loadData();
     } catch (error) {
@@ -307,6 +323,34 @@ export const WorkerManagementPage = () => {
   ];
 
   const workerColumns: ColumnsType<Worker> = [
+    {
+      title: "考核档位",
+      width: 148,
+      render: (_, row) => (
+        <Select
+          style={{ width: 130 }}
+          value={row.grade}
+          options={[
+            { value: "normal", label: "普通 · 20%" },
+            { value: "top", label: "顶级 · 15%" }
+          ]}
+          onChange={(grade) =>
+            Modal.confirm({
+              title: "确认调整" + row.realName + "的档位？",
+              content: "只影响此后接单的抽成，已接订单不变。",
+              onOk: async () => {
+                try {
+                  await changeGrade(accessToken, row.id, grade);
+                  loadData();
+                } catch {
+                  message.error("调整失败");
+                }
+              }
+            })
+          }
+        />
+      )
+    },
     {
       title: "打手",
       dataIndex: "realName",

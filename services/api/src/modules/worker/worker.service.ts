@@ -96,6 +96,7 @@ const mapApplicationRow = (row: WorkerJoinApplicationRow): WorkerJoinApplication
 });
 
 const mapWorkerAccountRow = (row: WorkerAccountRow): Worker => ({
+  grade: row.grade,
   id: row.id,
   userId: row.userId,
   realName: row.realName,
@@ -346,7 +347,14 @@ export class WorkerService {
     }
   }
 
+  async setGrade(id: string, grade: unknown) {
+    if (grade !== "normal" && grade !== "top")
+      return { code: 400, message: "档位无效", data: null };
+    await this.prisma.workerAccount.update({ where: { id }, data: { grade } });
+    return { code: 0, message: "ok", data: { success: true } };
+  }
   async auditApplication(input: {
+    grade?: string;
     id: string;
     action: "approve" | "reject";
     rejectReason?: string;
@@ -359,6 +367,9 @@ export class WorkerService {
     const ts = new Date();
 
     if (input.action === "approve") {
+      const grade = input.grade ?? "normal";
+      if (grade !== "normal" && grade !== "top")
+        return { code: 400, message: "档位无效", data: null };
       adultAge(found.idNo.toUpperCase());
       const back = await this.readScan(found.userId, found.idCardBackUrl ?? "");
       if (back?.validDate) checkValidity(back.validDate);
@@ -388,6 +399,7 @@ export class WorkerService {
             idNo: found.idNo,
             idCardFrontUrl: found.idCardFrontUrl,
             idCardBackUrl: found.idCardBackUrl,
+            grade,
             assessmentType: found.assessmentType,
             joinStatus: WorkerJoinApplicationStatus.approved,
             status: WorkerAccountOperationalStatus.active
@@ -398,6 +410,7 @@ export class WorkerService {
             idNo: found.idNo,
             idCardFrontUrl: found.idCardFrontUrl,
             idCardBackUrl: found.idCardBackUrl,
+            grade,
             assessmentType: found.assessmentType,
             joinStatus: WorkerJoinApplicationStatus.approved,
             status: WorkerAccountOperationalStatus.active,

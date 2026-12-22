@@ -1,5 +1,6 @@
 import { PasswordDialog } from "../../pages/PasswordDialog";
 import {
+  WalletOutlined,
   DashboardOutlined,
   AppstoreOutlined,
   NotificationOutlined,
@@ -36,6 +37,13 @@ export const AppLayout = () => {
   const permissions = session?.profile.permissions ?? [];
 
   const navItems: NavItem[] = [
+    {
+      key: "finance",
+      label: "打手财务",
+      icon: <WalletOutlined />,
+      path: "/finance",
+      permission: "worker.write"
+    },
     {
       key: "overview",
       label: "经营总览",

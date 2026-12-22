@@ -37,6 +37,17 @@ export class FilesService {
     });
     return { url: "private:" + file.id };
   }
+  async readReviewDocument(id: string) {
+    const ref = "private:" + id;
+    const application = await this.prisma.workerJoinApplication.findFirst({
+      where: {
+        status: { in: ["submitted", "reviewing"] },
+        OR: [{ idCardFrontUrl: ref }, { idCardBackUrl: ref }]
+      },
+      select: { userId: true }
+    });
+    return application ? this.readOwnedDocument(application.userId, id) : null;
+  }
   async readDocument(id: string) {
     return this.prisma.privateDocument.findUnique({
       where: { id },
@@ -49,11 +60,18 @@ export class FilesService {
       select: { mimeType: true, content: true }
     });
   }
-  async isLegacyDocument(token: string) {
+  async isLegacyDocument(token: string, reviewOnly = false) {
     const suffix = "/api/files/cos/" + token;
     const where = {
       OR: [{ idCardFrontUrl: { endsWith: suffix } }, { idCardBackUrl: { endsWith: suffix } }]
     };
+    if (reviewOnly)
+      return Boolean(
+        await this.prisma.workerJoinApplication.findFirst({
+          where: { ...where, status: { in: ["submitted", "reviewing"] } },
+          select: { id: true }
+        })
+      );
     return Boolean(
       (await this.prisma.workerJoinApplication.findFirst({ where, select: { id: true } })) ||
       (await this.prisma.workerAccount.findFirst({ where, select: { id: true } }))

@@ -21,6 +21,7 @@ export type WorkerJoinApplication = {
 };
 
 export type Worker = {
+  grade: string;
   id: string;
   userId: string;
   realName: string;

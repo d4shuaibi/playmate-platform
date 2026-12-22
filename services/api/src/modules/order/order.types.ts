@@ -44,6 +44,7 @@ export type Order = {
   coverImage: string;
   createdAt: string;
   payMethod: string;
+  workerFeePct?: number | null;
   paidAmount: number;
   progress: OrderProgressStep[];
   deliveries: OrderDeliveryItem[];

@@ -1,3 +1,11 @@
+import {
+  chinaDay,
+  creditOrder,
+  changeRefund,
+  feePercent,
+  lockWorker,
+  orderShare
+} from "../worker/worker-ledger";
 import { ConflictException, Injectable, Logger } from "@nestjs/common";
 import { createHash, randomBytes } from "crypto";
 import type { BizOrder } from "@prisma/client";
@@ -118,16 +126,6 @@ const createOrderNo = (): string => {
   return `ORD-${Date.now().toString(36).toUpperCase()}-${suffix}`;
 };
 
-const utcDatePrefix = (d: Date): string => d.toISOString().slice(0, 10);
-
-const todayUtcPrefix = (): string => utcDatePrefix(new Date());
-
-const yesterdayUtcPrefix = (): string => {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() - 1);
-  return utcDatePrefix(d);
-};
-
 const toOrderStatus = (s: BizOrderStatus): OrderStatus => s as OrderStatus;
 
 const toRefundStatus = (s: BizRefundStatus): RefundStatus => s as RefundStatus;
@@ -204,6 +202,7 @@ const mapRowToOrder = (row: BizOrder & { user?: CreatorUser }): Order => {
     coverImage: row.coverImage,
     createdAt: formatCreatedAtFromDate(row.createdAt),
     payMethod: row.payMethod,
+    workerFeePct: row.workerFeePct,
     paidAmount: decimalLikeToNumber(row.paidAmount),
     progress: buildProgress(status).map((s) =>
       s.key === "pendingTake" && status === "pendingTake" && !row.assignedWorkerId
@@ -242,10 +241,16 @@ const incomeSumForWorkerOnDay = (orders: Order[], workerId: string, dayPrefix: s
     if (o.assignedWorkerId !== workerId) continue;
     if (o.status !== "done") continue;
     const iso = (o.completedAt ?? "").trim();
-    if (!iso.startsWith(dayPrefix)) continue;
-    sum += o.amount;
+    if (
+      !iso ||
+      chinaDay(Date.parse(iso)) !== dayPrefix ||
+      o.refundStatus === "pending" ||
+      o.refundStatus === "approved"
+    )
+      continue;
+    sum += Math.round(orderShare(o) * 100);
   }
-  return sum;
+  return sum / 100;
 };
 
 const matchesWorkerBucket = (
@@ -427,8 +432,8 @@ export class OrderService {
     });
     const workerMapped = workerOrdersFull.map(mapRowToOrder);
 
-    const today = todayUtcPrefix();
-    const yesterday = yesterdayUtcPrefix();
+    const today = chinaDay(Date.now());
+    const yesterday = chinaDay(Date.now() - 86400000);
     const todayIncome = incomeSumForWorkerOnDay(workerMapped, workerId, today);
     const yesterdayIncome = incomeSumForWorkerOnDay(workerMapped, workerId, yesterday);
 
@@ -445,8 +450,8 @@ export class OrderService {
     const successRatePercent =
       denom === 0 ? 100 : Math.round((mineDone.length / denom) * 1000) / 10;
 
-    const completedOrdersToday = mineDone.filter((o) =>
-      (o.completedAt ?? "").startsWith(today)
+    const completedOrdersToday = mineDone.filter(
+      (o) => o.completedAt && chinaDay(Date.parse(o.completedAt)) === today
     ).length;
 
     const myProcessingCount = workerMapped.filter(
@@ -924,14 +929,21 @@ export class OrderService {
   }
 
   private async finishRefund(id: string, refundNo: string, refundProviderId: string) {
-    await this.prisma.bizOrder.updateMany({
-      where: { id, refundNo, refundStatus: "pending" },
-      data: {
-        refundStatus: "approved",
-        status: "cancelled",
-        refundedAt: new Date(),
-        refundProviderId
-      }
+    const order = await this.prisma.bizOrder.findUnique({ where: { id } });
+    await this.prisma.$transaction(async (db) => {
+      if (!order || order.refundStatus !== "pending" || order.refundNo !== refundNo) return;
+      if (order.assignedWorkerId && order.status === "done")
+        await changeRefund(db, order.assignedWorkerId, id, "reversed");
+      const result = await db.bizOrder.updateMany({
+        where: { id, refundNo, refundStatus: "pending" },
+        data: {
+          refundStatus: "approved",
+          status: "cancelled",
+          refundedAt: new Date(),
+          refundProviderId
+        }
+      });
+      if (!result.count) throw new ConflictException("退款状态已变更");
     });
   }
 
@@ -969,9 +981,15 @@ export class OrderService {
       return { code: 400, message: "该订单没有待处理的退款申请", data: null };
     }
 
-    const rejected = await this.prisma.bizOrder.updateMany({
-      where: { id: orderId, refundStatus: "pending", refundNo: null },
-      data: { refundStatus: "rejected", buyerReadState: null }
+    const rejected = await this.prisma.$transaction(async (db) => {
+      if (row.status === "done" && row.assignedWorkerId)
+        await changeRefund(db, row.assignedWorkerId, orderId, "valid");
+      const change = await db.bizOrder.updateMany({
+        where: { id: orderId, refundStatus: "pending", refundNo: null },
+        data: { refundStatus: "rejected", buyerReadState: null }
+      });
+      if (!change.count) throw new ConflictException("退款状态已变更");
+      return change;
     });
     if (!rejected.count) return { code: 409, message: "已发起退款，不能驳回", data: null };
     return this.getOrder(orderId);
@@ -1016,23 +1034,42 @@ export class OrderService {
     if (row.refundStatus === "pending" || row.refundStatus === "approved")
       throw new ConflictException("退款处理中或已退款");
     // 一条带版本条件的 UPDATE 原子完成核对和写入。同毫秒也必须推进版本，避免旧请求覆盖新状态。
-    const patch = {
-      ...data,
-      updatedAt: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1))
+    const apply = async (db: Prisma.TransactionClient) => {
+      const workerId =
+        data.assignedWorkerId === undefined ? row.assignedWorkerId : data.assignedWorkerId;
+      let snapshot: Partial<Pick<BizOrder, "workerGrade" | "workerFeePct">> = {};
+      if (data.status === "serving" && workerId) {
+        const worker = await lockWorker(db, workerId);
+        if (worker.status !== "active" || worker.joinStatus !== "approved")
+          throw new ConflictException("打手账号不可用");
+        snapshot = { workerGrade: worker.grade, workerFeePct: feePercent(worker.grade) };
+      } else if (data.status === "done") {
+        snapshot = await creditOrder(db, row);
+      } else if (data.assignedWorkerId !== undefined) {
+        snapshot = { workerGrade: null, workerFeePct: null };
+      }
+      if (data.refundStatus === "pending" && row.status === "done" && workerId)
+        await changeRefund(db, workerId, row.id, "held");
+      const patch = {
+        ...snapshot,
+        ...data,
+        updatedAt: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1))
+      };
+      const { count } = await db.bizOrder.updateMany({
+        where: {
+          id: row.id,
+          updatedAt: row.updatedAt,
+          status: row.status,
+          assignedWorkerId: row.assignedWorkerId,
+          refundStatus: row.refundStatus
+        },
+        data: patch
+      });
+      if (count !== 1) throw new ConflictException("订单已变更，请刷新");
+      // 这里只接受直接赋值的字段，返回本次写入的版本，不再读到其他客服随后的改动。
+      return { ...row, ...patch };
     };
-    const { count } = await this.prisma.bizOrder.updateMany({
-      where: {
-        id: row.id,
-        updatedAt: row.updatedAt,
-        status: row.status,
-        assignedWorkerId: row.assignedWorkerId,
-        refundStatus: row.refundStatus
-      },
-      data: patch
-    });
-    if (count !== 1) throw new ConflictException("订单已变更，请刷新");
-    // 这里只接受直接赋值的字段，返回本次写入的版本，不再读到其他客服随后的改动。
-    return { ...row, ...patch };
+    return this.prisma.$transaction(apply);
   }
   public async decline(workerId: string, id: string, reason: unknown) {
     const row = await this.prisma.bizOrder.findUnique({ where: { id } });

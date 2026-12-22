@@ -119,7 +119,7 @@ const WorkerIncomeDetailPage = () => {
             </Text>
           </View>
           <View className="workerIncomeDetail__kvRow">
-            <Text className="workerIncomeDetail__kvKey">结算状态</Text>
+            <Text className="workerIncomeDetail__kvKey">订单状态</Text>
             <Text className="workerIncomeDetail__kvValue">{detail.settlementStatusLabel}</Text>
           </View>
           <View className="workerIncomeDetail__kvRow">
@@ -132,7 +132,7 @@ const WorkerIncomeDetailPage = () => {
             </Text>
           </View>
           <View className="workerIncomeDetail__kvRow">
-            <Text className="workerIncomeDetail__kvKey">分成金额（测算）</Text>
+            <Text className="workerIncomeDetail__kvKey">分成金额（抵押金前）</Text>
             <Text className="workerIncomeDetail__kvValue">
               {formatMoney(detail.workerIncomeAmount)}
             </Text>

@@ -1,3 +1,4 @@
+import { orderShare, chinaDay } from "./worker-ledger";
 import { Injectable } from "@nestjs/common";
 import type { Order } from "../order/order.types";
 import { OrderService } from "../order/order.service";
@@ -13,22 +14,9 @@ type ApiEnvelope<T> =
   | { code: 0; message: string; data: T }
   | { code: number; message: string; data: null };
 
-/** 打手分成比例（业务规则；后续可配置化） */
-const WORKER_SHARE = 0.7;
-
 const PAYOUT_HINT =
-  "分成金额为订单金额按比例测算；实际到账以财务结算为准。工资由财务通过微信或银行卡统一发放，有疑问请联系调度或客服。";
-
-const workerShareAmount = (orderAmount: number): number =>
-  Math.round(orderAmount * WORKER_SHARE * 100) / 100;
-
-const currentYearMonth = (): string => {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  return `${y}-${m}`;
-};
-
+  "接单时锁定抽成，确认结单后先补足押金。已结单不代表已发放，以提现记录为准。上线前测试单不计入提现。";
+const currentYearMonth = () => chinaDay(Date.now()).slice(0, 7);
 const previousYearMonth = (yearMonth: string): string => {
   const [yStr, mStr] = yearMonth.split("-");
   const y = Number(yStr);
@@ -42,7 +30,7 @@ const previousYearMonth = (yearMonth: string): string => {
 const isoToYearMonth = (iso: string): string | null => {
   const t = iso.trim();
   if (t.length < 7) return null;
-  return t.slice(0, 7);
+  return chinaDay(Date.parse(t)).slice(0, 7);
 };
 
 const displayToYearMonth = (value: string | undefined): string | null => {
@@ -86,13 +74,13 @@ const orderTimelineMs = (order: Order): number => {
 const mapSettlement = (
   status: Order["status"]
 ): { key: WorkerIncomeSettlementStatus; label: string } => {
-  if (status === "done") return { key: "settled", label: "已结算" };
+  if (status === "done") return { key: "settled", label: "已结单" };
   if (status === "pendingDone") return { key: "pending_close", label: "待结单" };
   return { key: "in_service", label: "服务中" };
 };
 
 const toLedgerItem = (order: Order): WorkerIncomeLedgerItemDto => {
-  const income = workerShareAmount(order.amount);
+  const income = orderShare(order);
   const sm = mapSettlement(order.status);
   let completedAtIso: string | null = null;
   let completedAtDisplay: string | null = null;
@@ -123,7 +111,9 @@ const toLedgerItem = (order: Order): WorkerIncomeLedgerItemDto => {
 };
 
 const incomeEligible = (o: Order): boolean =>
-  o.status === "serving" || o.status === "pendingDone" || o.status === "done";
+  o.refundStatus !== "approved" &&
+  o.refundStatus !== "pending" &&
+  (o.status === "serving" || o.status === "pendingDone" || o.status === "done");
 
 @Injectable()
 export class WorkerIncomeService {
@@ -140,7 +130,7 @@ export class WorkerIncomeService {
       if (o.status !== "done" || !o.completedAt?.trim()) continue;
       const ym = isoToYearMonth(o.completedAt);
       if (!ym) continue;
-      const share = workerShareAmount(o.amount);
+      const share = orderShare(o);
       const cur = map.get(ym) ?? { total: 0, count: 0 };
       cur.total += share;
       cur.count += 1;
@@ -176,16 +166,16 @@ export class WorkerIncomeService {
     for (const o of orders) {
       const belongs = orderLedgerYearMonth(o) === ym;
       if (o.status === "done" && o.completedAt?.trim() && isoToYearMonth(o.completedAt) === ym) {
-        settledTotal += workerShareAmount(o.amount);
+        settledTotal += orderShare(o);
         settledOrderCount += 1;
       }
       if (belongs && o.status === "pendingDone") {
         pendingSettlementOrderCount += 1;
-        estimateExtra += workerShareAmount(o.amount);
+        estimateExtra += orderShare(o);
       }
       if (belongs && o.status === "serving") {
         inServiceOrderCount += 1;
-        estimateExtra += workerShareAmount(o.amount);
+        estimateExtra += orderShare(o);
       }
     }
 
@@ -200,7 +190,7 @@ export class WorkerIncomeService {
         o.completedAt?.trim() &&
         isoToYearMonth(o.completedAt) === prevYm
       ) {
-        prevSettled += workerShareAmount(o.amount);
+        prevSettled += orderShare(o);
       }
     }
     prevSettled = Math.round(prevSettled * 100) / 100;

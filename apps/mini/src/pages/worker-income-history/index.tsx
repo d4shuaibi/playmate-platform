@@ -151,12 +151,12 @@ const WorkerIncomeHistoryPage = () => {
               </Text>
             </View>
             <Text className="workerIncomeHistory__heroSub">
-              已结算 {formatMoney(summary?.settledTotal ?? 0)}
+              已结单 {formatMoney(summary?.settledTotal ?? 0)}
             </Text>
           </View>
           <View className="workerIncomeHistory__heroStats">
             <View>
-              <Text className="workerIncomeHistory__statLabel">已结算订单数</Text>
+              <Text className="workerIncomeHistory__statLabel">已结单订单数</Text>
               <Text className="workerIncomeHistory__statValue">
                 {summary ? String(summary.settledOrderCount) : "—"}
               </Text>

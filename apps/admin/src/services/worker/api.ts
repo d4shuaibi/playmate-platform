@@ -83,7 +83,7 @@ export const requestWorkerApplications = async (
 export const requestAuditWorkerApplication = async (
   accessToken: string,
   applicationId: string,
-  input: { action: "approve" | "reject"; rejectReason?: string }
+  input: { grade?: string; action: "approve" | "reject"; rejectReason?: string }
 ) => {
   const token = ensureAccessToken(accessToken);
   const res = await fetch(
@@ -169,3 +169,12 @@ export const requestEnableWorker = async (accessToken: string, workerId: string)
   });
   return unwrapEnvelope<{ success: true }>(res);
 };
+
+export async function changeGrade(token: string, id: string, grade: string) {
+  const res = await fetch(buildUrl("/workers/" + encodeURIComponent(id) + "/grade"), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+    body: JSON.stringify({ grade })
+  });
+  return unwrapEnvelope<{ success: true }>(res);
+}

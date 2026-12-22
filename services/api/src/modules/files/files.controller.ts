@@ -76,10 +76,17 @@ export class FilesController {
 
   @Get("documents/:id")
   @UseGuards(AdminAuthGuard, AdminPermissionGuard)
-  @RequireAdminPermissions("worker.write")
+  @RequireAdminPermissions("worker.audit")
   @Header("Cache-Control", "private, no-store")
-  async document(@Param("id") id: string, @Res() res: Response) {
-    const doc = await this.filesService.readDocument(id);
+  async document(
+    @Req() req: { adminAuth: { role: string } },
+    @Param("id") id: string,
+    @Res() res: Response
+  ) {
+    const doc =
+      req.adminAuth.role === "customer_service"
+        ? await this.filesService.readReviewDocument(id)
+        : await this.filesService.readDocument(id);
     if (!doc) throw new NotFoundException();
     res.setHeader("Content-Type", doc.mimeType);
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -88,9 +95,16 @@ export class FilesController {
 
   @Get("documents/legacy/:token")
   @UseGuards(AdminAuthGuard, AdminPermissionGuard)
-  @RequireAdminPermissions("worker.write")
-  async legacy(@Param("token") token: string, @Res() res: Response) {
-    if (!(await this.filesService.isLegacyDocument(token))) throw new NotFoundException();
+  @RequireAdminPermissions("worker.audit")
+  async legacy(
+    @Req() req: { adminAuth: { role: string } },
+    @Param("token") token: string,
+    @Res() res: Response
+  ) {
+    if (
+      !(await this.filesService.isLegacyDocument(token, req.adminAuth.role === "customer_service"))
+    )
+      throw new NotFoundException();
     res.setHeader("Cache-Control", "private, no-store");
     res.redirect(
       302,
