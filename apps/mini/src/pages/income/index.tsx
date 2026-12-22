@@ -56,7 +56,7 @@ const mapToUi = (item: WorkerIncomeLedgerItem, index: number): SettlementRecordU
   };
 };
 
-const IncomePage = () => {
+const IncomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
   const role = getRole();
   const yearMonth = useMemo(() => todayYearMonth(), []);
 
@@ -84,9 +84,9 @@ const IncomePage = () => {
   }, [yearMonth]);
 
   useEffect(() => {
-    if (role !== "worker") return;
+    if (!hideBar && role !== "worker") return;
     void load();
-  }, [load, role]);
+  }, [hideBar, load, role]);
 
   const recordsUi = useMemo(() => recent.map((item, idx) => mapToUi(item, idx)), [recent]);
 
@@ -108,14 +108,14 @@ const IncomePage = () => {
     });
   };
 
-  if (role !== "worker") {
+  if (!hideBar && role !== "worker") {
     void Taro.showToast({ title: "仅打手可查看收益", icon: "none" });
     void Taro.switchTab({ url: "/pages/home-user/index" });
     return <View className="incomeWorker" />;
   }
 
   return (
-    <View className="incomeWorker">
+    <View className={`incomeWorker ${hideBar ? "incomeWorker--nativeTab" : ""}`}>
       <ScrollView className="incomeWorker__scroll" scrollY enhanced showScrollbar={false}>
         <View className="incomeWorker__body">
           <View className="incomeWorker__heroWrap">
@@ -195,7 +195,7 @@ const IncomePage = () => {
         </View>
       </ScrollView>
 
-      <BottomBar role={role} activeKey="income" />
+      {hideBar ? null : <BottomBar role={role} activeKey="income" />}
       <ContactSupportFab from="income" role={role} />
     </View>
   );

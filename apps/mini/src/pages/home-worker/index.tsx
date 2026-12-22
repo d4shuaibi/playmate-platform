@@ -39,7 +39,7 @@ const formatTrendText = (pct: number | null): string => {
   return `${sign}${pct}% 较昨日`;
 };
 
-const WorkerHomePage = () => {
+const WorkerHomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
   const role = getRole();
   const [presence, setPresence] = useState<WorkerPresenceMode>("rest");
   const [summary, setSummary] = useState<WorkerWorkbenchSummary | null>(null);
@@ -93,7 +93,7 @@ const WorkerHomePage = () => {
   };
 
   const handleGoAllOrders = () => {
-    void Taro.navigateTo({ url: "/pages/worker-orders/index" });
+    void Taro.switchTab({ url: "/pages/orders/index" });
   };
 
   const handleStartOrder = async (orderId: string) => {
@@ -121,7 +121,7 @@ const WorkerHomePage = () => {
   const trendText = summary != null ? formatTrendText(summary.incomeTrendPercent) : "—";
 
   return (
-    <View className="workerCommand">
+    <View className={`workerCommand ${hideBar ? "workerCommand--nativeTab" : ""}`}>
       <View className="workerCommand__topBar">
         <View className="workerCommand__brandWrap">
           <Text className="workerCommand__brandIcon">⌘</Text>
@@ -260,7 +260,7 @@ const WorkerHomePage = () => {
         </View>
       </ScrollView>
 
-      <BottomBar role={role} activeKey="home" />
+      {hideBar ? null : <BottomBar role={role} activeKey="home" />}
       <ContactSupportFab from="home-worker" role={role} />
     </View>
   );

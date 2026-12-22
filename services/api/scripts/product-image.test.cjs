@@ -48,16 +48,20 @@ test("product image remains readable after restart and invalid uploads are rejec
       challengeId,
       proof: hash(passwordHash + "." + nonce)
     });
-    async function upload(data) {
+    async function upload(data, route = "product-image") {
       const form = new FormData();
       form.append("file", new Blob([data], { type: "image/png" }), "sample.png");
-      return fetch(origin + "/api/files/product-image", {
+      return fetch(origin + "/api/files/" + route, {
         method: "POST",
         body: form,
         headers: { Authorization: "Bearer " + accessToken }
       });
     }
     assert.equal((await upload("not an image")).status, 400);
+    assert.equal((await upload("invalid", "upload")).status, 400);
+    const contact = await (await upload(png, "upload")).json();
+    assert.equal(contact.code, 0);
+    assert.match(contact.data.url, /\/api\/files\/public\/[a-f0-9]{64}$/);
     const saved = await (await upload(png)).json();
     assert.equal(saved.code, 0);
     const imageUrl = saved.data.url;
@@ -90,6 +94,9 @@ test("product image remains readable after restart and invalid uploads are rejec
     );
     await app.close();
     app = await start(Number(new URL(origin).port));
+    const contactImage = await fetch(contact.data.url);
+    assert.equal(contactImage.status, 200);
+    assert.deepEqual(Buffer.from(await contactImage.arrayBuffer()), png);
     const after = await (await fetch(origin + "/api/mini/products/" + product.id)).json();
     assert.equal(after.data.imageUrl, imageUrl);
     assert.deepEqual(after.data.heroImages, [imageUrl]);

@@ -2,7 +2,6 @@ import serviceIcon from "../../assets/font/ui-service.svg";
 import { QueryParams } from "../../utils/query-params";
 import { View, Text, Image } from "@tarojs/components";
 import Taro from "@tarojs/taro";
-import { getRole } from "../../utils/role";
 import { isUserTabPath, openAppPage } from "../../utils/tab-nav";
 import "./contact-support.scss";
 
@@ -15,7 +14,7 @@ type ContactSupportFabProps = {
 
 export const ContactSupportFab = ({ from, role, bizId }: ContactSupportFabProps) => {
   const route = Taro.getCurrentInstance().router?.path ?? "";
-  const sitsOnNativeTabBar = isUserTabPath(route) && (role ?? getRole()) !== "worker";
+  const sitsOnNativeTabBar = isUserTabPath(route);
 
   const handleClick = () => {
     const query = new QueryParams();

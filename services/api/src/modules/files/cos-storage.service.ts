@@ -33,7 +33,7 @@ export class CosStorageService {
   /** 下载临时链接缓存：临时 URL 会过期，按 fileId 缓存一段时间避免频繁调用。 */
   private readonly downloadCache = new Map<string, TtlCacheEntry>();
 
-  /** 仅当开放接口服务可用且配置了环境 ID 时启用对象存储；否则回退本地内存上传。 */
+  /** 仅当开放接口服务可用且配置了环境 ID 时启用对象存储；未启用时公开图片持久化到数据库。 */
   isEnabled(): boolean {
     return useWechatOpenApiProxy() && wechatCloudEnvId().length > 0;
   }

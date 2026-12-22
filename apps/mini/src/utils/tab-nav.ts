@@ -1,4 +1,5 @@
 import Taro from "@tarojs/taro";
+import { getRole, getToken, setRole, setWorkerPermission, type AppRole } from "./role";
 
 export const USER_TAB_PATHS = [
   "pages/home-user/index",
@@ -6,6 +7,13 @@ export const USER_TAB_PATHS = [
   "pages/orders/index",
   "pages/me/index"
 ] as const;
+
+/** 打手端主入口复用同一组原生 tab 页，保证 switchTab 切换方式与老板端一致。 */
+const WORKER_TAB_ALIAS: Record<string, string> = {
+  "pages/home-worker/index": "pages/home-user/index",
+  "pages/income/index": "pages/category/index",
+  "pages/worker-orders/index": "pages/orders/index"
+};
 
 export type CategoryTabIntent = {
   keyword?: string;
@@ -64,11 +72,30 @@ export const consumeOrdersTabIntent = () => {
   return next;
 };
 
-/** 打开页面：用户端四个主入口走 switchTab，避免 navigateTo 动画和重复建页。 */
-export const openAppPage = async (url: string) => {
+export const resolveTabPath = (url: string) => {
   const path = normalizePath(url);
+  return WORKER_TAB_ALIAS[path] ?? path;
+};
+
+/** 切换老板/打手身份后进入对应首页，并同步原生底栏。 */
+export const openRoleHome = async (role: AppRole) => {
+  const previous = getRole();
+  if (role === "worker" && !getToken()) throw new Error("Login required");
+  setRole(role);
+  try {
+    await Taro.switchTab({ url: "/pages/home-user/index" });
+  } catch (error) {
+    setRole(previous);
+    throw error;
+  }
+  if (role === "worker" && getRole() === role) setWorkerPermission(true);
+};
+
+/** 打开页面：四个主入口走 switchTab，避免 navigateTo 动画和重复建页。 */
+export const openAppPage = async (url: string) => {
+  const path = resolveTabPath(url);
   if (isUserTabPath(path)) {
-    rememberTabIntent(url.startsWith("/") ? url : `/${url}`);
+    rememberTabIntent(`/${path}${url.includes("?") ? `?${url.split("?")[1]}` : ""}`);
     await Taro.switchTab({ url: `/${path}` });
     return;
   }

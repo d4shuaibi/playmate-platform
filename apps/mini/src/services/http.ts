@@ -36,7 +36,8 @@ type RefreshResponse = {
   role: "user" | "worker";
 };
 
-const useCloud = __APP_ENV__ === "production" && !!__CLOUD_ENV_ID__;
+const useCloud =
+  process.env.TARO_ENV === "weapp" && __APP_ENV__ === "production" && !!__CLOUD_ENV_ID__;
 
 /** 底层发送，生产走 callContainer，开发走 Taro.request */
 const sendRequest = async <TData>(

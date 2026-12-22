@@ -3,7 +3,7 @@ import Taro, { useDidShow } from "@tarojs/taro";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./index.scss";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
-import { getRole } from "../../utils/role";
+import IncomePage from "../income/index";
 import {
   fetchMiniProductCategories,
   fetchMiniProducts,
@@ -66,8 +66,7 @@ const toServiceCards = (
   }));
 
 const CategoryPage = () => {
-  useTabBarSync();
-  const role = getRole();
+  const role = useTabBarSync();
   const [sort, sortBy] = useState(
     Taro.getCurrentInstance().router?.params.sort === "sales" ? "销量" : "综合"
   );
@@ -198,6 +197,10 @@ const CategoryPage = () => {
   const handleBuy = (service: ServiceCard) => {
     void Taro.navigateTo({ url: `/pages/goods-detail/index?id=${encodeURIComponent(service.id)}` });
   };
+
+  if (role === "worker") {
+    return <IncomePage hideBar />;
+  }
 
   return (
     <View className="categoryPage">

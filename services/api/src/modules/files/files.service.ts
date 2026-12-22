@@ -1,15 +1,7 @@
 import type { CardScan } from "../worker/card-ocr";
 import { PrismaService } from "../../prisma/prisma.service";
 import { BadRequestException, Injectable } from "@nestjs/common";
-import { createHash, randomUUID } from "crypto";
-
-export type StoredFile = {
-  id: string;
-  mimeType: string;
-  originalName: string;
-  buffer: Buffer;
-  createdAt: number;
-};
+import { createHash } from "crypto";
 
 @Injectable()
 export class FilesService {
@@ -86,23 +78,11 @@ export class FilesService {
       select: { mimeType: true, content: true }
     });
   }
-  private readonly storage = new Map<string, StoredFile>();
-
-  public saveFile(params: { buffer: Buffer; mimeType: string; originalName: string }) {
-    const mimeType = this.imageType(params.buffer);
-    const id = randomUUID();
-    const record: StoredFile = {
-      id,
-      mimeType,
-      originalName: params.originalName,
-      buffer: params.buffer,
-      createdAt: Date.now()
-    };
-    this.storage.set(id, record);
-    return record;
-  }
-
-  public getFile(id: string) {
-    return this.storage.get(id) ?? null;
+  async publicImageMeta(id: string) {
+    if (!/^[a-f0-9]{64}$/.test(id)) return null;
+    return this.prisma.productImage.findUnique({
+      where: { id },
+      select: { id: true, mimeType: true, createdAt: true }
+    });
   }
 }

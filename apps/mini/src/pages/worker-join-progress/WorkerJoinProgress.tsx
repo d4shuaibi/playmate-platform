@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import "./panel.scss";
 import { fetchWorkerJoinProgress } from "../../services";
 import { getToken } from "../../utils/session";
-import { setRole, setWorkerPermission } from "../../utils/role";
+import { openRoleHome } from "../../utils/tab-nav";
 
 type JoinProgressStatus = "submitted" | "reviewing" | "approved" | "rejected";
 
@@ -119,6 +119,7 @@ type WorkerJoinProgressPageProps = {
   status?: JoinProgressStatus;
   refNo?: string;
   onBack?: () => void;
+  onSwitchToWorker?: () => void;
   onResubmit?: () => void;
 };
 
@@ -127,6 +128,7 @@ const WorkerJoinProgressPage = ({
   status,
   refNo: refNoProp,
   onBack,
+  onSwitchToWorker,
   onResubmit
 }: WorkerJoinProgressPageProps) => {
   const router = useRouter();
@@ -188,9 +190,17 @@ const WorkerJoinProgressPage = ({
 
   const handlePrimaryAction = () => {
     if (detail.status === "approved") {
-      setRole("worker");
-      setWorkerPermission(true);
-      void Taro.redirectTo({ url: "/pages/home-worker/index" });
+      if (onSwitchToWorker) {
+        onSwitchToWorker();
+        return;
+      }
+      void (async () => {
+        try {
+          await openRoleHome("worker");
+        } catch {
+          void Taro.showToast({ title: "切换失败，请重试", icon: "none" });
+        }
+      })();
       return;
     }
     if (detail.status === "rejected") {

@@ -9,7 +9,7 @@ const App = ({ children }: PropsWithChildren) => {
     // 每次进入小程序默认回到用户端。
     setRole("user");
 
-    if (__APP_ENV__ === "production" && __CLOUD_ENV_ID__) {
+    if (process.env.TARO_ENV === "weapp" && __APP_ENV__ === "production" && __CLOUD_ENV_ID__) {
       Taro.cloud.init({ env: __CLOUD_ENV_ID__ });
     }
 

@@ -98,7 +98,7 @@ const formatTabLabel = (tab: WorkerOrderTab, counts: WorkerOrderTabCounts): stri
   return `${tab.label} (${n})`;
 };
 
-const WorkerOrdersPage = () => {
+const WorkerOrdersPage = ({ hideBar = false }: { hideBar?: boolean }) => {
   const role = getRole();
   const [workerActiveTab, setWorkerActiveTab] = useState<WorkerOrderBucket>("processing");
   const [orders, setOrders] = useState<MiniOrder[]>([]);
@@ -146,13 +146,13 @@ const WorkerOrdersPage = () => {
     });
   };
 
-  if (role !== "worker") {
+  if (!hideBar && role !== "worker") {
     void Taro.switchTab({ url: "/pages/orders/index" });
     return <View className="ordersWorker" />;
   }
 
   return (
-    <View className="ordersWorker">
+    <View className={`ordersWorker ${hideBar ? "ordersWorker--nativeTab" : ""}`}>
       <ScrollView className="ordersWorker__scroll" scrollY enhanced showScrollbar={false}>
         <View className="ordersWorker__body">
           <ScrollView className="ordersWorker__tabs" scrollX enhanced showScrollbar={false}>
@@ -243,7 +243,7 @@ const WorkerOrdersPage = () => {
         </View>
       </ScrollView>
 
-      <BottomBar role={role} activeKey="orders" />
+      {hideBar ? null : <BottomBar role={role} activeKey="orders" />}
       <ContactSupportFab from="worker-orders" role={role} />
     </View>
   );

@@ -7,7 +7,7 @@ import { consumeOrdersTabIntent, peekOrdersTabIntent } from "../../utils/tab-nav
 import { useTabBarSync } from "../../hooks/useTabBarSync";
 import { LoginModal } from "../../components/login-modal/LoginModal";
 import { fetchRefunds, waitForOrderReads } from "../../services/refund-inbox";
-import { getRole } from "../../utils/role";
+import WorkerOrdersPage from "../worker-orders/index";
 import { getToken } from "../../utils/session";
 import {
   fetchMiniOrders,
@@ -140,8 +140,7 @@ const formatTabLabel = (tab: OrderTab, counts: MiniOrderTabCounts): string => {
 };
 
 const OrdersPage = () => {
-  useTabBarSync();
-  const role = getRole();
+  const role = useTabBarSync();
   const [activeTab, setActiveTab] = useState<OrderStatusKey>(
     () => TAB_DEFS.find((t) => t.key === Taro.getCurrentInstance().router?.params.tab)?.key ?? "all"
   );
@@ -247,8 +246,7 @@ const OrdersPage = () => {
   };
 
   if (role === "worker") {
-    void Taro.reLaunch({ url: "/pages/worker-orders/index" });
-    return <View className="ordersPage" />;
+    return <WorkerOrdersPage hideBar />;
   }
 
   return (

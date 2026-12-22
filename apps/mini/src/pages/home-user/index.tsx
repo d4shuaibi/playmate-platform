@@ -10,10 +10,10 @@ import noticeIcon from "../../assets/font/ui-notice.svg";
 import starIcon from "../../assets/font/ui-star.svg";
 import heartFillIcon from "../../assets/font/ui-heartfill.svg";
 import { LoginModal } from "../../components/login-modal/LoginModal";
-import { getRole } from "../../utils/role";
 import { getToken } from "../../utils/session";
 import { openAppPage } from "../../utils/tab-nav";
 import { useTabBarSync } from "../../hooks/useTabBarSync";
+import WorkerHomePage from "../home-worker/index";
 import { prefetchUserTabData } from "../../utils/tab-prefetch";
 import { fetchMiniProductCategories, fetchMiniProducts } from "../../services/products";
 import {
@@ -45,8 +45,7 @@ type ServiceItem = {
 const DEFAULT_TABS: ServiceTab[] = [{ key: "all", label: "全部类型" }];
 
 const UserHomePage = () => {
-  useTabBarSync();
-  const role = getRole();
+  const role = useTabBarSync();
   const [tabs, setTabs] = useState<ServiceTab[]>(DEFAULT_TABS);
   const [activeTypeKey, setActiveTypeKey] = useState<string>("all");
   const [services, setServices] = useState<ServiceItem[]>([]);
@@ -237,6 +236,10 @@ const UserHomePage = () => {
   const visibleNotices = noticeFocusId
     ? notices.filter((notice) => notice.id === noticeFocusId)
     : notices;
+
+  if (role === "worker") {
+    return <WorkerHomePage hideBar />;
+  }
 
   return (
     <View className="userHome">

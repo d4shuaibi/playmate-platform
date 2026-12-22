@@ -62,21 +62,21 @@ const WORKER_ITEMS: BottomItem[] = [
     label: "工作台",
     iconSrc: workbenchIcon,
     activeIconSrc: workbenchIconActive,
-    url: "/pages/home-worker/index"
+    url: "/pages/home-user/index"
   },
   {
     key: "orders",
     label: "订单",
     iconSrc: ordersIcon,
     activeIconSrc: ordersIconActive,
-    url: "/pages/worker-orders/index"
+    url: "/pages/orders/index"
   },
   {
     key: "income",
     label: "收益",
     iconSrc: incomeIcon,
     activeIconSrc: incomeIconActive,
-    url: "/pages/income/index"
+    url: "/pages/category/index"
   },
   { key: "me", label: "我的", iconSrc: meIcon, activeIconSrc: meIconActive, url: "/pages/me/index" }
 ];

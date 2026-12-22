@@ -12,9 +12,6 @@ export const resolveUploadUrlFromFileList = (fileList?: UploadFile[]) => {
   if (typeof file.url === "string" && file.url.length > 0) {
     return file.url;
   }
-  if (typeof file.thumbUrl === "string" && file.thumbUrl.length > 0) {
-    return file.thumbUrl;
-  }
   return undefined;
 };
 

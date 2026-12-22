@@ -1,3 +1,4 @@
+import { verifyPublicImage } from "../../services/public-image";
 import { requestUploadFile } from "../../services/customer-service/api";
 import type { UploadFile } from "antd/es/upload/interface";
 import type { ProductNotice, ProductNoticeLevel } from "../../services/product/types";
@@ -73,25 +74,8 @@ export const formatNoticesText = (notices: ProductNotice[] | undefined) => {
 // 保存前实际解码图片，避免将失效链接或上传控件的临时预览写入商品。
 async function resolveProductImage(token: string, file: UploadFile, label: string) {
   const original = getOriginFileFromList([file]);
-  const url = original
-    ? (await requestUploadFile(token, original, "product")).url
-    : resolveUploadUrlFromFileList([file]);
-  if (!url || !/^https?:\/\//i.test(url)) throw new Error(label + "缺少永久地址，请重新上传");
-  const img = new Image();
-  await new Promise<void>((resolve, reject) => {
-    const timer = window.setTimeout(() => fail(), 15000);
-    function fail() {
-      window.clearTimeout(timer);
-      reject(new Error(label + "无法读取，请重新上传或检查图片服务"));
-    }
-    img.onerror = fail;
-    img.onload = () => {
-      window.clearTimeout(timer);
-      resolve();
-    };
-    img.src = url;
-  });
-  return url;
+  if (original) return (await requestUploadFile(token, original, "product")).url;
+  return verifyPublicImage(resolveUploadUrlFromFileList([file]), label);
 }
 
 export async function prepareProductImages(

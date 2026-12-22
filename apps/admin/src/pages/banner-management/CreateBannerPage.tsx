@@ -1,3 +1,4 @@
+import { verifyPublicImage } from "../../services/public-image";
 import { ArrowLeftOutlined, CameraOutlined } from "@ant-design/icons";
 import { Button, Card, Form, Input, InputNumber, Switch, Typography, Upload, message } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
@@ -36,10 +37,11 @@ export const CreateBannerPage = () => {
     try {
       let imageUrl = resolveUploadUrlFromFileList(values.imageFiles);
       const originFile = getOriginFileFromList(values.imageFiles);
-      if (!imageUrl && originFile) {
+      if (originFile) {
         const uploaded = await requestUploadFile(accessToken, originFile, "product");
         imageUrl = uploaded.url;
       }
+      if (!originFile) await verifyPublicImage(imageUrl, "轮播图");
       if (!imageUrl) {
         message.error("请上传轮播图图片");
         return;

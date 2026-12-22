@@ -1,3 +1,4 @@
+import { verifyPublicImage } from "../../services/public-image";
 import { ArrowLeftOutlined, CameraOutlined } from "@ant-design/icons";
 import {
   Button,
@@ -79,6 +80,7 @@ export const EditBannerPage = () => {
         const uploaded = await requestUploadFile(accessToken, originFile, "product");
         imageUrl = uploaded.url;
       }
+      if (!originFile) await verifyPublicImage(imageUrl, "轮播图");
       if (!imageUrl) {
         message.error("请上传轮播图图片");
         return;

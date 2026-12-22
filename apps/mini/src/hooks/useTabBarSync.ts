@@ -1,19 +1,45 @@
+import { useEffect, useState } from "react";
 import Taro, { useDidShow, useReady } from "@tarojs/taro";
-import { getRole } from "../utils/role";
+import { getRole, subscribeRoleChange, type AppRole } from "../utils/role";
 import { preloadNextWebview } from "../utils/tab-prefetch";
 
-/** 用户端显示原生 tabBar；打手端在「我的」页改用角色底栏。 */
-export const useTabBarSync = () => {
-  useDidShow(() => {
-    if (getRole() === "worker") {
-      void Taro.hideTabBar({ animation: false }).catch(() => undefined);
-      return;
+const syncNativeTabBar = (role: AppRole) => {
+  const labels = role === "worker" ? ["工作台", "收益"] : ["首页", "分类"];
+  labels.forEach((text, index) => {
+    try {
+      void Promise.resolve(Taro.setTabBarItem({ index, text })).catch(() => undefined);
+    } catch {
+      // Retry on page ready or next show.
     }
-    void Taro.showTabBar({ animation: false }).catch(() => undefined);
+  });
+  try {
+    void Promise.resolve(Taro.showTabBar({ animation: false })).catch(() => undefined);
+  } catch {
+    /* 同上 */
+  }
+};
+
+/** 四个主入口页共用原生 tabBar；身份变化时同步内容和文案。 */
+export const useTabBarSync = () => {
+  const [role, setRoleState] = useState<AppRole>(() => getRole());
+
+  useEffect(() => {
+    return subscribeRoleChange((nextRole) => {
+      setRoleState((prev) => (prev === nextRole ? prev : nextRole));
+      syncNativeTabBar(nextRole);
+    });
+  }, []);
+
+  useDidShow(() => {
+    const nextRole = getRole();
+    setRoleState((prev) => (prev === nextRole ? prev : nextRole));
+    syncNativeTabBar(nextRole);
   });
 
-  // 当前页首屏完成后再预热下一个 WebView，降低 tab 首次打开的等待。
   useReady(() => {
+    syncNativeTabBar(getRole());
     preloadNextWebview();
   });
+
+  return role;
 };

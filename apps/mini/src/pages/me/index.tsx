@@ -3,9 +3,8 @@ import type { BaseEventOrig } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import { useCallback, useRef, useState } from "react";
 import "./index.scss";
-import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
-import { openAppPage } from "../../utils/tab-nav";
+import { openAppPage, openRoleHome } from "../../utils/tab-nav";
 import { useTabBarSync } from "../../hooks/useTabBarSync";
 import {
   avatarDisplaySrc,
@@ -17,7 +16,6 @@ import {
   uploadAvatar,
   type MiniMePayload
 } from "../../services";
-import { getRole, setRole } from "../../utils/role";
 import { getToken } from "../../utils/session";
 import { LoginModal } from "../../components/login-modal/LoginModal";
 import { syncOrderReads, waitForOrderReads } from "../../services/refund-inbox";
@@ -63,8 +61,7 @@ const formatBalanceText = (amount: number): string =>
   `¥${amount.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const MePage = () => {
-  useTabBarSync();
-  const [role, setCurrentRole] = useState(() => getRole());
+  const role = useTabBarSync();
   const [loggedIn, setLoggedIn] = useState(() => Boolean(getToken()));
   const [loginOpen, setLoginOpen] = useState(false);
   const [meData, setMeData] = useState<MiniMePayload | null>(() =>
@@ -99,9 +96,7 @@ const MePage = () => {
   useDidShow(() => {
     setAvatarFailure(null);
     const nextLoggedIn = Boolean(getToken());
-    const nextRole = getRole();
     setLoggedIn((prev) => (prev === nextLoggedIn ? prev : nextLoggedIn));
-    setCurrentRole((prev) => (prev === nextRole ? prev : nextRole));
     if (nextLoggedIn) void loadMe();
     else setMeData(null);
   });
@@ -112,15 +107,14 @@ const MePage = () => {
     setJoinPanel(null);
     logoutMiniUser();
     setLoggedIn(false);
-    setCurrentRole("user");
     setMeData(null);
     void Taro.showToast({ title: "已退出登录", icon: "none" });
   };
 
   const handleSwitchToUser = () => {
-    setRole("user");
-    setCurrentRole("user");
-    void openAppPage("/pages/home-user/index");
+    void openRoleHome("user").catch(() => {
+      void Taro.showToast({ title: "切换失败，请重试", icon: "none" });
+    });
   };
 
   const handleSwitchToWorker = () => {
@@ -132,9 +126,9 @@ const MePage = () => {
       try {
         const progress = await fetchWorkerJoinProgress();
         if (progress?.status === "approved") {
-          setRole("worker");
-          setCurrentRole("worker");
-          void Taro.reLaunch({ url: "/pages/home-worker/index" });
+          await openRoleHome("worker");
+          setJoinPanel(null);
+          setJoinProgressSeed(null);
           return;
         }
         if (!progress || progress.status === "rejected") {
@@ -288,7 +282,7 @@ const MePage = () => {
   const counts = meData?.unreadOrderCounts ?? meData?.orderCounts;
 
   return (
-    <View className={`mePage ${role === "worker" ? "mePage--workerBar" : ""}`}>
+    <View className="mePage">
       <ScrollView className="mePage__scroll" scrollY enhanced showScrollbar={false}>
         <View className="mePage__profileCard">
           <View className="mePage__avatarWrap">
@@ -472,7 +466,6 @@ const MePage = () => {
         ) : null}
       </ScrollView>
 
-      {role === "worker" ? <BottomBar role={role} activeKey="me" /> : null}
       {joinPanel ? null : <ContactSupportFab from="me" role={role} />}
 
       <View className="mePage__joinPanel" style={{ display: joinPanel ? "block" : "none" }}>
@@ -502,6 +495,7 @@ const MePage = () => {
             }
             refNo={joinProgressSeed?.refNo}
             onBack={() => setJoinPanel(null)}
+            onSwitchToWorker={handleSwitchToWorker}
             onResubmit={() => {
               setJoinProgressSeed(null);
               setJoinPanel("form");
@@ -515,7 +509,6 @@ const MePage = () => {
         onClose={() => setLoginOpen(false)}
         onLoginSuccess={() => {
           setLoggedIn(true);
-          setCurrentRole(getRole());
           void loadMe();
         }}
       />

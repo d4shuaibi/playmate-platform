@@ -105,6 +105,7 @@ const toCosAccessUrl = (fileId: string): string =>
  * 小程序 image 可直接使用 cloud://，正式版不必再走 downloadFile 域名和 302。
  */
 export const avatarDisplaySrc = (avatarUrl: string): string => {
+  if (!useCloudUpload) return avatarUrl;
   const marker = "/api/files/cos/";
   const index = avatarUrl.indexOf(marker);
   if (index < 0) return avatarUrl;

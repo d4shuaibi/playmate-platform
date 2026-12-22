@@ -1,3 +1,4 @@
+import { isTemporaryImage } from "../files/image-url";
 import { Injectable } from "@nestjs/common";
 import { createHash, randomBytes } from "crypto";
 import { Prisma } from "@prisma/client";
@@ -206,6 +207,8 @@ export class CustomerServiceService {
       avatarUrl: body.avatarUrl?.trim(),
       wechatQrUrl: body.wechatQrUrl?.trim()
     };
+    if ([fields.avatarUrl, fields.wechatQrUrl].some((url) => url && isTemporaryImage(url)))
+      return { code: 400, message: "客服头像或二维码使用了临时地址，请重新上传", data: null };
     if (Object.values(fields).some((v) => v === "" || (!id && !v)))
       return { code: 400, message: "请完整填写客服资料", data: null };
     try {

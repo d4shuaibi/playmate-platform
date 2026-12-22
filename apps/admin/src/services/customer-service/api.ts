@@ -1,3 +1,4 @@
+import { verifyPublicImage } from "../public-image";
 import { appEnv } from "../../config/env";
 import { getAdminAuthSession } from "../auth/session";
 import { type ApiEnvelope } from "../auth/types";
@@ -84,14 +85,17 @@ export const requestUploadFile = async (
 ): Promise<UploadResult> => {
   const token = ensureAccessToken(accessToken);
 
-  const metaResponse = await fetch(buildUrl("/files/upload-url"), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...buildAuthHeader(token)
-    },
-    body: JSON.stringify({ filename: file.name })
-  });
+  const metaResponse = await fetch(
+    buildUrl(purpose === "product" ? "/files/product-upload-url" : "/files/upload-url"),
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...buildAuthHeader(token)
+      },
+      body: JSON.stringify({ filename: file.name })
+    }
+  );
   const meta = await unwrapEnvelope<UploadUrlData>(metaResponse);
 
   if (meta.mode === "cos") {
@@ -108,15 +112,13 @@ export const requestUploadFile = async (
     }
     return {
       id: meta.fileId,
-      url: meta.accessUrl,
+      url: await verifyPublicImage(meta.accessUrl, "上传图片"),
       originalName: file.name,
       mimeType: file.type
     };
   }
 
-  // 商品只能回退到持久化接口，避免云服务重启后丢图。
-  if (purpose === "product" && file.size > 5 * 1024 * 1024)
-    throw new Error("商品图片最大 5 MB，请压缩后上传");
+  if (file.size > 5 * 1024 * 1024) throw new Error("图片最大 5 MB，请压缩后上传");
   const formData = new FormData();
   formData.append("file", file);
   const response = await fetch(
@@ -132,7 +134,9 @@ export const requestUploadFile = async (
   if (purpose === "product" && response.status === 404)
     throw new Error("云端尚未启用商品图片持久化，请部署新版 API 或启用 COS");
   if (response.status === 413) throw new Error("图片超过上传限制，请压缩或启用 COS");
-  return unwrapEnvelope<UploadResult>(response);
+  const uploaded = await unwrapEnvelope<UploadResult>(response);
+  await verifyPublicImage(uploaded.url, "上传图片");
+  return uploaded;
 };
 
 export const requestCreateCustomerServiceAgent = async (

@@ -1,3 +1,4 @@
+import { verifyPublicImage } from "../../services/public-image";
 import { showInitialLogin } from "./show-initial-login";
 import { AgentLogin, type LoginFields } from "./AgentLogin";
 import type { CustomerServiceAgent } from "../../services/customer-service/types";
@@ -132,6 +133,10 @@ export const EditCustomerServicePage = () => {
           return;
         }
 
+        await Promise.all([
+          !avatarNewFile && verifyPublicImage(avatarUrl, "客服头像"),
+          !qrNewFile && verifyPublicImage(wechatQrUrl, "客服二维码")
+        ]);
         const result = await requestUpdateCustomerServiceAgent(accessToken, id.trim(), {
           loginName: values.openLogin ? values.loginName?.trim() : undefined,
           resetLogin: values.resetLogin,

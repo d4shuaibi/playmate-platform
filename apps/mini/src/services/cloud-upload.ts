@@ -1,5 +1,6 @@
 import Taro from "@tarojs/taro";
-export const useCloudUpload = __APP_ENV__ === "production" && !!__CLOUD_ENV_ID__;
+export const useCloudUpload =
+  process.env.TARO_ENV === "weapp" && __APP_ENV__ === "production" && !!__CLOUD_ENV_ID__;
 export async function uploadCloudFile(filePath: string, cloudPath: string) {
   const { fileID } = await Taro.cloud.uploadFile({
     filePath,
