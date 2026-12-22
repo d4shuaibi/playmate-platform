@@ -8,13 +8,15 @@ test("仅明确的退款单不存在可返回空，微信错误保留阶段和�
   let status = 401,
     code = "SIGN_ERROR";
   t.mock.method(global, "fetch", async () =>
-    Response.json({ code, message: "private" }, { status })
+    Response.json(status === 200 ? null : { code, message: "private" }, { status })
   );
   await assert.rejects(svc.queryRefund("mock"), /查询 HTTP 401（SIGN_ERROR）/);
   status = 404;
   await assert.rejects(svc.queryRefund("mock"), RefundApiError);
   code = "RESOURCE_NOT_EXISTS";
   assert.equal(await svc.queryRefund("mock"), null);
+  status = 200;
+  await assert.rejects(svc.queryRefund("mock"), /响应无效/);
   status = 403;
   code = "NOT_ENOUGH";
   await assert.rejects(

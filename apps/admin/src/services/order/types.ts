@@ -36,6 +36,12 @@ export type Order = {
   orderNo: string;
   status: OrderStatus;
   refundProcessing?: boolean;
+  refundPhase?: string | null;
+  refundError?: string | null;
+  refundRetries?: number;
+  refundNextAt?: string | null;
+  refundNo?: string | null;
+  refundAccepted?: boolean;
   paymentAlert?: string | null;
   refundStatus: RefundStatus;
   packageTag: string;
@@ -55,3 +61,21 @@ export type Order = {
   creatorName: string;
   assignedWorkerId: string;
 };
+
+export function refundLabel(row: Order) {
+  if (!row.refundProcessing) return "退款待审核";
+  switch (row.refundPhase) {
+    case "insufficient":
+      return row.refundNextAt ? "余额不足 · 待补款" : "余额不足 · 需人工处理";
+    case "processing":
+      return "微信退款处理中";
+    case "missing":
+      return "未查到退款单";
+    case "unknown":
+      return row.refundNextAt ? "退款待确认" : "需人工核对";
+    case "manual":
+      return "退款异常";
+    default:
+      return "待核对原退款单";
+  }
+}

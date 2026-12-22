@@ -30,7 +30,8 @@ import {
   WorkerOrderTabCounts
 } from "./order.types";
 import type { MiniProgramPaymentParams } from "./wechat-pay.service";
-import { RefundApiError, WechatPayService } from "./wechat-pay.service";
+import { runRefund, matchesRefundAmount, type RefundAction } from "./refund-flow";
+import { WechatPayService } from "./wechat-pay.service";
 
 type ApiEnvelope<T> =
   | { code: 0; message: string; data: T }
@@ -172,6 +173,14 @@ const isBuyerUnread = ({
   );
 };
 
+const refundAdmin = (row: BizOrder) => ({
+  refundPhase: row.refundPhase,
+  refundError: row.refundError,
+  refundRetries: row.refundRetries,
+  refundNextAt: row.refundNextAt?.toISOString() ?? null,
+  refundNo: row.refundNo,
+  refundAccepted: !!row.refundProviderId
+});
 const privateDetails = (row: BizOrder) => ({
   rating: row.rating,
   review: row.review,
@@ -321,6 +330,7 @@ export class OrderService {
         assignedWorkerId: null,
         refundStatus: { not: "pending" }
       });
+    if (filters.queue === "refunds") whereParts.push({ refundStatus: "pending" });
     if (filters.queue === "complaints")
       whereParts.push({ complaint: { not: null }, resolution: null });
     if (filters.status) whereParts.push(this.fulfillmentFilter(filters.status));
@@ -355,6 +365,7 @@ export class OrderService {
         items: rows.map((row) => ({
           ...mapRowToOrder(row),
           ...privateDetails(row),
+          ...refundAdmin(row),
           dispatchLog: row.dispatchLog
         })),
         total
@@ -372,7 +383,12 @@ export class OrderService {
     return {
       code: 0,
       message: "ok",
-      data: { ...mapRowToOrder(row), ...privateDetails(row), dispatchLog: row.dispatchLog }
+      data: {
+        ...mapRowToOrder(row),
+        ...privateDetails(row),
+        ...refundAdmin(row),
+        dispatchLog: row.dispatchLog
+      }
     };
   }
 
@@ -861,79 +877,117 @@ export class OrderService {
   }
 
   // 先持久化退款意图；超时或重启后先查原单，不为同一笔全额退款生成新单号。
-  public async approveRefundAdmin(orderId: string): Promise<ApiEnvelope<Order>> {
-    const row = await this.prisma.bizOrder.findUnique({ where: { id: orderId } });
-    if (!row || row.refundStatus !== "pending")
-      return { code: 409, message: "无待处理退款", data: null };
-    const refundFen = Math.round(Number(row.paidAmount) * 100);
-    const totalFen = Math.round(Number(row.amount) * 100);
-    if (!refundFen || refundFen !== totalFen)
-      return { code: 409, message: "请人工核对退款金额", data: null };
-    const outRefundNo =
-      row.refundNo ?? "rf-" + createHash("sha256").update(row.id).digest("hex").slice(0, 32);
-    if (!row.refundNo) {
-      const claim = await this.prisma.bizOrder.updateMany({
-        where: { id: row.id, refundStatus: "pending", refundNo: null },
-        data: { refundNo: outRefundNo }
-      });
-      if (!claim.count) return { code: 409, message: "退款正在处理，请刷新", data: null };
-    }
-    let result: { status: string; refundId: string };
+  private refundTimer?: ReturnType<typeof setInterval>;
+  private scanning = false;
+  onModuleInit() {
+    if (process.env.NODE_ENV !== "production" || process.env.REFUND_POLLING === "off") return;
+    this.refundTimer = setInterval(() => void this.pollRefunds(), 30000);
+    this.refundTimer.unref();
+  }
+  onModuleDestroy() {
+    clearInterval(this.refundTimer);
+  }
+  async pollRefunds() {
+    if (this.scanning) return;
+    this.scanning = true;
     try {
-      if (this.wechatPayService.shouldSimulateImmediatePay()) {
-        result = { status: "SUCCESS", refundId: "SIMULATED" };
-      } else {
-        const existing = row.refundNo ? await this.wechatPayService.queryRefund(outRefundNo) : null;
-        if (existing) {
-          if (
-            existing.out_trade_no !== row.id ||
-            existing.out_refund_no !== outRefundNo ||
-            !this.matchesRefundAmount(row, existing) ||
-            typeof existing.refund_id !== "string" ||
-            !existing.refund_id
-          )
-            throw new Error("退款信息不匹配");
-          result = { status: String(existing.status), refundId: existing.refund_id };
-        } else {
-          result = await this.wechatPayService.refund({
-            outTradeNo: row.id,
-            outRefundNo,
-            refundFen,
-            totalFen,
-            reason: "用户申请退款"
-          });
+      const now = new Date();
+      const rows = await this.prisma.bizOrder.findMany({
+        where: {
+          refundStatus: "pending",
+          refundNo: { not: null },
+          refundNextAt: { lte: now },
+          OR: [{ refundLeaseUntil: null }, { refundLeaseUntil: { lte: now } }]
+        },
+        orderBy: { refundNextAt: "asc" },
+        take: 20,
+        select: { id: true }
+      });
+      for (const row of rows) {
+        try {
+          await this.approveRefundAdmin(row.id, "auto");
+        } catch {
+          this.logger.error("退款任务执行失败 " + row.id);
         }
       }
-    } catch (error) {
-      const detail =
-        error instanceof RefundApiError
-          ? error.message
-          : error instanceof Error && error.name === "TimeoutError"
-            ? "微信退款请求超时"
-            : "退款结果未知";
-      this.logger.error(detail + " 订单 " + row.id + " 退款单 " + outRefundNo);
-      if (error instanceof RefundApiError)
-        return { code: 502, message: detail + "，请核对原退款单", data: null };
-      return { code: 502, message: "退款结果未确认，请刷新后核对原退款单", data: null };
+    } catch {
+      this.logger.error("退款任务扫描失败");
+    } finally {
+      this.scanning = false;
     }
-    if (result.status === "SUCCESS") {
-      await this.finishRefund(row.id, outRefundNo, result.refundId);
-    } else if (result.status !== "PROCESSING") {
-      this.logger.error("退款异常，请人工核对 " + row.id);
-      return { code: 409, message: "退款未成功，请在微信商户平台核对原退款单", data: null };
-    }
-    return this.getOrder(row.id);
   }
 
-  private matchesRefundAmount(row: BizOrder, result: Record<string, unknown>) {
-    const amount = result.amount as
-      | { refund?: number; total?: number; currency?: string }
-      | undefined;
-    return (
-      amount?.refund === Math.round(Number(row.paidAmount) * 100) &&
-      amount.total === Math.round(Number(row.amount) * 100) &&
-      (!amount.currency || amount.currency === "CNY")
-    );
+  public async approveRefundAdmin(
+    orderId: string,
+    action: RefundAction = "approve"
+  ): Promise<ApiEnvelope<Order>> {
+    const row = await this.prisma.bizOrder.findUnique({ where: { id: orderId } });
+    const conflict = (message: string) => ({ code: 409, message, data: null });
+    if (!row || row.refundStatus !== "pending") return conflict("无待处理退款");
+    if (row.paidAmount.lte(0) || !row.paidAmount.eq(row.amount))
+      return conflict("请人工核对退款金额");
+    if (action === "approve" ? !!row.refundNo : !row.refundNo)
+      return conflict("退款状态已变更，请刷新后核对");
+    if (
+      action === "retry" &&
+      (row.refundProviderId ||
+        !["insufficient", "missing", "unknown"].includes(row.refundPhase ?? ""))
+    )
+      return conflict("请先查询原退款单");
+    const now = new Date();
+    if (action === "auto" && (!row.refundNextAt || row.refundNextAt > now))
+      return conflict("尚未到重试时间");
+    const no =
+      row.refundNo ?? "rf-" + createHash("sha256").update(row.id).digest("hex").slice(0, 32);
+    const lease = randomBytes(16).toString("hex");
+    const until = new Date(now.getTime() + 120000);
+    // 先登记原单号和崩溃恢复时间，再离开数据库调用微信。多实例和人工操作共用租约。
+    const claim = await this.prisma.bizOrder.updateMany({
+      where: {
+        id: orderId,
+        updatedAt: row.updatedAt,
+        refundStatus: "pending",
+        refundNo: row.refundNo,
+        refundLease: row.refundLease,
+        OR: [{ refundLeaseUntil: null }, { refundLeaseUntil: { lte: now } }]
+      },
+      data: {
+        refundLease: lease,
+        refundLeaseUntil: until,
+        refundNo: no,
+        ...(action === "query"
+          ? {}
+          : { refundNextAt: until, refundPhase: row.refundPhase ?? "unknown" })
+      }
+    });
+    if (!claim.count) return conflict("退款操作正在进行，请刷新");
+    const result = await runRefund(this.wechatPayService, row, no, action);
+    if (result.phase === "success") {
+      await this.finishRefund(row.id, no, result.refundId);
+    } else {
+      const retries =
+        action === "auto" ? row.refundRetries + 1 : action === "query" ? row.refundRetries : 0;
+      const delay =
+        result.phase === "processing" ? Math.min(30, 2 ** Math.min(retries, 5)) : result.minutes;
+      let next = delay ? new Date(Date.now() + delay * 60000) : null;
+      if (action === "query" && (result.phase === "insufficient" || result.phase === "unknown"))
+        next = row.refundNextAt;
+      if (retries >= 6 && result.phase !== "processing") next = null;
+      if (result.error) this.logger.warn("退款 " + row.id + " " + no + " " + result.error);
+      await this.prisma.bizOrder.updateMany({
+        where: { id: orderId, refundStatus: "pending", refundLease: lease },
+        data: {
+          refundPhase: result.phase,
+          refundError: result.error ?? null,
+          refundRetries: retries,
+          refundNextAt: next,
+          refundProviderId: result.refundId ?? row.refundProviderId,
+          refundLease: null,
+          refundLeaseUntil: null
+        }
+      });
+    }
+    return this.getOrder(orderId);
   }
 
   private async finishRefund(id: string, refundNo: string, refundProviderId: string) {
@@ -943,9 +997,19 @@ export class OrderService {
       if (order.assignedWorkerId && order.status === "done")
         await changeRefund(db, order.assignedWorkerId, id, "reversed");
       const result = await db.bizOrder.updateMany({
-        where: { id, refundNo, refundStatus: "pending" },
+        where: {
+          id,
+          refundNo,
+          refundStatus: "pending",
+          OR: [{ refundProviderId: null }, { refundProviderId }]
+        },
         data: {
           refundStatus: "approved",
+          refundPhase: null,
+          refundLease: null,
+          refundLeaseUntil: null,
+          refundNextAt: null,
+          refundError: null,
           status: "cancelled",
           refundedAt: new Date(),
           refundProviderId
@@ -970,8 +1034,9 @@ export class OrderService {
       !row ||
       !row.refundNo ||
       row.refundNo !== info.out_refund_no ||
+      (row.refundProviderId && row.refundProviderId !== info.refund_id) ||
       row.wxTransactionId !== info.transaction_id ||
-      !this.matchesRefundAmount(row, info)
+      !matchesRefundAmount(row, info)
     )
       return false;
     await this.finishRefund(row.id, row.refundNo, info.refund_id);

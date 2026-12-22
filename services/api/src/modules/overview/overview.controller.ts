@@ -98,6 +98,13 @@ export class OverviewController {
           Row[]
         >`SELECT SUM(paidAmount) gross,SUM(IF(refundStatus='approved',paidAmount,0)) refunds,
  SUM(refundStatus='pending') pendingRefunds,SUM(IF(refundStatus='pending',paidAmount,0)) pendingAmount,
+ SUM(refundStatus='pending' AND refundNo IS NULL) reviewRefunds,
+ SUM(refundStatus='pending' AND refundPhase='insufficient') lowFunds,
+ SUM(IF(refundStatus='pending' AND refundPhase='insufficient',paidAmount,0)) lowAmount,
+ SUM(refundStatus='pending' AND refundNo IS NOT NULL AND refundNextAt IS NULL) manualRefunds,
+ SUM(IF(refundStatus='pending' OR (refundStatus<>'approved' AND paidAmount>0 AND status NOT IN ('cancelled','done')),paidAmount,0)) reserve,
+ SUM(IF(refundStatus NOT IN ('pending','approved') AND status='done' AND COALESCE(paidAt,createdAt)>=${new Date(now - 365 * day)},paidAmount,0)) completedExposure,
+ (SELECT COALESCE(SUM(amount),0)/100 FROM WorkerWithdrawal w WHERE w.status='approved' AND w.scheduledDay<=${localDate(now + ((8 - new Date(now + offset).getUTCDay()) % 7) * day)} AND NOT EXISTS (SELECT 1 FROM WorkerCredit c WHERE c.userId=w.userId AND c.state='held')) payoutDue,
  SUM(status='pendingTake' AND refundStatus NOT IN ('pending','approved') AND assignedWorkerId IS NULL) unassigned,
  SUM(status='serving' AND refundStatus NOT IN ('pending','approved')) serving,
  SUM(status='pendingDone' AND refundStatus NOT IN ('pending','approved')) awaiting,

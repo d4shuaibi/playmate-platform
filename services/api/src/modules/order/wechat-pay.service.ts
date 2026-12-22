@@ -6,7 +6,12 @@ import * as path from "path";
 
 // 仅携带微信错误码，避免原始响应中的签名、订单明细出现在日志或页面。
 export class RefundApiError extends Error {
-  constructor(stage: "查询" | "申请", status: number, body: string) {
+  readonly providerCode: string;
+  constructor(
+    readonly stage: "查询" | "申请",
+    readonly status: number,
+    body: string
+  ) {
     let code = "UNKNOWN";
     try {
       const data = JSON.parse(body) as { code?: unknown };
@@ -16,6 +21,7 @@ export class RefundApiError extends Error {
       /* 网关可能返回非 JSON 内容 */
     }
     super(`微信退款${stage} HTTP ${status}（${code}）`);
+    this.providerCode = code;
   }
 }
 
@@ -268,8 +274,21 @@ export class WechatPayService {
       throw new RefundApiError("申请", res.status, text);
     }
 
-    const parsed = JSON.parse(text) as { refund_id?: string; status?: string };
-    if (!parsed?.refund_id) {
+    const parsed = JSON.parse(text) as {
+      refund_id?: string;
+      status?: string;
+      out_trade_no?: string;
+      out_refund_no?: string;
+      amount?: { refund?: number; total?: number; currency?: string };
+    };
+    if (
+      !parsed?.refund_id ||
+      parsed.out_trade_no !== params.outTradeNo ||
+      parsed.out_refund_no !== params.outRefundNo ||
+      parsed.amount?.refund !== params.refundFen ||
+      parsed.amount.total !== params.totalFen ||
+      parsed.amount.currency !== "CNY"
+    ) {
       this.logger.warn(`Wechat refund unexpected body`);
       throw new Error("微信退款返回异常");
     }
@@ -294,7 +313,10 @@ export class WechatPayService {
         return null;
       throw new RefundApiError("查询", res.status, text);
     }
-    return (await res.json()) as Record<string, unknown>;
+    const result: unknown = await res.json();
+    if (!result || typeof result !== "object" || Array.isArray(result))
+      throw new Error("退款查单响应无效");
+    return result as Record<string, unknown>;
   }
 
   matchesMerchant(result: Record<string, unknown>) {

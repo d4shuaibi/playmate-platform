@@ -72,10 +72,10 @@ export const requestOrderDetail = async (accessToken: string, orderId: string) =
   return unwrapEnvelope<Order>(response);
 };
 
-const postRefundDecision = async (
+export const postRefundDecision = async (
   accessToken: string,
   orderId: string,
-  decision: "approve" | "reject"
+  decision: "approve" | "reject" | "query" | "retry"
 ) => {
   const token = ensureAccessToken(accessToken);
   const response = await fetch(

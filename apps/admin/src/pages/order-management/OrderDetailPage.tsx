@@ -16,13 +16,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { getAdminAuthSession } from "../../services/auth/session";
 import {
-  requestApproveRefund,
+  postRefundDecision,
   resolveComplaint,
   requestCancelOrder,
-  requestOrderDetail,
-  requestRejectRefund
+  requestOrderDetail
 } from "../../services/order/api";
-import { type Order, type OrderStatus, type RefundStatus } from "../../services/order/types";
+import {
+  refundLabel,
+  type Order,
+  type OrderStatus,
+  type RefundStatus
+} from "../../services/order/types";
 
 const statusLabelMap: Record<OrderStatus, string> = {
   pendingPay: "待付款",
@@ -86,20 +90,14 @@ export const OrderDetailPage = () => {
     }
   };
 
-  const handleRefundDecision = async (decision: "approve" | "reject") => {
+  const handleRefundDecision = async (decision: "approve" | "reject" | "query" | "retry") => {
     if (!detail || !accessToken) return;
     setRefundSubmitting(true);
     try {
-      const action = decision === "approve" ? requestApproveRefund : requestRejectRefund;
-      const updated = await action(accessToken, detail.id);
+      const updated = await postRefundDecision(accessToken, detail.id, decision);
       setDetail(updated);
-      message.success(
-        decision === "reject"
-          ? "已驳回退款申请"
-          : updated.refundStatus === "approved"
-            ? "已退款"
-            : "退款处理中，请稍后核对"
-      );
+      if (updated.refundStatus === "pending") message.warning(refundLabel(updated));
+      else message.success(updated.refundStatus === "approved" ? "已退款" : "已驳回退款申请");
     } catch (error) {
       message.error(error instanceof Error ? error.message : "操作失败");
       loadDetail();
@@ -169,7 +167,7 @@ export const OrderDetailPage = () => {
                   {detail.refundStatus !== "none" ? (
                     <Tag color={refundStatusColorMap[detail.refundStatus]}>
                       {detail.refundProcessing
-                        ? "退款处理中"
+                        ? refundLabel(detail)
                         : refundStatusLabelMap[detail.refundStatus]}
                     </Tag>
                   ) : null}
@@ -206,21 +204,54 @@ export const OrderDetailPage = () => {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <Typography.Text className="text-amber-700">
                       {detail.refundProcessing
-                        ? "退款已发起，等待微信确认。结果不明时请核对原单。"
+                        ? detail.refundPhase === "insufficient"
+                          ? "微信商户余额不足，请财务补足后按原单重试。"
+                          : "请核对原退款单，微信确认成功前订单和关联收益保持冻结。"
                         : "用户已申请退款，微信确认退款成功后取消订单。"}
+                      {detail.refundProcessing && (
+                        <div>
+                          退款单 {detail.refundNo} · {Number(detail.paidAmount).toFixed(2)} 元{" "}
+                          {detail.refundError && " · " + detail.refundError}
+                          <div>
+                            {detail.refundNextAt
+                              ? "下次自动核对 " +
+                                new Date(detail.refundNextAt).toLocaleString("zh-CN", {
+                                  timeZone: "Asia/Shanghai"
+                                }) +
+                                "（北京时间）"
+                              : "已暂停自动处理，请人工核对"}
+                          </div>
+                        </div>
+                      )}
                     </Typography.Text>
-                    <Space>
-                      <Popconfirm
-                        title={detail.refundProcessing ? "核对原退款单" : "通过退款"}
-                        description="将查询或提交原单退款，确认继续？"
-                        okText="确认通过"
-                        cancelText="取消"
-                        onConfirm={() => void handleRefundDecision("approve")}
-                      >
-                        <Button type="primary" danger loading={refundSubmitting}>
-                          {detail.refundProcessing ? "核对退款" : "通过退款"}
+                    <Space wrap>
+                      {detail.refundProcessing && (
+                        <Button
+                          loading={refundSubmitting}
+                          onClick={() => void handleRefundDecision("query")}
+                        >
+                          查询退款状态
                         </Button>
-                      </Popconfirm>
+                      )}
+                      {(!detail.refundProcessing ||
+                        (!detail.refundAccepted &&
+                          ["insufficient", "missing", "unknown"].includes(
+                            detail.refundPhase ?? ""
+                          ))) && (
+                        <Popconfirm
+                          title={detail.refundProcessing ? "按原单重新退款？" : "通过退款？"}
+                          description="确认后将尝试原路退款，请先核对金额及商户余额。"
+                          okText="确认退款"
+                          cancelText="取消"
+                          onConfirm={() =>
+                            void handleRefundDecision(detail.refundProcessing ? "retry" : "approve")
+                          }
+                        >
+                          <Button type="primary" danger loading={refundSubmitting}>
+                            {detail.refundProcessing ? "重新退款" : "通过退款"}
+                          </Button>
+                        </Popconfirm>
+                      )}
                       <Button
                         disabled={detail.refundProcessing}
                         onClick={() => void handleRefundDecision("reject")}
@@ -303,7 +334,7 @@ export const OrderDetailPage = () => {
                     <Descriptions.Item label="支付方式">{detail.payMethod}</Descriptions.Item>
                     <Descriptions.Item label="退款状态">
                       {detail.refundProcessing
-                        ? "退款处理中"
+                        ? refundLabel(detail)
                         : refundStatusLabelMap[detail.refundStatus]}
                     </Descriptions.Item>
                     <Descriptions.Item label="下单时间">{detail.createdAt}</Descriptions.Item>

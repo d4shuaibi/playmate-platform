@@ -44,8 +44,20 @@ export class OrderController {
   }
 
   /**
-   * POST /api/orders/:id/refund/approve  通过退款申请（退款 + 取消订单）
+   * 核对原退款单状态，不发起退款。
    */
+  @Post(":id/refund/query")
+  @RequireAdminPermissions("order.write")
+  queryRefund(@Param("id") id: string) {
+    return this.orderService.approveRefundAdmin(id, "query");
+  }
+
+  @Post(":id/refund/retry")
+  @RequireAdminPermissions("order.write")
+  retryRefund(@Param("id") id: string) {
+    return this.orderService.approveRefundAdmin(id, "retry");
+  }
+
   @Post(":id/refund/approve")
   @RequireAdminPermissions("order.write")
   async approveRefund(@Param("id") id: string) {

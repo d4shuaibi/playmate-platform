@@ -22,10 +22,10 @@ import {
   requestOrders,
   requestUnassignOrder
 } from "../../services/order/api";
-import { type Order, type OrderStatus } from "../../services/order/types";
+import { refundLabel, type Order, type OrderStatus } from "../../services/order/types";
 import { requestDispatchWorkers, type DispatchWorker } from "../../services/order/api";
 
-type StatusFilter = "unassigned" | "complaints" | "all" | OrderStatus;
+type StatusFilter = "unassigned" | "refunds" | "complaints" | "all" | OrderStatus;
 
 const statusLabelMap: Record<OrderStatus, string> = {
   pendingPay: "待付款",
@@ -69,7 +69,9 @@ export const OrderManagementPage = () => {
   const currentQuery = useMemo(() => {
     return {
       keyword: keyword.trim(),
-      ...(statusFilter === "unassigned" || statusFilter === "complaints"
+      ...(statusFilter === "unassigned" ||
+      statusFilter === "complaints" ||
+      statusFilter === "refunds"
         ? { queue: statusFilter }
         : { status: statusFilter === "all" ? undefined : statusFilter })
     };
@@ -235,7 +237,14 @@ export const OrderManagementPage = () => {
       width: 120,
       render: (status: OrderStatus, row) => {
         if (row.paymentAlert) return <Tag color="error">{row.paymentAlert}</Tag>;
-        if (row.refundProcessing) return <Tag color="warning">退款处理中</Tag>;
+        if (row.refundProcessing)
+          return (
+            <Tag
+              color={row.refundPhase === "insufficient" || !row.refundNextAt ? "error" : "warning"}
+            >
+              {refundLabel(row)}
+            </Tag>
+          );
         if (row.refundStatus === "pending") return <Tag color="warning">退款待处理</Tag>;
         if (row.refundStatus === "approved") return <Tag color="error">已退款</Tag>;
         return (
@@ -361,6 +370,7 @@ export const OrderManagementPage = () => {
               options={[
                 { label: "全部", value: "all" },
                 { label: "待客服分配", value: "unassigned" },
+                { label: "退款跟进", value: "refunds" },
                 { label: "待处理投诉", value: "complaints" },
                 { label: "待付款", value: "pendingPay" },
                 { label: "待接单", value: "pendingTake" },

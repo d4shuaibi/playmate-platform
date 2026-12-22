@@ -282,6 +282,13 @@ model BizOrder {
   workerFeePct Int?
   buyerReadState String? @db.VarChar(48)
   refundNo String?
+  refundPhase String?
+  refundError String?
+  refundRetries Int @default(0)
+  refundNextAt DateTime?
+  refundLease String?
+  refundLeaseUntil DateTime?
+  @@index([refundStatus,refundNextAt])
   refundProviderId String?
   paymentAlert String?
   gameId String @default("")

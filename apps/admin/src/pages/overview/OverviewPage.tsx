@@ -1,6 +1,6 @@
 import type { ApiEnvelope } from "../../services/auth/types";
 import { useEffect, useState } from "react";
-import { Alert, Button, Spin, Tooltip } from "antd";
+import { InputNumber, Alert, Button, Spin, Tooltip } from "antd";
 import { ReloadOutlined, ArrowRightOutlined } from "@ant-design/icons";
 import { Link } from "react-router-dom";
 import { appEnv } from "../../config/env";
@@ -113,6 +113,8 @@ function Trend({ data }: { data: Data }) {
 }
 function Report({ data }: { data: Data }) {
   const { current: c, previous: p, totals: t } = data;
+  const [balance, setBalance] = useState<number | null>(null);
+  const gap = balance === null ? null : Math.max(0, Math.round((t.reserve - balance) * 100) / 100);
   const cards = [
     ["gross", "支付流水"],
     ["net", "净流水"],
@@ -226,11 +228,53 @@ function Report({ data }: { data: Data }) {
           </div>
           <div className="ov-caption">全店实时状态 · 不受日期筛选影响</div>
           <div className="ov-row">
-            待处理退款
+            待审核退款<b>{t.reviewRefunds} 单</b>
+          </div>
+          <div className="ov-row">
+            全部待退款
             <b>
               {t.pendingRefunds} 单 · {money(t.pendingAmount)}
             </b>
           </div>
+          <div className="ov-row">
+            余额不足
+            <b style={{ color: t.lowFunds ? "#bf3122" : undefined }}>
+              {t.lowFunds} 单 · {money(t.lowAmount)}
+            </b>
+          </div>
+          <div className="ov-row">
+            需人工核对（含重试已停止）<b>{t.manualRefunds} 单</b>
+          </div>
+          <div className="ov-row">
+            截至下个发放日待付打手（含逾期）<b>{money(t.payoutDue)}</b>
+          </div>
+          {(t.lowFunds > 0 || t.manualRefunds > 0) && (
+            <Alert
+              type="warning"
+              showIcon
+              message="请前往订单管理 → 退款跟进，核对原单并及时补款。"
+            />
+          )}
+          <div className="ov-row">
+            建议至少留存<b>{money(t.reserve)}</b>
+          </div>
+          <div className="ov-caption">
+            按未结单实付及全部待退款去重计算。另有近 365 天已结单金额 {money(t.completedExposure)}{" "}
+            可能发生售后。仅供核对，无法锁定微信商户资金。
+          </div>
+          <InputNumber
+            style={{ width: "100%" }}
+            min={0}
+            precision={2}
+            placeholder="手填微信可用于退款的余额（元）"
+            value={balance}
+            onChange={setBalance}
+          />
+          {gap !== null && (
+            <div className="ov-row">
+              按填写余额估算留存缺口<b>{money(gap)}</b>
+            </div>
+          )}
           <div className="ov-row">
             待派单<b>{t.unassigned} 单</b>
           </div>
