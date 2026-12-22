@@ -1,3 +1,4 @@
+import { publicResource } from "./public-resource";
 import { QueryParams } from "../utils/query-params";
 import { request } from "./http";
 import { apiPaths } from "./api-paths";
@@ -32,73 +33,42 @@ export type MiniProduct = {
   notices: MiniProductNotice[];
 };
 
-type MiniProductCard = Omit<MiniProduct, "rules" | "badges" | "notices" | "titleAccent">;
+export type MiniProductCard = Omit<MiniProduct, "rules" | "badges" | "notices" | "titleAccent">;
 
-let categoriesCache: MiniProductCategory[] | null = null;
-let categoriesTask: Promise<MiniProductCategory[]> | null = null;
-const productsCache = new Map<string, MiniProductCard[]>();
-const productsTasks = new Map<string, Promise<MiniProductCard[]>>();
+const categories = publicResource(
+  async () =>
+    (
+      await request<{ items: MiniProductCategory[] }>(apiPaths.miniProductCategories, {
+        skipAuth: true
+      })
+    ).data.items
+);
+export const peekMiniProductCategories = categories.peek;
+export const fetchMiniProductCategories = categories.get;
 
-const productCacheKey = (params?: { keyword?: string; categoryId?: string }) =>
-  `${params?.keyword?.trim() ?? ""}|${params?.categoryId?.trim() ?? ""}`;
-
-/** 首页已拉过的分类，供分类页首屏直接展示 */
-export const peekMiniProductCategories = () => categoriesCache;
-
-/** 首页已拉过的商品列表，供分类页首屏直接展示 */
-export const peekMiniProducts = (params?: { keyword?: string; categoryId?: string }) =>
-  productsCache.get(productCacheKey(params)) ?? null;
-
-const loadMiniProductCategories = () => {
-  if (categoriesTask) return categoriesTask;
-  categoriesTask = (async () => {
-    const res = await request<{ items: MiniProductCategory[]; total: number }>(
-      apiPaths.miniProductCategories,
+async function loadCards(params?: { keyword?: string; categoryId?: string }) {
+  const search = new QueryParams();
+  search.set("view", "card");
+  if (params?.keyword?.trim()) search.set("keyword", params.keyword.trim());
+  if (params?.categoryId?.trim()) search.set("categoryId", params.categoryId.trim());
+  const items: MiniProductCard[] = [];
+  for (let page = 1; ; page++) {
+    search.set("page", String(page));
+    const { data } = await request<{ items: MiniProductCard[]; total: number }>(
+      apiPaths.miniProducts + "?" + search.toString(),
       { skipAuth: true }
     );
-    categoriesCache = res.data.items;
-    return categoriesCache;
-  })().finally(() => {
-    categoriesTask = null;
-  });
-  return categoriesTask;
-};
-
-export const fetchMiniProductCategories = async () => loadMiniProductCategories();
-
-const loadMiniProducts = (params?: { keyword?: string; categoryId?: string }) => {
-  const key = productCacheKey(params);
-  const pending = productsTasks.get(key);
-  if (pending) return pending;
-
-  const task = (async () => {
-    const search = new QueryParams();
-    search.set("view", "card");
-    if (params?.keyword?.trim()) search.set("keyword", params.keyword.trim());
-    if (params?.categoryId?.trim()) search.set("categoryId", params.categoryId.trim());
-    const items: MiniProductCard[] = [];
-    for (let page = 1; ; page++) {
-      search.set("page", String(page));
-      const { data } = await request<{ items: MiniProductCard[]; total: number }>(
-        apiPaths.miniProducts + "?" + search.toString(),
-        { skipAuth: true }
-      );
-      items.push(...data.items);
-      if (!data.items.length || items.length >= data.total) {
-        productsCache.set(key, items);
-        return items;
-      }
+    items.push(...data.items);
+    if (!data.items.length || items.length >= data.total) {
+      return items;
     }
-  })().finally(() => {
-    productsTasks.delete(key);
-  });
-
-  productsTasks.set(key, task);
-  return task;
-};
-
-export const fetchMiniProducts = async (params?: { keyword?: string; categoryId?: string }) =>
-  loadMiniProducts(params);
+  }
+}
+// 完整目录加载完才发布，分类筛选不会漏掉后续分页中的商品。
+const catalog = publicResource(() => loadCards());
+export const peekMiniProducts = catalog.peek;
+export const fetchMiniProducts = (params?: { keyword?: string; categoryId?: string }) =>
+  params?.keyword?.trim() || params?.categoryId?.trim() ? loadCards(params) : catalog.get();
 
 export const fetchMiniProductDetail = async (id: string) => {
   const res = await request<MiniProduct>(`${apiPaths.miniProducts}/${encodeURIComponent(id)}`, {

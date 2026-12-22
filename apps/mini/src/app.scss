@@ -85,3 +85,64 @@ page {
   border-radius: 10px;
   margin-bottom: 10px;
 }
+
+.batchMore,
+.listSkeleton {
+  grid-column: 1/-1;
+  width: 100%;
+  box-sizing: border-box;
+}
+.batchMore {
+  text-align: center;
+  color: #d6c6ff;
+  padding: 16px;
+  font-size: 14px;
+}
+.listSkeleton {
+  display: grid;
+  gap: 12px;
+  padding: 8px 0;
+}
+.listSkeleton--grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.listSkeleton__row {
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  border-radius: 16px;
+  background: #1c1d22;
+}
+.listSkeleton__cover {
+  height: 72px;
+  width: 72px;
+  border-radius: 10px;
+  background: #292a30;
+}
+.listSkeleton__copy {
+  flex: 1;
+  padding: 12px;
+}
+.listSkeleton__copy > view {
+  height: 12px;
+  border-radius: 6px;
+  background: #313139;
+  width: 85%;
+}
+.listSkeleton__copy > view + view {
+  margin-top: 16px;
+  width: 50%;
+  background: #292a30;
+}
+.listSkeleton--grid .listSkeleton__row {
+  display: block;
+  padding: 0;
+}
+.listSkeleton--grid .listSkeleton__cover {
+  width: 100%;
+  height: 116px;
+}
+.roleHome {
+  background: #0b0c10;
+  min-height: 100vh;
+}

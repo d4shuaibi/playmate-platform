@@ -1,3 +1,4 @@
+import { ListSkeleton, useBatch } from "../../components/ListFeedback";
 import { View, Text, Input, Image, type ITouchEvent } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -139,23 +140,18 @@ const formatTabLabel = (tab: OrderTab, counts: MiniOrderTabCounts): string => {
   return `${tab.label} (${n})`;
 };
 
-const OrdersPage = () => {
-  const role = useTabBarSync();
-  const [activeTab, setActiveTab] = useState<OrderStatusKey>(
-    () => TAB_DEFS.find((t) => t.key === Taro.getCurrentInstance().router?.params.tab)?.key ?? "all"
-  );
-  const pendingOrdersTab = peekOrdersTabIntent();
-  const seededOrders =
-    !pendingOrdersTab || pendingOrdersTab === "all" ? peekDefaultMiniOrders() : null;
-  const [hasMore, setHasMore] = useState(() =>
-    seededOrders ? seededOrders.items.length < seededOrders.total : false
-  );
-  const [moreLoading, setMoreLoading] = useState(false);
-  const [keyword, setKeyword] = useState("");
-  const [orders, setOrders] = useState<MiniOrder[]>(() => seededOrders?.items ?? []);
-  const [counts, setCounts] = useState<MiniOrderTabCounts>(
-    () => seededOrders?.counts ?? EMPTY_COUNTS
-  );
+// 横滑只更新这一行，避免每个触摸事件重新生成订单卡片。
+function OrderTabs({
+  entry,
+  activeTab,
+  counts,
+  onSelect
+}: {
+  entry: { tab: OrderStatusKey };
+  activeTab: OrderStatusKey;
+  counts: MiniOrderTabCounts;
+  onSelect: (key: OrderStatusKey) => void;
+}) {
   // 微信刷新订单时可能重建滚动节点。把横向偏移保存在页面中，让重绘后的位置保持一致。
   const [offset, setOffset] = useState(0);
   const limit = useRef(0);
@@ -188,30 +184,123 @@ const OrdersPage = () => {
     });
   }, []);
   useEffect(() => {
-    if (role === "user") measureTabs();
-  }, [role, counts, measureTabs]);
+    target.current = entry.tab;
+    measureTabs();
+  }, [entry, measureTabs]);
+  useEffect(() => {
+    measureTabs();
+  }, [counts, measureTabs]);
 
+  return (
+    <View
+      className="ordersPage__tabs"
+      onTouchStart={(e) => {
+        drag.current = { x: (e as ITouchEvent).touches[0].clientX, left: offset, moved: false };
+      }}
+      onTouchMove={(e) => {
+        const delta = drag.current.x - (e as ITouchEvent).touches[0].clientX;
+        if (Math.abs(delta) > 5) drag.current.moved = true;
+        if (drag.current.moved)
+          setOffset(Math.max(0, Math.min(limit.current, drag.current.left + delta)));
+      }}
+    >
+      <View
+        className="ordersPage__tabsInner"
+        style={{ position: "relative", left: -offset + "px" }}
+      >
+        {TAB_DEFS.map((tab) => {
+          const isActive = tab.key === activeTab;
+          return (
+            <View
+              key={tab.key}
+              id={"order-tab-" + tab.key}
+              className={`ordersPage__tab ${isActive ? "ordersPage__tab--active" : ""}`}
+              onClick={() => {
+                if (!drag.current.moved && tab.key !== activeTab) {
+                  onSelect(tab.key);
+                }
+              }}
+              aria-label={`筛选：${tab.label}`}
+            >
+              <Text
+                className={`ordersPage__tabText ${isActive ? "ordersPage__tabText--active" : ""}`}
+              >
+                {formatTabLabel(tab, counts)}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+const OrdersPage = () => {
+  const role = useTabBarSync();
+  const [activeTab, setActiveTab] = useState<OrderStatusKey>(
+    () => TAB_DEFS.find((t) => t.key === Taro.getCurrentInstance().router?.params.tab)?.key ?? "all"
+  );
+  const [seededOrders] = useState(() =>
+    role === "user" && (peekOrdersTabIntent() ?? activeTab) === "all"
+      ? peekDefaultMiniOrders()
+      : null
+  );
+  const [hasMore, setHasMore] = useState(() =>
+    seededOrders ? seededOrders.items.length < seededOrders.total : false
+  );
+  const [moreLoading, setMoreLoading] = useState(false);
+  const [keyword, setKeyword] = useState("");
+  const [orders, setOrders] = useState<MiniOrder[]>(() => seededOrders?.items ?? []);
+  const [counts, setCounts] = useState<MiniOrderTabCounts>(
+    () => seededOrders?.counts ?? EMPTY_COUNTS
+  );
+  const [entry, setEntry] = useState(() => ({ tab: activeTab }));
   const [loading, setLoading] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const ordersRef = useRef<MiniOrder[]>(seededOrders?.items ?? []);
+  const [initialToken] = useState(() => getToken());
+  const owner = useRef(initialToken);
   const requestId = useRef(0);
   const skipDidShowOnceRef = useRef(true);
 
   const cards = useMemo(() => orders.map(mapOrderToCard), [orders]);
+  const batch = useBatch(JSON.stringify([activeTab, keyword]), cards.length);
 
+  const selectTab = (key: OrderStatusKey) => {
+    if (key === activeTab) return;
+    requestId.current++;
+    setLoading(Boolean(getToken()));
+    setMoreLoading(false);
+    ordersRef.current = [];
+    setOrders([]);
+    setHasMore(false);
+    setActiveTab(key);
+  };
   const loadOrders = useCallback(
     async (append = false) => {
       // 未登录时不调订单接口，直接拉起登录
-      if (!getToken()) {
+      const token = getToken();
+      const id = ++requestId.current;
+      if (owner.current !== token) {
+        owner.current = token;
+        ordersRef.current = [];
+        setOrders([]);
+        setCounts(EMPTY_COUNTS);
+        setHasMore(false);
+        append = false;
+      }
+      if (!token) {
+        setLoading(false);
+        setMoreLoading(false);
         setLoginOpen(true);
         return;
       }
-      const id = ++requestId.current;
+
       try {
         setMoreLoading(append);
         setLoading(!append && ordersRef.current.length === 0);
         await waitForOrderReads();
-        if (id !== requestId.current) return;
+        if (id !== requestId.current || token !== getToken()) return;
         const data =
           activeTab === "refundAfterSale"
             ? await fetchRefunds(keyword.trim())
@@ -221,7 +310,7 @@ const OrdersPage = () => {
                 page: append ? Math.floor(ordersRef.current.length / 50) + 1 : 1,
                 pageSize: 50
               });
-        if (id !== requestId.current) return;
+        if (id !== requestId.current || token !== getToken()) return;
         const merged = append ? [...ordersRef.current, ...data.items] : data.items;
         ordersRef.current = merged;
         setOrders(merged);
@@ -233,7 +322,7 @@ const OrdersPage = () => {
         );
         setCounts(data.counts);
       } catch (error: unknown) {
-        if (id !== requestId.current) return;
+        if (id !== requestId.current || token !== getToken()) return;
         void Taro.showToast({
           title: error instanceof Error ? error.message : "加载订单失败",
           icon: "none"
@@ -249,26 +338,22 @@ const OrdersPage = () => {
   );
 
   useEffect(() => {
-    const delayMs = keyword.trim() ? 400 : 0;
-    const timer = setTimeout(() => {
-      void loadOrders();
-    }, delayMs);
+    if (role !== "user") return;
+    const timer = keyword.trim() ? setTimeout(() => void loadOrders(), 400) : undefined;
+    if (timer === undefined) void loadOrders();
     return () => {
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
       requestId.current++;
     };
-  }, [loadOrders]);
+  }, [loadOrders, role]);
 
   useDidShow(() => {
+    if (role !== "user") return;
     const tab = consumeOrdersTabIntent();
     const nextTab = TAB_DEFS.find((item) => item.key === tab)?.key;
-    if (nextTab) target.current = nextTab;
-    measureTabs();
+    if (nextTab) setEntry({ tab: nextTab });
     if (nextTab && nextTab !== activeTab) {
-      ordersRef.current = [];
-      setOrders([]);
-      setHasMore(false);
-      setActiveTab(nextTab);
+      selectTab(nextTab);
       skipDidShowOnceRef.current = false;
       return;
     }
@@ -311,61 +396,14 @@ const OrdersPage = () => {
           </View>
         </View>
 
-        <View
-          className="ordersPage__tabs"
-          onTouchStart={(e) => {
-            drag.current = { x: (e as ITouchEvent).touches[0].clientX, left: offset, moved: false };
-          }}
-          onTouchMove={(e) => {
-            const delta = drag.current.x - (e as ITouchEvent).touches[0].clientX;
-            if (Math.abs(delta) > 5) drag.current.moved = true;
-            if (drag.current.moved)
-              setOffset(Math.max(0, Math.min(limit.current, drag.current.left + delta)));
-          }}
-        >
-          <View
-            className="ordersPage__tabsInner"
-            style={{ position: "relative", left: -offset + "px" }}
-          >
-            {TAB_DEFS.map((tab) => {
-              const isActive = tab.key === activeTab;
-              return (
-                <View
-                  key={tab.key}
-                  id={"order-tab-" + tab.key}
-                  className={`ordersPage__tab ${isActive ? "ordersPage__tab--active" : ""}`}
-                  onClick={() => {
-                    if (!drag.current.moved && tab.key !== activeTab) {
-                      ordersRef.current = [];
-                      setOrders([]);
-                      setHasMore(false);
-                      setActiveTab(tab.key);
-                    }
-                  }}
-                  aria-label={`筛选：${tab.label}`}
-                >
-                  <Text
-                    className={`ordersPage__tabText ${isActive ? "ordersPage__tabText--active" : ""}`}
-                  >
-                    {formatTabLabel(tab, counts)}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
-        </View>
-
+        <OrderTabs entry={entry} activeTab={activeTab} counts={counts} onSelect={selectTab} />
         {/* 保持分类栏的兄弟节点固定，加载和空态仅更新结果区内部。 */}
         <View className="ordersPage__results">
-          {loading ? (
-            <View className="ordersPage__empty">
-              <Text className="ordersPage__emptyText">加载中…</Text>
-            </View>
-          ) : null}
+          {loading ? <ListSkeleton /> : null}
 
           <View className="ordersPage__list">
             {!loading &&
-              cards.map((o) => (
+              cards.slice(0, batch.size).map((o) => (
                 <View
                   key={o.id}
                   className={`ordersPage__card ordersPage__card--${o.accent}`}
@@ -377,6 +415,7 @@ const OrdersPage = () => {
                       {o.coverImage ? (
                         <Image
                           className="ordersPage__coverImg"
+                          lazyLoad
                           src={o.coverImage}
                           mode="aspectFill"
                         />
@@ -417,7 +456,7 @@ const OrdersPage = () => {
                 </View>
               ))}
 
-            {!loading && hasMore && (
+            {!loading && batch.size >= cards.length && hasMore && (
               <View
                 className="ordersPage__empty"
                 onClick={() => {
@@ -429,6 +468,7 @@ const OrdersPage = () => {
                 </Text>
               </View>
             )}
+            {!loading && batch.footer}
             {!loading && cards.length === 0 ? (
               <View className="ordersPage__empty">
                 <Text className="ordersPage__emptyText">暂无订单，换个筛选项试试</Text>

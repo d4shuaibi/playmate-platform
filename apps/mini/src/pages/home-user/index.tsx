@@ -1,7 +1,8 @@
+import { ListSkeleton, useBatch } from "../../components/ListFeedback";
 import { QueryParams } from "../../utils/query-params";
 import { View, Text, Swiper, SwiperItem, ScrollView, Input, Image } from "@tarojs/components";
-import Taro from "@tarojs/taro";
-import React, { useEffect, useMemo, useState } from "react";
+import Taro, { useDidHide, useDidShow } from "@tarojs/taro";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./index.scss";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
 import { AppIconFont } from "../../components/icon-font/IconFont";
@@ -15,9 +16,18 @@ import { openAppPage } from "../../utils/tab-nav";
 import { useTabBarSync } from "../../hooks/useTabBarSync";
 import WorkerHomePage from "../home-worker/index";
 import { CustomerServicePage } from "../customer-service/index";
-import { prefetchUserTabData } from "../../utils/tab-prefetch";
-import { fetchMiniProductCategories, fetchMiniProducts } from "../../services/products";
+
 import {
+  fetchMiniProductCategories,
+  fetchMiniProducts,
+  peekMiniProducts,
+  peekMiniProductCategories,
+  type MiniProductCard,
+  type MiniProductCategory
+} from "../../services/products";
+import {
+  peekMiniBanners,
+  peekMiniNotices,
   fetchMiniBanners,
   fetchMiniNotices,
   MiniBanner,
@@ -45,121 +55,148 @@ type ServiceItem = {
 
 const DEFAULT_TABS: ServiceTab[] = [{ key: "all", label: "全部类型" }];
 
+const mapTabs = (cats: MiniProductCategory[]) => [
+  ...DEFAULT_TABS,
+  ...cats.map((c) => ({ key: c.id, label: c.name }))
+];
+const mapServices = (items: MiniProductCard[]): ServiceItem[] =>
+  items.map((item, index) => {
+    const coverClassName =
+      index % 4 === 0
+        ? "userHome__serviceCover--a"
+        : index % 4 === 1
+          ? "userHome__serviceCover--b"
+          : index % 4 === 2
+            ? "userHome__serviceCover--c"
+            : "userHome__serviceCover--d";
+    const resolvedImageUrl = item.heroImages?.[0] ?? item.imageUrl ?? "";
+    return {
+      id: item.id,
+      categoryKey: item.categoryId,
+      categoryName: item.categoryName,
+      title: item.name,
+      subtitle: item.descriptionLines?.[0] ?? item.stockText ?? "",
+      old:
+        item.originPrice && item.originPrice > item.price ? "¥" + item.originPrice.toFixed(2) : "",
+      amount: item.price,
+      sales: item.sales,
+      price: `¥${item.price.toFixed(2)}`,
+      coverClassName,
+      chip: item.soldOut ? "已售罄" : item.categoryName,
+      chipClassName: "userHome__coverChip--brand",
+      imageUrl: resolvedImageUrl
+    };
+  });
+function HomeBanners({
+  banners,
+  play,
+  openPage
+}: {
+  banners: MiniBanner[];
+  play: boolean;
+  openPage: (url?: string | null) => void;
+}) {
+  const [slide, setSlide] = useState(0);
+  // 循环轮播只挂载当前图片与前后相邻图片，保留所有滑块占位。
+  const near = (index: number) => {
+    const distance = Math.abs(index - (slide < banners.length ? slide : 0));
+    return distance <= 1 || distance === banners.length - 1;
+  };
+  return (
+    <Swiper
+      className="userHome__bannerSwiper"
+      onChange={(event) => setSlide(event.detail.current)}
+      indicatorDots
+      circular
+      autoplay={play && banners.length > 1}
+      interval={3500}
+      duration={500}
+      indicatorColor="rgba(255,255,255,0.30)"
+      indicatorActiveColor="#a78bfa"
+    >
+      {banners.map((banner, index) => (
+        <SwiperItem key={banner.id}>
+          <View className="userHome__banner" onClick={() => openPage(banner.linkUrl)}>
+            {banner.imageUrl && near(index) ? (
+              <Image className="userHome__bannerImage" src={banner.imageUrl} mode="aspectFill" />
+            ) : null}
+            <View className="userHome__bannerOverlay">
+              <Text className="userHome__bannerTitle">{banner.title}</Text>
+              <Text className="userHome__bannerSubTitle">{banner.subtitle}</Text>
+            </View>
+          </View>
+        </SwiperItem>
+      ))}
+    </Swiper>
+  );
+}
 const UserHomePage = () => {
   const role = useTabBarSync();
-  const [tabs, setTabs] = useState<ServiceTab[]>(DEFAULT_TABS);
+  const [tabs, setTabs] = useState<ServiceTab[]>(() => mapTabs(peekMiniProductCategories() ?? []));
   const [activeTypeKey, setActiveTypeKey] = useState<string>("all");
-  const [services, setServices] = useState<ServiceItem[]>([]);
+  const snapshot = useRef(peekMiniProducts());
+  const [services, setServices] = useState<ServiceItem[]>(() =>
+    mapServices(peekMiniProducts() ?? [])
+  );
   const [loginOpen, setLoginOpen] = useState(false);
   /** 搜索框草稿，确认后跳转分类页并带上 keyword / categoryId */
   const [searchDraft, setSearchDraft] = useState("");
-  const [banners, setBanners] = useState<MiniBanner[]>([]);
-  const [notices, setNotices] = useState<MiniNotice[]>([]);
+  const [banners, setBanners] = useState<MiniBanner[]>(() => peekMiniBanners() ?? []);
+  const [notices, setNotices] = useState<MiniNotice[]>(() => peekMiniNotices() ?? []);
   const [noticePanelOpen, setNoticePanelOpen] = useState(false);
   const [noticeFocusId, setNoticeFocusId] = useState<string | undefined>();
   const [guidePanelOpen, setGuidePanelOpen] = useState(false);
   const [customerPanelOpen, setCustomerPanelOpen] = useState(false);
 
-  useEffect(() => {
-    prefetchUserTabData();
-  }, []);
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        const categories = await fetchMiniProductCategories();
-        setTabs([
-          { key: "all", label: "全部类型" },
-          ...categories.map((c) => ({ key: c.id, label: c.name }))
-        ]);
-      } catch (error) {
-        console.error(
-          "[home] categories error:",
-          error instanceof Error ? error.message : JSON.stringify(error)
-        );
-        void Taro.showToast({
-          title: error instanceof Error ? error.message : "加载类型失败",
-          icon: "none"
-        });
-      }
-    })();
-  }, []);
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        const [bannersData, noticesData] = await Promise.all([
-          fetchMiniBanners(),
-          fetchMiniNotices()
-        ]);
-        setBanners(bannersData);
-        setNotices(noticesData);
-      } catch (error) {
-        console.error(
-          "[home] home content error:",
-          error instanceof Error ? error.message : JSON.stringify(error)
-        );
-      }
-    })();
-  }, []);
-
   const [retry, reload] = useState(0);
-  const [loadState, load] = useState("loading");
+  const [loadState, load] = useState(peekMiniProducts() ? "ready" : "loading");
+
+  const [shown, setShown] = useState(true);
+  useDidHide(() => setShown(false));
+  const play = shown && !guidePanelOpen && !noticePanelOpen;
+  useDidShow(() => {
+    setShown(true);
+    if (role === "user" && (!peekMiniProducts() || snapshot.current !== peekMiniProducts()))
+      reload((n) => n + 1);
+  });
   useEffect(() => {
+    if (role !== "user") return;
     let current = true;
-    load("loading");
-    setServices([]);
-    void (async () => {
-      try {
-        const items = await fetchMiniProducts({
-          categoryId: activeTypeKey === "all" ? undefined : activeTypeKey
-        });
+    // 各区独立更新，公告异常不影响轮播图和商品。
+    void fetchMiniProductCategories()
+      .then((items) => {
+        if (current) setTabs(mapTabs(items));
+      })
+      .catch(() => {
+        if (current) void Taro.showToast({ title: "分类加载失败", icon: "none" });
+      });
+    void fetchMiniBanners()
+      .then((items) => {
+        if (current) setBanners(items);
+      })
+      .catch(() => console.warn("轮播图加载失败"));
+    void fetchMiniNotices()
+      .then((items) => {
+        if (current) setNotices(items);
+      })
+      .catch(() => console.warn("公告加载失败"));
+    if (!peekMiniProducts()) load("loading");
+    void fetchMiniProducts()
+      .then((items) => {
         if (!current) return;
+        if (snapshot.current !== items) {
+          snapshot.current = items;
+          setServices(mapServices(items));
+        }
         load("ready");
-        setServices(
-          items.map((item, index) => {
-            const coverClassName =
-              index % 4 === 0
-                ? "userHome__serviceCover--a"
-                : index % 4 === 1
-                  ? "userHome__serviceCover--b"
-                  : index % 4 === 2
-                    ? "userHome__serviceCover--c"
-                    : "userHome__serviceCover--d";
-            const resolvedImageUrl = item.heroImages?.[0] ?? item.imageUrl ?? "";
-            return {
-              id: item.id,
-              categoryKey: item.categoryId,
-              categoryName: item.categoryName,
-              title: item.name,
-              subtitle: item.descriptionLines?.[0] ?? item.stockText ?? "",
-              old:
-                item.originPrice && item.originPrice > item.price
-                  ? "¥" + item.originPrice.toFixed(2)
-                  : "",
-              amount: item.price,
-              sales: item.sales,
-              price: `¥${item.price.toFixed(2)}`,
-              coverClassName,
-              chip: item.soldOut ? "已售罄" : item.categoryName,
-              chipClassName: "userHome__coverChip--brand",
-              imageUrl: resolvedImageUrl
-            };
-          })
-        );
-      } catch (error) {
-        if (!current) return;
-        load("error");
-        void Taro.showToast({
-          title: error instanceof Error ? error.message : "加载服务失败",
-          icon: "none"
-        });
-      }
-    })();
+      })
+      .catch(() => {
+        if (current) load("error");
+      });
     return () => {
       current = false;
     };
-  }, [activeTypeKey, retry]);
+  }, [role, retry]);
 
   const [sort, sortBy] = useState("综合");
   const visibleServices = useMemo(
@@ -177,6 +214,7 @@ const UserHomePage = () => {
         ),
     [activeTypeKey, services, sort]
   );
+  const batch = useBatch(JSON.stringify([activeTypeKey, sort]), visibleServices.length, true);
 
   const handleSelectTypeTab = (typeKey: string) => {
     setActiveTypeKey(typeKey);
@@ -240,7 +278,11 @@ const UserHomePage = () => {
     : notices;
 
   if (role === "worker") {
-    return <WorkerHomePage hideBar />;
+    return (
+      <View className="roleHome">
+        <WorkerHomePage hideBar />
+      </View>
+    );
   }
 
   return (
@@ -275,34 +317,7 @@ const UserHomePage = () => {
 
       <View className="userHome__content">
         <View className="userHome__header">
-          <Swiper
-            className="userHome__bannerSwiper"
-            indicatorDots
-            circular
-            autoplay
-            interval={3500}
-            duration={500}
-            indicatorColor="rgba(255,255,255,0.30)"
-            indicatorActiveColor="#a78bfa"
-          >
-            {banners.map((banner) => (
-              <SwiperItem key={banner.id}>
-                <View className="userHome__banner" onClick={() => openPage(banner.linkUrl)}>
-                  {banner.imageUrl ? (
-                    <Image
-                      className="userHome__bannerImage"
-                      src={banner.imageUrl}
-                      mode="aspectFill"
-                    />
-                  ) : null}
-                  <View className="userHome__bannerOverlay">
-                    <Text className="userHome__bannerTitle">{banner.title}</Text>
-                    <Text className="userHome__bannerSubTitle">{banner.subtitle}</Text>
-                  </View>
-                </View>
-              </SwiperItem>
-            ))}
-          </Swiper>
+          <HomeBanners banners={banners} play={play} openPage={openPage} />
 
           <View className="userHome__noticeBar">
             <Image src={noticeIcon} mode="aspectFit" className="userHome__noticeIcon" />
@@ -310,7 +325,7 @@ const UserHomePage = () => {
               className="userHome__noticeSwiper"
               circular
               vertical
-              autoplay
+              autoplay={play && notices.length > 1}
               interval={3000}
               duration={450}
             >
@@ -416,7 +431,7 @@ const UserHomePage = () => {
           })}
         </View>
         <View className="userHome__cardGrid">
-          {visibleServices.map((service) => (
+          {visibleServices.slice(0, batch.size).map((service, index) => (
             <View
               key={service.id}
               className="userHome__serviceCard"
@@ -427,6 +442,7 @@ const UserHomePage = () => {
                 {service.imageUrl ? (
                   <Image
                     className="userHome__serviceImage"
+                    lazyLoad={index >= 4}
                     src={service.imageUrl}
                     onError={() =>
                       setServices((list) =>
@@ -453,7 +469,10 @@ const UserHomePage = () => {
               </View>
             </View>
           ))}
-          {visibleServices.length === 0 ? (
+          {batch.footer}
+          {visibleServices.length === 0 && loadState === "loading" ? (
+            <ListSkeleton grid={true} />
+          ) : visibleServices.length === 0 ? (
             <View className="userHome__emptyState">
               <Text
                 className="userHome__emptyStateText"

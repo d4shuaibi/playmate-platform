@@ -3,20 +3,19 @@ import Taro, { useDidShow, useReady } from "@tarojs/taro";
 import { getRole, subscribeRoleChange, type AppRole } from "../utils/role";
 import { preloadNextWebview } from "../utils/tab-prefetch";
 
+// 多个缓存页会同时收到身份变化。相同身份只更新一次，失败时允许下一次显示重试。
+let synced: AppRole | undefined;
+let generation = 0;
 const syncNativeTabBar = (role: AppRole) => {
+  if (synced === role) return;
+  synced = role;
+  const id = ++generation;
   const labels = role === "worker" ? ["工作台", "收益"] : ["首页", "分类"];
-  labels.forEach((text, index) => {
-    try {
-      void Promise.resolve(Taro.setTabBarItem({ index, text })).catch(() => undefined);
-    } catch {
-      // Retry on page ready or next show.
+  void Promise.all(labels.map(async (text, index) => Taro.setTabBarItem({ index, text }))).catch(
+    () => {
+      if (id === generation) synced = undefined;
     }
-  });
-  try {
-    void Promise.resolve(Taro.showTabBar({ animation: false })).catch(() => undefined);
-  } catch {
-    /* 同上 */
-  }
+  );
 };
 
 /** 四个主入口页共用原生 tabBar；身份变化时同步内容和文案。 */

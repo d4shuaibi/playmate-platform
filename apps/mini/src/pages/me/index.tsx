@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, Image, Button, Form, Input } from "@tarojs/components";
+import { View, Text, Image, Button, Form, Input } from "@tarojs/components";
 import type { BaseEventOrig } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import { useCallback, useRef, useState } from "react";
@@ -119,13 +119,16 @@ const MePage = () => {
     });
   };
 
+  const [checkingWorker, setCheckingWorker] = useState(false);
   const handleSwitchToWorker = () => {
+    if (checkingWorker) return;
     if (!getToken()) {
       setLoginOpen(true);
       return;
     }
     void (async () => {
       try {
+        setCheckingWorker(true);
         const progress = await fetchWorkerJoinProgress();
         if (progress?.status === "approved") {
           await openRoleHome("worker");
@@ -158,6 +161,8 @@ const MePage = () => {
           title: error instanceof Error ? error.message : "检查权限失败",
           icon: "none"
         });
+      } finally {
+        setCheckingWorker(false);
       }
     })();
   };
@@ -283,7 +288,7 @@ const MePage = () => {
 
   return (
     <View className="mePage">
-      <ScrollView className="mePage__scroll" scrollY enhanced showScrollbar={false}>
+      <View className="mePage__scroll">
         <View className="mePage__profileCard">
           <View className="mePage__avatarWrap">
             {loggedIn ? (
@@ -385,7 +390,7 @@ const MePage = () => {
             className={`mePage__switchBtn ${role === "worker" ? "mePage__switchBtn--activeWorker" : ""}`}
             onClick={handleSwitchToWorker}
           >
-            <Text className="mePage__switchText">我是打手</Text>
+            <Text className="mePage__switchText">{checkingWorker ? "验证中…" : "我是打手"}</Text>
           </View>
         </View>
 
@@ -464,7 +469,7 @@ const MePage = () => {
             </View>
           </View>
         ) : null}
-      </ScrollView>
+      </View>
 
       {joinPanel || customerPanelOpen ? null : <ContactSupportFab from="me" role={role} />}
 

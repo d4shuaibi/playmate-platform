@@ -1,3 +1,4 @@
+import { ListSkeleton, useBatch } from "../../components/ListFeedback";
 import { View, Text, ScrollView } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -107,26 +108,48 @@ const WorkerOrdersPage = ({ hideBar = false }: { hideBar?: boolean }) => {
   const skipDidShowOnceRef = useRef(true);
 
   const cards = useMemo(() => orders.map(mapToCard), [orders]);
+  const batch = useBatch(workerActiveTab, cards.length);
 
-  const loadOrders = useCallback(async () => {
-    try {
-      setLoading(true);
-      const data = await fetchWorkerOrders({
-        bucket: workerActiveTab,
-        page: 1,
-        pageSize: 50
-      });
-      setOrders(data.items);
-      setCounts(data.counts);
-    } catch (error: unknown) {
-      void Taro.showToast({
-        title: error instanceof Error ? error.message : "加载失败",
-        icon: "none"
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [workerActiveTab]);
+  const latest = useRef(0);
+  const [nextPage, setNextPage] = useState<number | null>(null);
+  const [appending, setAppending] = useState(false);
+
+  const loadOrders = useCallback(
+    async (page = 1) => {
+      const id = ++latest.current;
+      try {
+        setLoading(page === 1);
+        setAppending(page > 1);
+        const data = await fetchWorkerOrders({
+          bucket: workerActiveTab,
+          page,
+          pageSize: 50
+        });
+        if (id !== latest.current) return;
+        setOrders((previous) =>
+          page === 1
+            ? data.items
+            : Array.from(
+                new Map([...previous, ...data.items].map((item) => [item.id, item])).values()
+              )
+        );
+        setNextPage(data.items.length > 0 && page * 50 < data.total ? page + 1 : null);
+        setCounts(data.counts);
+      } catch (error: unknown) {
+        if (id !== latest.current) return;
+        void Taro.showToast({
+          title: error instanceof Error ? error.message : "加载失败",
+          icon: "none"
+        });
+      } finally {
+        if (id === latest.current) {
+          setLoading(false);
+          setAppending(false);
+        }
+      }
+    },
+    [workerActiveTab]
+  );
 
   useEffect(() => {
     void loadOrders();
@@ -163,7 +186,15 @@ const WorkerOrdersPage = ({ hideBar = false }: { hideBar?: boolean }) => {
                   <View
                     key={tab.key}
                     className={`ordersWorker__tab ${isActive ? "ordersWorker__tab--active" : ""}`}
-                    onClick={() => setWorkerActiveTab(tab.key)}
+                    onClick={() => {
+                      if (!isActive) {
+                        latest.current++;
+                        setOrders([]);
+                        setNextPage(null);
+                        setLoading(true);
+                        setWorkerActiveTab(tab.key);
+                      }
+                    }}
                     aria-label={`筛选${tab.label}订单`}
                   >
                     <Text
@@ -177,15 +208,11 @@ const WorkerOrdersPage = ({ hideBar = false }: { hideBar?: boolean }) => {
             </View>
           </ScrollView>
 
-          {loading ? (
-            <View className="ordersWorker__empty">
-              <Text className="ordersWorker__emptyText">加载中…</Text>
-            </View>
-          ) : null}
+          {loading ? <ListSkeleton /> : null}
 
           <View className="ordersWorker__list">
             {!loading &&
-              cards.map((order) => (
+              cards.slice(0, batch.size).map((order) => (
                 <View
                   key={order.id}
                   className={`ordersWorker__card ${order.isCompleted ? "ordersWorker__card--completed" : ""}`}
@@ -234,6 +261,17 @@ const WorkerOrdersPage = ({ hideBar = false }: { hideBar?: boolean }) => {
                 </View>
               ))}
 
+            {!loading && batch.footer}
+            {!loading && batch.size >= cards.length && nextPage !== null && (
+              <View
+                className="batchMore"
+                onClick={() => {
+                  if (!appending) void loadOrders(nextPage);
+                }}
+              >
+                {appending ? "加载中…" : "加载更多"}
+              </View>
+            )}
             {!loading && cards.length === 0 ? (
               <View className="ordersWorker__empty">
                 <Text className="ordersWorker__emptyText">暂无订单</Text>

@@ -133,19 +133,24 @@ const loadMiniOrders = async (params?: FetchMiniOrdersParams): Promise<MiniOrder
     );
     const counts = res.data.counts ?? EMPTY_TAB_COUNTS;
     const page = { items: res.data.items ?? [], total: res.data.total ?? 0, counts };
-    if (isDefaultOrdersQuery(params) && token) {
-      defaultOrdersCache = page;
-      defaultOrdersToken = token;
-    }
+
     return page;
   })();
 
   if (isDefaultOrdersQuery(params)) {
+    if (defaultOrdersToken !== token) defaultOrdersCache = null;
     defaultOrdersToken = token;
-    defaultOrdersTask = task.finally(() => {
-      defaultOrdersTask = null;
-    });
-    return defaultOrdersTask;
+    const running = task
+      .then((page) => {
+        if (defaultOrdersTask === running && token && getToken() === token)
+          defaultOrdersCache = page;
+        return page;
+      })
+      .finally(() => {
+        if (defaultOrdersTask === running) defaultOrdersTask = null;
+      });
+    defaultOrdersTask = running;
+    return running;
   }
 
   return task;

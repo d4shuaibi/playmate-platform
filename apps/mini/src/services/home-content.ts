@@ -1,3 +1,4 @@
+import { publicResource } from "./public-resource";
 import { request } from "./http";
 import { apiPaths } from "./api-paths";
 
@@ -17,31 +18,14 @@ export type MiniNotice = {
   sortOrder: number;
 };
 
-export const fetchMiniBanners = async () => {
-  const res = await request<{ items: MiniBanner[]; total: number }>(apiPaths.miniBanners, {
-    skipAuth: true
-  });
-  return res.data.items;
-};
-
-let noticesCache: MiniNotice[] | null = null;
-let noticesTask: Promise<MiniNotice[]> | null = null;
-
-/** 首页已拉过的公告，供公告页首屏直接展示 */
-export const peekMiniNotices = () => noticesCache;
-
-export const fetchMiniNotices = async () => {
-  if (noticesTask) return noticesTask;
-
-  noticesTask = (async () => {
-    const res = await request<{ items: MiniNotice[]; total: number }>(apiPaths.miniNotices, {
-      skipAuth: true
-    });
-    noticesCache = res.data.items;
-    return noticesCache;
-  })().finally(() => {
-    noticesTask = null;
-  });
-
-  return noticesTask;
-};
+function contentList<T>(path: string) {
+  return publicResource(
+    async () => (await request<{ items: T[] }>(path, { skipAuth: true })).data.items
+  );
+}
+const banners = contentList<MiniBanner>(apiPaths.miniBanners);
+const notices = contentList<MiniNotice>(apiPaths.miniNotices);
+export const fetchMiniBanners = banners.get;
+export const peekMiniBanners = banners.peek;
+export const fetchMiniNotices = notices.get;
+export const peekMiniNotices = notices.peek;
