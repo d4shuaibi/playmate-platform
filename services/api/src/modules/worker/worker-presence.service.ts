@@ -17,7 +17,7 @@ export class WorkerPresenceService {
 
   public async setMode(userId: string, mode: WorkerPresenceMode): Promise<WorkerPresenceMode> {
     await this.prisma.workerAccount.update({
-      where: { userId },
+      where: { userId, status: "active", joinStatus: "approved" },
       data: { presenceMode: mode }
     });
     return mode;

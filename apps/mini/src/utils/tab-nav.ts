@@ -1,3 +1,4 @@
+import { checkWorkerAccess } from "../services/worker-access";
 import Taro from "@tarojs/taro";
 import { getRole, getToken, setRole, setWorkerPermission, type AppRole } from "./role";
 
@@ -80,7 +81,10 @@ export const resolveTabPath = (url: string) => {
 /** 切换老板/打手身份后进入对应首页，并同步原生底栏。 */
 export const openRoleHome = async (role: AppRole) => {
   const previous = getRole();
-  if (role === "worker" && !getToken()) throw new Error("Login required");
+  if (role === "worker") {
+    if (!getToken()) throw new Error("请先登录");
+    await checkWorkerAccess();
+  }
   setRole(role);
   try {
     await Taro.switchTab({ url: "/pages/home-user/index" });

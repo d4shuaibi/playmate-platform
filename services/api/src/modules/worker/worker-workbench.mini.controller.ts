@@ -32,6 +32,11 @@ export class WorkerWorkbenchMiniController {
     private readonly presenceService: WorkerPresenceService
   ) {}
 
+  @Get("access")
+  access() {
+    return { code: 0, message: "ok", data: { allowed: true } };
+  }
+
   /**
    * GET /api/worker/workbench
    */

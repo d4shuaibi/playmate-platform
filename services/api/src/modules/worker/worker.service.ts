@@ -515,6 +515,7 @@ export class WorkerService {
         where: { id: input.id },
         data: {
           status: op,
+          ...(input.status === "disabled" ? { presenceMode: "rest" } : {}),
           updatedAt: new Date()
         }
       }),
@@ -522,12 +523,8 @@ export class WorkerService {
       this.prisma.user.update({
         where: { id: account.userId },
         data: { role: input.status === "active" ? UserRole.WORKER : UserRole.USER }
-      }),
-      // 吊销旧 refresh token，迫使重新登录，确保新 access token 携带正确 role
-      this.prisma.refreshToken.updateMany({
-        where: { userId: account.userId, revokedAt: null },
-        data: { revokedAt: new Date() }
       })
+      // 保留老板端登录。刷新时从 User 重新读取角色，旧访问令牌也受实时守卫限制。
     ]);
     return { code: 0, message: "ok", data: { success: true } };
   }

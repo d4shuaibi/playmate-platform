@@ -48,6 +48,7 @@ export const apiPaths = {
   miniOrders: "/api/mini/orders",
 
   /** GET 打手工作台汇总；PATCH body `{ mode: online | rest }` */
+  workerAccess: "/api/worker/access",
   workerWorkbench: "/api/worker/workbench",
   workerPresence: "/api/worker/presence",
   /** GET 打手订单；详情 `/orders/:id`；接单 POST `/orders/:id/start`；完成 POST `/orders/:id/complete` */

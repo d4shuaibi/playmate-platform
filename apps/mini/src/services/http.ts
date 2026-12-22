@@ -1,7 +1,7 @@
 import Taro from "@tarojs/taro";
 import { miniEnv } from "../config/env";
 import { apiPaths } from "./api-paths";
-import { setRole } from "../utils/role";
+import { getRole, setRole, setWorkerPermission } from "../utils/role";
 import {
   clearStoredSession,
   getRefreshToken,
@@ -178,6 +178,26 @@ export const request = async <TData>(
     options.body
   );
 
+  // 禁用是业务拒绝，不要刷新凭证或注销老板账号。忽略其他会话迟到的拒绝。
+  if (
+    response.statusCode === 403 &&
+    response.data?.code === 40301 &&
+    path.startsWith("/api/worker/")
+  ) {
+    const message = response.data.message || "当前账号暂无打手权限";
+    if (token && getToken() === token) {
+      setWorkerPermission(false);
+      if (getRole() === "worker") {
+        setRole("user");
+        const url = "/pages/home-user/index";
+        void Taro.switchTab({ url })
+          .catch(() => Taro.reLaunch({ url }))
+          .catch(() => undefined);
+        void Taro.showToast({ title: message, icon: "none", duration: 3000 });
+      }
+    }
+    throw new Error(message);
+  }
   // 401/403 先尝试刷新 token 后重试一次：
   // - 401：access token 过期
   // - 403：token 里的 role 过时（如审核通过后 role 从 user 升为 worker，旧 token 还是 user）

@@ -1,10 +1,21 @@
-import { PropsWithChildren } from "react";
-import Taro, { useLaunch } from "@tarojs/taro";
+import { watchWorkerAccess } from "./services/worker-access";
+import { PropsWithChildren, useRef, useEffect } from "react";
+import Taro, { useLaunch, useDidShow, useDidHide } from "@tarojs/taro";
 import { setRole } from "./utils/role";
 import { prefetchUserTabData } from "./utils/tab-prefetch";
 import "./app.scss";
 
 const App = ({ children }: PropsWithChildren) => {
+  const stop = useRef<(() => void) | null>(null);
+  useDidShow(() => {
+    stop.current?.();
+    stop.current = watchWorkerAccess();
+  });
+  useDidHide(() => {
+    stop.current?.();
+    stop.current = null;
+  });
+  useEffect(() => () => stop.current?.(), []);
   useLaunch((options) => {
     // 每次进入小程序默认回到用户端。
     setRole("user");

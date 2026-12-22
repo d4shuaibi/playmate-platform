@@ -197,8 +197,11 @@ const WorkerJoinProgressPage = ({
       void (async () => {
         try {
           await openRoleHome("worker");
-        } catch {
-          void Taro.showToast({ title: "切换失败，请重试", icon: "none" });
+        } catch (error) {
+          void Taro.showToast({
+            title: error instanceof Error ? error.message : "切换失败，请重试",
+            icon: "none"
+          });
         }
       })();
       return;

@@ -225,7 +225,7 @@ export const WorkerManagementPage = () => {
         message.success("已启用");
       } else {
         await requestDisableWorker(accessToken, row.id);
-        message.success("已禁用");
+        message.success("打手已禁用，已有订单不会自动取消，请检查并处理未完成订单", 6);
       }
       loadData();
     } catch (error) {

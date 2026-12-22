@@ -61,6 +61,9 @@ const STATIC_MENUS: MenuItem[] = [{ key: "join", iconSrc: joinIcon, label: "打�
 const formatBalanceText = (amount: number): string =>
   `¥${amount.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+const NICKNAME_LIMIT = 24;
+// 与后端一致，去掉首尾空白后计算长度。
+const nicknameLength = (value: string) => value.trim().length;
 const MePage = () => {
   const role = useTabBarSync();
   const [loggedIn, setLoggedIn] = useState(() => Boolean(getToken()));
@@ -68,6 +71,7 @@ const MePage = () => {
   const [meData, setMeData] = useState<MiniMePayload | null>(() =>
     getToken() ? peekMiniMe() : null
   );
+  const [draftLength, setDraftLength] = useState(0);
   const [editingNickname, setEditingNickname] = useState(false);
   const [savingNickname, setSavingNickname] = useState(false);
   const [avatarFailure, setAvatarFailure] = useState<{ url: string; src: string } | null>(null);
@@ -243,14 +247,19 @@ const MePage = () => {
 
   const handleStartEditNickname = () => {
     if (!loggedIn) return;
+    setDraftLength(nicknameLength(nickname));
     setEditingNickname(true);
   };
 
   const saveNickname = async (value: string) => {
     if (savingNickname || !loggedIn) return;
     const next = value.trim();
-    if (!next || next.length > 24) {
-      void Taro.showToast({ title: "昵称需为 1~24 个字符", icon: "none" });
+    if (!next || next.length > NICKNAME_LIMIT) {
+      setDraftLength(next.length);
+      void Taro.showToast({
+        title: next ? `昵称最多 ${NICKNAME_LIMIT} 个字符` : "昵称不能为空",
+        icon: "none"
+      });
       return;
     }
     if (next === meData?.nickname) {
@@ -335,9 +344,24 @@ const MePage = () => {
                   focus
                   disabled={savingNickname}
                   placeholder="输入或选择微信昵称"
-                  maxlength={24}
+                  maxlength={-1}
+                  onInput={(e) => setDraftLength(nicknameLength(e.detail.value ?? ""))}
+                  onBlur={(e) => setDraftLength(nicknameLength(e.detail.value ?? ""))}
                   confirmType="done"
                 />
+                <Text
+                  className={
+                    draftLength > NICKNAME_LIMIT
+                      ? "mePage__nicknameHint mePage__nicknameHint--error"
+                      : "mePage__nicknameHint"
+                  }
+                >
+                  {draftLength > NICKNAME_LIMIT
+                    ? `最多 ${NICKNAME_LIMIT} 个字符，已超出 ${draftLength - NICKNAME_LIMIT} 个`
+                    : draftLength === NICKNAME_LIMIT
+                      ? `已达 ${NICKNAME_LIMIT} 个字符上限`
+                      : `${draftLength}/${NICKNAME_LIMIT}`}
+                </Text>
                 <View className="mePage__editActions">
                   <Button
                     className="mePage__editButton"
