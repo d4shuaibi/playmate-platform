@@ -135,7 +135,6 @@ const mapOrderToCard = (order: MiniOrder): OrderCard => {
 
 /** Tab 文案带上数量 */
 const formatTabLabel = (tab: OrderTab, counts: MiniOrderTabCounts): string => {
-  if (tab.key === "refundAfterSale") return tab.label;
   if (tab.key === "all") return `${tab.label} (${counts.all})`;
   const n = counts[tab.key];
   return `${tab.label} (${n})`;

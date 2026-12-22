@@ -14,6 +14,11 @@ const AgreementPage = () => {
       <Text className="agreementPage__paragraph">
         本说明适用于澜动电竞小程序向您提供的陪玩/代练信息展示与下单相关服务。在您使用本小程序前，请仔细阅读各条款；涉及敏感个人信息处理时，我们将在具体场景再次征得您的同意。
       </Text>
+      <Text className="agreementPage__subtitle">年龄要求</Text>
+      <Text className="agreementPage__paragraph">
+        本服务仅向年满 18 周岁的用户提供。未满 18
+        周岁的用户请勿注册、下单或支付。您进入小程序并继续使用，即表示确认本人已满 18 周岁。
+      </Text>
       <Text className="agreementPage__subtitle">1. 账号注册与登录</Text>
       <Text className="agreementPage__paragraph">
         为履行网络实名制相关要求，在您注册或登录时，我们可能需要收集您的手机号码、微信 OpenID

@@ -4,6 +4,7 @@ import Taro, { useLaunch, useDidShow, useDidHide } from "@tarojs/taro";
 import { setRole } from "./utils/role";
 import { prefetchUserTabData } from "./utils/tab-prefetch";
 import { applyDarkWindowBackground } from "./utils/tab-nav";
+import { AgeGate } from "./components/age-gate/AgeGate";
 import "./app.scss";
 
 const App = ({ children }: PropsWithChildren) => {
@@ -39,7 +40,12 @@ const App = ({ children }: PropsWithChildren) => {
     }
   });
 
-  return children;
+  return (
+    <>
+      {children}
+      <AgeGate />
+    </>
+  );
 };
 
 export default App;

@@ -1,0 +1,136 @@
+.ageGate {
+  position: fixed;
+  inset: 0;
+  z-index: 12000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+.ageGate--doc {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  background: #0b0c10;
+}
+
+.ageGate__mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.ageGate__card {
+  position: relative;
+  width: 100%;
+  padding: 24px 18px 16px;
+  box-sizing: border-box;
+  border-radius: 18px;
+  background: #16181d;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ageGate__brand {
+  display: block;
+  text-align: center;
+  font-size: 13px;
+  letter-spacing: 2px;
+  color: #c4b5fd;
+}
+
+.ageGate__title {
+  display: block;
+  margin-top: 14px;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 800;
+  color: #f5f3ff;
+}
+
+.ageGate__copy {
+  display: block;
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.7;
+  text-align: center;
+  color: rgba(229, 231, 235, 0.72);
+}
+
+.ageGate__checkRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  background: rgba(167, 139, 250, 0.08);
+}
+
+.ageGate__checkText {
+  flex: 1;
+  font-size: 13px;
+  line-height: 1.6;
+  color: rgba(229, 231, 235, 0.86);
+}
+
+.ageGate__link {
+  color: #c4b5fd;
+}
+
+.ageGate__enter {
+  margin-top: 16px;
+  height: 46px;
+  border-radius: 23px;
+  background: linear-gradient(90deg, #c4b5fd, #7c3aed);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ageGate__enterText {
+  font-size: 16px;
+  font-weight: 800;
+  color: #0b0c10;
+}
+
+.ageGate__exit {
+  display: block;
+  margin-top: 12px;
+  text-align: center;
+  font-size: 13px;
+  color: rgba(156, 163, 175, 0.9);
+}
+
+.ageGate__docBar {
+  flex-shrink: 0;
+  height: 48px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  position: relative;
+  background: #0b0c10;
+}
+
+.ageGate__docBack {
+  min-width: 48px;
+  font-size: 14px;
+  color: #e5e7eb;
+}
+
+.ageGate__docTitle {
+  position: absolute;
+  left: 56px;
+  right: 56px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: #f3f4f6;
+}
+
+.ageGate--doc .agreementPage {
+  flex: 1;
+  height: 0;
+  min-height: 0;
+}

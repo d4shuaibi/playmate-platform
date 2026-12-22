@@ -225,6 +225,13 @@ const OrderDetailPage = () => {
   /** 微信支付：服务端 JSAPI 下单 + 小程序 requestPayment（见微信支付商户文档） */
   const handleWechatPay = async () => {
     if (!detail || detail.status !== "pendingPay") return;
+    const confirmed = await Taro.showModal({
+      title: "支付确认",
+      content: "未满18周岁禁止下单。继续支付即表示您确认本人已满18周岁。",
+      confirmText: "确认支付",
+      cancelText: "取消"
+    });
+    if (!confirmed.confirm) return;
     try {
       const prepay = await requestMiniWechatPrepay(detail.id);
       if (prepay.mockPaid) {
