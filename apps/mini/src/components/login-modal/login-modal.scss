@@ -53,10 +53,21 @@
   color: rgba(255, 255, 255, 0.55);
 }
 
+.loginModal__ageTip {
+  display: block;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.1);
+}
+
 .loginModal__checkRow {
   display: flex;
   flex-direction: row;
-  align-items: center;
+  align-items: flex-start;
   margin-top: 16px;
 }
 

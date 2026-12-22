@@ -63,9 +63,14 @@ export const LoginModal = (props: LoginModalProps) => {
     void navigateToPage("/pages/agreement/index");
   };
 
+  const handleNeedAgreement = () => {
+    void Taro.showToast({ title: "请先勾选协议并确认已满18周岁", icon: "none" });
+  };
+
   const handleGetPhoneNumber = async (e: { detail: { code?: string; errMsg?: string } }) => {
     if (!isAgreementChecked) {
-      setIsAgreementChecked(true);
+      handleNeedAgreement();
+      return;
     }
 
     const phoneCode = e.detail?.code;
@@ -111,6 +116,9 @@ export const LoginModal = (props: LoginModalProps) => {
           <Text className="loginModal__tip">
             登录仅支持手机号验证：勾选协议后点击下方按钮授权，新用户将自动注册。
           </Text>
+          <Text className="loginModal__ageTip">
+            未满18周岁禁止下单，登录即表示您确认本人已满18周岁。
+          </Text>
 
           <View className="loginModal__checkRow">
             <CheckboxGroup
@@ -124,7 +132,7 @@ export const LoginModal = (props: LoginModalProps) => {
               />
             </CheckboxGroup>
             <Text className="loginModal__checkLabel" onClick={handleToggleAgreement}>
-              我已阅读并同意上述协议
+              我已阅读并同意上述协议，并确认本人已满18周岁
             </Text>
           </View>
         </View>
@@ -133,15 +141,24 @@ export const LoginModal = (props: LoginModalProps) => {
           <Button className="loginModal__btn loginModal__btn--ghost" onClick={onClose}>
             不同意
           </Button>
-          <Button
-            className="loginModal__btn loginModal__btn--primary"
-            openType="getPhoneNumber"
-            loading={isSubmitting}
-            disabled={isSubmitting}
-            onGetPhoneNumber={(e) => void handleGetPhoneNumber(e)}
-          >
-            授权手机号登录
-          </Button>
+          {isAgreementChecked ? (
+            <Button
+              className="loginModal__btn loginModal__btn--primary"
+              openType="getPhoneNumber"
+              loading={isSubmitting}
+              disabled={isSubmitting}
+              onGetPhoneNumber={(e) => void handleGetPhoneNumber(e)}
+            >
+              授权手机号登录
+            </Button>
+          ) : (
+            <Button
+              className="loginModal__btn loginModal__btn--primary"
+              onClick={handleNeedAgreement}
+            >
+              授权手机号登录
+            </Button>
+          )}
         </View>
       </View>
     </View>
