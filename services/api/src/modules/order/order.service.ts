@@ -30,7 +30,7 @@ import {
   WorkerOrderTabCounts
 } from "./order.types";
 import type { MiniProgramPaymentParams } from "./wechat-pay.service";
-import { WechatPayService } from "./wechat-pay.service";
+import { RefundApiError, WechatPayService } from "./wechat-pay.service";
 
 type ApiEnvelope<T> =
   | { code: 0; message: string; data: T }
@@ -904,8 +904,16 @@ export class OrderService {
           });
         }
       }
-    } catch {
-      this.logger.error("退款结果未知，请查单 " + row.id);
+    } catch (error) {
+      const detail =
+        error instanceof RefundApiError
+          ? error.message
+          : error instanceof Error && error.name === "TimeoutError"
+            ? "微信退款请求超时"
+            : "退款结果未知";
+      this.logger.error(detail + " 订单 " + row.id + " 退款单 " + outRefundNo);
+      if (error instanceof RefundApiError)
+        return { code: 502, message: detail + "，请核对原退款单", data: null };
       return { code: 502, message: "退款结果未确认，请刷新后核对原退款单", data: null };
     }
     if (result.status === "SUCCESS") {

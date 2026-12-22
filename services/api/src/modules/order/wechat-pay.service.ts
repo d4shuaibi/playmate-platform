@@ -4,6 +4,21 @@ import * as fs from "fs";
 import type { IncomingHttpHeaders } from "http";
 import * as path from "path";
 
+// 仅携带微信错误码，避免原始响应中的签名、订单明细出现在日志或页面。
+export class RefundApiError extends Error {
+  constructor(stage: "查询" | "申请", status: number, body: string) {
+    let code = "UNKNOWN";
+    try {
+      const data = JSON.parse(body) as { code?: unknown };
+      if (typeof data?.code === "string" && /^[A-Z][A-Z0-9_]{1,47}$/.test(data.code))
+        code = data.code;
+    } catch {
+      /* 网关可能返回非 JSON 内容 */
+    }
+    super(`微信退款${stage} HTTP ${status}（${code}）`);
+  }
+}
+
 // 云托管环境变量可能将 PEM 的换行转成空格或字面量 \n。
 function normalizePayPem(value: string): string {
   const pem = value
@@ -250,8 +265,7 @@ export class WechatPayService {
 
     const text = await res.text();
     if (!res.ok) {
-      this.logger.warn(`Wechat refund HTTP ${res.status}`);
-      throw new Error(`微信退款失败（HTTP ${res.status}）`);
+      throw new RefundApiError("申请", res.status, text);
     }
 
     const parsed = JSON.parse(text) as { refund_id?: string; status?: string };
@@ -272,12 +286,13 @@ export class WechatPayService {
       signal: AbortSignal.timeout(10000)
     });
     if (!res.ok) {
+      const text = await res.text();
       if (
         res.status === 404 &&
-        ((await res.json()) as { code?: string }).code === "RESOURCE_NOT_EXISTS"
+        (JSON.parse(text) as { code?: string })?.code === "RESOURCE_NOT_EXISTS"
       )
         return null;
-      throw new Error("退款查询失败");
+      throw new RefundApiError("查询", res.status, text);
     }
     return (await res.json()) as Record<string, unknown>;
   }

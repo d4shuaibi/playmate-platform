@@ -2,6 +2,7 @@ import { View, Text, Button } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import { useState, useRef } from "react";
 import { request } from "../../services/http";
+import { getRole } from "../../utils/role";
 import "./index.scss";
 type Line = {
   orderNo: string;
@@ -97,8 +98,14 @@ export default function Withdraw() {
     }
   };
   useDidShow(() => {
+    if (getRole() !== "worker") {
+      set(null);
+      void Taro.switchTab({ url: "/pages/me/index" });
+      return;
+    }
     void load();
   });
+  if (getRole() !== "worker") return null;
   if (!wallet)
     return (
       <View className="wd" onClick={() => void load()}>
@@ -107,7 +114,7 @@ export default function Withdraw() {
     );
   const { deposit, amount, lines, requests } = wallet;
   const submit = async () => {
-    if (lock.current || !amount || wallet.blocked) return;
+    if (getRole() !== "worker" || lock.current || !amount || wallet.blocked) return;
     lock.current = true;
     saving(true);
     try {
@@ -121,7 +128,7 @@ export default function Withdraw() {
           "。提交后锁定这笔收益，审核通过后的下一个周一由财务发放。",
         confirmText: "确认申请"
       });
-      if (!modal.confirm) return;
+      if (!modal.confirm || getRole() !== "worker") return;
       await request("/api/mini/earnings", { method: "POST", body: { version: wallet.version } });
       void Taro.showToast({ title: "已提交审核", icon: "success" });
       await load();

@@ -418,20 +418,22 @@ const MePage = () => {
           </View>
         </View>
 
-        <View className="mePage__balanceCard">
-          <View className="mePage__balanceLeft">
-            <Text className="mePage__balanceLabel">老板余额</Text>
-            <Text className="mePage__balanceAmount">{balanceText}</Text>
-          </View>
-          {loggedIn && meData?.hasWorkerAccount && (
-            <View
-              className="mePage__balanceAction"
-              onClick={() => void Taro.navigateTo({ url: "/pages/withdraw/index" })}
-            >
-              <Text className="mePage__balanceActionText">打手收益与押金 ›</Text>
+        {role === "user" ? (
+          <View className="mePage__balanceCard">
+            <View className="mePage__balanceLeft">
+              <Text className="mePage__balanceLabel">老板余额</Text>
+              <Text className="mePage__balanceAmount">{balanceText}</Text>
             </View>
-          )}
-        </View>
+          </View>
+        ) : loggedIn ? (
+          <View
+            className="mePage__balanceCard"
+            onClick={() => void Taro.navigateTo({ url: "/pages/withdraw/index" })}
+          >
+            <Text className="mePage__sectionTitle">打手收益与押金</Text>
+            <Text className="mePage__balanceActionText">查看与提现 ›</Text>
+          </View>
+        ) : null}
 
         <View className="mePage__sectionCard">
           <View
