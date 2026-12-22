@@ -7,10 +7,17 @@ COPY services/api/package.json services/api/package.json
 RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
 RUN pnpm install --frozen-lockfile --prod=false
 
-COPY services/api services/api
-
+COPY services/api/prisma/schema.prisma services/api/prisma/schema.prisma
 RUN pnpm -C services/api install --frozen-lockfile --prod=false
-RUN pnpm -C services/api prisma:generate
+# Keep generated engines cached across source-only changes. Retry interrupted downloads.
+RUN attempt=1; until pnpm -C services/api prisma:generate; do \
+      rc=$?; if [ "$attempt" -ge 4 ]; then exit "$rc"; fi; \
+      delay=$((5 * attempt)); \
+      echo "Prisma generation failed (attempt $attempt/4, exit $rc), retrying in ${delay}s" >&2; \
+      sleep "$delay"; attempt=$((attempt + 1)); \
+    done
+
+COPY services/api services/api
 RUN pnpm -C services/api build
 
 RUN pnpm --filter @playmate/api deploy --prod --legacy /out
