@@ -128,11 +128,17 @@
 }
 
 .ordersPage__tabs {
+  overflow: hidden;
+  touch-action: pan-y;
+  width: 100%;
+  white-space: nowrap;
   margin-top: 6px;
   margin-bottom: 14px;
 }
 
 .ordersPage__tabsInner {
+  width: max-content;
+  min-width: 100%;
   display: flex;
   gap: 10px;
   padding-bottom: 4px;

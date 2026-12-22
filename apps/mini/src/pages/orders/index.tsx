@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, Input, Image } from "@tarojs/components";
+import { View, Text, Input, Image, type ITouchEvent } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./index.scss";
@@ -156,6 +156,41 @@ const OrdersPage = () => {
   const [counts, setCounts] = useState<MiniOrderTabCounts>(
     () => seededOrders?.counts ?? EMPTY_COUNTS
   );
+  // 微信刷新订单时可能重建滚动节点。把横向偏移保存在页面中，让重绘后的位置保持一致。
+  const [offset, setOffset] = useState(0);
+  const limit = useRef(0);
+  const drag = useRef({ x: 0, left: 0, moved: false });
+  const target = useRef<OrderStatusKey | undefined>(activeTab);
+  const measureTabs = useCallback(() => {
+    Taro.nextTick(() => {
+      const query = Taro.createSelectorQuery();
+      query.select(".ordersPage__tabs").boundingClientRect();
+      query.selectAll(".ordersPage__tab").boundingClientRect();
+      query.exec(
+        ([box, items]: [
+          { width: number },
+          Array<{ width: number; left: number; right: number }>
+        ]) => {
+          if (!box || !items?.length) return;
+          const first = items[0].left;
+          limit.current = Math.max(0, items[items.length - 1].right - first - box.width);
+          const selected = items[TAB_DEFS.findIndex((t) => t.key === target.current)];
+          target.current = undefined;
+          if (selected)
+            setOffset(
+              Math.min(
+                limit.current,
+                Math.max(0, selected.left - first - (box.width - selected.width) / 2)
+              )
+            );
+        }
+      );
+    });
+  }, []);
+  useEffect(() => {
+    if (role === "user") measureTabs();
+  }, [role, counts, measureTabs]);
+
   const [loading, setLoading] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const ordersRef = useRef<MiniOrder[]>(seededOrders?.items ?? []);
@@ -227,10 +262,15 @@ const OrdersPage = () => {
   useDidShow(() => {
     const tab = consumeOrdersTabIntent();
     const nextTab = TAB_DEFS.find((item) => item.key === tab)?.key;
+    if (nextTab) target.current = nextTab;
+    measureTabs();
     if (nextTab && nextTab !== activeTab) {
+      ordersRef.current = [];
       setOrders([]);
       setHasMore(false);
       setActiveTab(nextTab);
+      skipDidShowOnceRef.current = false;
+      return;
     }
     if (skipDidShowOnceRef.current) {
       skipDidShowOnceRef.current = false;
@@ -251,7 +291,7 @@ const OrdersPage = () => {
 
   return (
     <View className="ordersPage">
-      <ScrollView className="ordersPage__scroll" scrollY enhanced showScrollbar={false}>
+      <View className="ordersPage__scroll">
         <View className="ordersPage__hero">
           <Text className="ordersPage__heroKicker">任务中心</Text>
           <View className="ordersPage__heroRow">
@@ -271,16 +311,32 @@ const OrdersPage = () => {
           </View>
         </View>
 
-        <ScrollView className="ordersPage__tabs" scrollX enhanced showScrollbar={false}>
-          <View className="ordersPage__tabsInner">
+        <View
+          className="ordersPage__tabs"
+          onTouchStart={(e) => {
+            drag.current = { x: (e as ITouchEvent).touches[0].clientX, left: offset, moved: false };
+          }}
+          onTouchMove={(e) => {
+            const delta = drag.current.x - (e as ITouchEvent).touches[0].clientX;
+            if (Math.abs(delta) > 5) drag.current.moved = true;
+            if (drag.current.moved)
+              setOffset(Math.max(0, Math.min(limit.current, drag.current.left + delta)));
+          }}
+        >
+          <View
+            className="ordersPage__tabsInner"
+            style={{ position: "relative", left: -offset + "px" }}
+          >
             {TAB_DEFS.map((tab) => {
               const isActive = tab.key === activeTab;
               return (
                 <View
                   key={tab.key}
+                  id={"order-tab-" + tab.key}
                   className={`ordersPage__tab ${isActive ? "ordersPage__tab--active" : ""}`}
                   onClick={() => {
-                    if (tab.key !== activeTab) {
+                    if (!drag.current.moved && tab.key !== activeTab) {
+                      ordersRef.current = [];
                       setOrders([]);
                       setHasMore(false);
                       setActiveTab(tab.key);
@@ -297,85 +353,90 @@ const OrdersPage = () => {
               );
             })}
           </View>
-        </ScrollView>
+        </View>
 
-        {loading ? (
-          <View className="ordersPage__empty">
-            <Text className="ordersPage__emptyText">加载中…</Text>
-          </View>
-        ) : null}
-
-        <View className="ordersPage__list">
-          {!loading &&
-            cards.map((o) => (
-              <View
-                key={o.id}
-                className={`ordersPage__card ordersPage__card--${o.accent}`}
-                onClick={() => handleOpenDetail(o)}
-                aria-label={`订单：${o.orderNo}`}
-              >
-                <View className="ordersPage__cardMain">
-                  <View className="ordersPage__cover">
-                    {o.coverImage ? (
-                      <Image
-                        className="ordersPage__coverImg"
-                        src={o.coverImage}
-                        mode="aspectFill"
-                      />
-                    ) : (
-                      <Text className="ordersPage__coverText">▣</Text>
-                    )}
-                  </View>
-                  <View className="ordersPage__info">
-                    <View className="ordersPage__infoTop">
-                      <Text className="ordersPage__orderNo">{o.orderNo}</Text>
-                      <View
-                        className={`ordersPage__statusChip ordersPage__statusChip--${o.accent}`}
-                      >
-                        {o.unread && <View className="ordersPage__unreadDot" aria-label="未读" />}
-                        <Text className="ordersPage__statusChipText">{o.statusLabel}</Text>
-                      </View>
-                    </View>
-                    <Text className="ordersPage__title">{o.title}</Text>
-                    <Text className="ordersPage__time">{o.createdAtText}</Text>
-                  </View>
-                </View>
-
-                <View className="ordersPage__cardRight">
-                  <View className="ordersPage__amountBlock">
-                    <Text className="ordersPage__amount">{o.amountText}</Text>
-                    <Text className="ordersPage__plan">{o.planText}</Text>
-                  </View>
-                  <View
-                    className={`ordersPage__actionBtn ordersPage__actionBtn--${o.accent}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleOpenDetail(o);
-                    }}
-                  >
-                    <Text className="ordersPage__actionText">{o.actionLabel}</Text>
-                  </View>
-                </View>
-              </View>
-            ))}
-
-          {!loading && hasMore && (
-            <View
-              className="ordersPage__empty"
-              onClick={() => {
-                if (!moreLoading) void loadOrders(true);
-              }}
-            >
-              <Text className="ordersPage__emptyText">{moreLoading ? "加载中…" : "加载更多"}</Text>
-            </View>
-          )}
-          {!loading && cards.length === 0 ? (
+        {/* 保持分类栏的兄弟节点固定，加载和空态仅更新结果区内部。 */}
+        <View className="ordersPage__results">
+          {loading ? (
             <View className="ordersPage__empty">
-              <Text className="ordersPage__emptyText">暂无订单，换个筛选项试试</Text>
+              <Text className="ordersPage__emptyText">加载中…</Text>
             </View>
           ) : null}
+
+          <View className="ordersPage__list">
+            {!loading &&
+              cards.map((o) => (
+                <View
+                  key={o.id}
+                  className={`ordersPage__card ordersPage__card--${o.accent}`}
+                  onClick={() => handleOpenDetail(o)}
+                  aria-label={`订单：${o.orderNo}`}
+                >
+                  <View className="ordersPage__cardMain">
+                    <View className="ordersPage__cover">
+                      {o.coverImage ? (
+                        <Image
+                          className="ordersPage__coverImg"
+                          src={o.coverImage}
+                          mode="aspectFill"
+                        />
+                      ) : (
+                        <Text className="ordersPage__coverText">▣</Text>
+                      )}
+                    </View>
+                    <View className="ordersPage__info">
+                      <View className="ordersPage__infoTop">
+                        <Text className="ordersPage__orderNo">{o.orderNo}</Text>
+                        <View
+                          className={`ordersPage__statusChip ordersPage__statusChip--${o.accent}`}
+                        >
+                          {o.unread && <View className="ordersPage__unreadDot" aria-label="未读" />}
+                          <Text className="ordersPage__statusChipText">{o.statusLabel}</Text>
+                        </View>
+                      </View>
+                      <Text className="ordersPage__title">{o.title}</Text>
+                      <Text className="ordersPage__time">{o.createdAtText}</Text>
+                    </View>
+                  </View>
+
+                  <View className="ordersPage__cardRight">
+                    <View className="ordersPage__amountBlock">
+                      <Text className="ordersPage__amount">{o.amountText}</Text>
+                      <Text className="ordersPage__plan">{o.planText}</Text>
+                    </View>
+                    <View
+                      className={`ordersPage__actionBtn ordersPage__actionBtn--${o.accent}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleOpenDetail(o);
+                      }}
+                    >
+                      <Text className="ordersPage__actionText">{o.actionLabel}</Text>
+                    </View>
+                  </View>
+                </View>
+              ))}
+
+            {!loading && hasMore && (
+              <View
+                className="ordersPage__empty"
+                onClick={() => {
+                  if (!moreLoading) void loadOrders(true);
+                }}
+              >
+                <Text className="ordersPage__emptyText">
+                  {moreLoading ? "加载中…" : "加载更多"}
+                </Text>
+              </View>
+            )}
+            {!loading && cards.length === 0 ? (
+              <View className="ordersPage__empty">
+                <Text className="ordersPage__emptyText">暂无订单，换个筛选项试试</Text>
+              </View>
+            ) : null}
+          </View>
         </View>
-      </ScrollView>
+      </View>
 
       <ContactSupportFab from="orders" role={role} />
 

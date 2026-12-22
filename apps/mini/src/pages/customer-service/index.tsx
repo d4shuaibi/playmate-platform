@@ -6,6 +6,12 @@ import {
   fetchMiniCustomerServiceAgents,
   type MiniCustomerServiceAgent
 } from "../../services/customer-service";
+import { avatarDisplaySrc } from "../../services/mini-me";
+import {
+  albumSaveErrorMessage,
+  isAlbumPermissionError,
+  saveImageToAlbum
+} from "../../utils/save-image";
 
 /** 路由参数 from → 文案 */
 const SOURCE_LABELS: Record<string, string> = {
@@ -49,11 +55,25 @@ const buildContextDescription = (params: {
 const accentAtIndex = (index: number): "primary" | "secondary" =>
   index % 2 === 0 ? "primary" : "secondary";
 
-const CustomerServicePage = () => {
+type CustomerServicePageProps = {
+  embedded?: boolean;
+  from?: string;
+  bizId?: string;
+  role?: string;
+  onBack?: () => void;
+};
+
+export const CustomerServicePage = ({
+  embedded = false,
+  from,
+  bizId,
+  role,
+  onBack
+}: CustomerServicePageProps) => {
   const router = useRouter();
-  const fromParam = String(router.params?.from ?? "").trim();
-  const bizIdParam = String(router.params?.id ?? "").trim();
-  const roleParam = String(router.params?.role ?? "").trim();
+  const fromParam = String((embedded ? from : router.params?.from) ?? "").trim();
+  const bizIdParam = String((embedded ? bizId : router.params?.id) ?? "").trim();
+  const roleParam = String((embedded ? role : router.params?.role) ?? "").trim();
 
   const contextText = useMemo(
     () =>
@@ -97,50 +117,25 @@ const CustomerServicePage = () => {
     }
 
     try {
-      const download = await Taro.downloadFile({ url: qrUrl });
-      const filePath = download.tempFilePath;
-      if (!filePath) {
-        void Taro.showToast({ title: "二维码下载失败", icon: "none" });
+      await saveImageToAlbum(qrUrl);
+      void Taro.showToast({ title: "已保存到相册", icon: "success" });
+    } catch (error: unknown) {
+      if (!isAlbumPermissionError(error)) {
+        void Taro.showToast({
+          title: albumSaveErrorMessage(error, "保存失败"),
+          icon: "none"
+        });
         return;
       }
 
-      try {
-        await Taro.saveImageToPhotosAlbum({ filePath });
-        void Taro.showToast({ title: "已保存到相册", icon: "success" });
-      } catch (saveErr: unknown) {
-        const errMsg =
-          typeof saveErr === "object" && saveErr !== null && "errMsg" in saveErr
-            ? String((saveErr as { errMsg?: string }).errMsg ?? "")
-            : saveErr instanceof Error
-              ? saveErr.message
-              : "";
-        const needSetting =
-          errMsg.includes("auth deny") ||
-          errMsg.includes("authorize") ||
-          errMsg.includes("permission");
-
-        if (!needSetting) {
-          void Taro.showToast({
-            title: errMsg || "保存失败",
-            icon: "none"
-          });
-          return;
-        }
-
-        const modal = await Taro.showModal({
-          title: "需要相册权限",
-          content: "保存二维码需授权「保存到相册」。请在设置中开启后重试。",
-          confirmText: "去设置"
-        });
-        if (modal.confirm) {
-          await Taro.openSetting();
-        }
-      }
-    } catch (error: unknown) {
-      void Taro.showToast({
-        title: error instanceof Error ? error.message : "保存失败",
-        icon: "none"
+      const modal = await Taro.showModal({
+        title: "需要相册权限",
+        content: "保存二维码需授权「保存到相册」。请在设置中开启后重试。",
+        confirmText: "去设置"
       });
+      if (modal.confirm) {
+        await Taro.openSetting();
+      }
     }
   }, [activeAgent]);
 
@@ -159,7 +154,15 @@ const CustomerServicePage = () => {
   }, [activeAgent]);
 
   return (
-    <View className="customerService">
+    <View className={`customerService ${embedded ? "customerService--embedded" : ""}`}>
+      {embedded ? (
+        <View className="customerService__embedBar">
+          <View className="customerService__embedBack" onClick={onBack} aria-label="返回">
+            <Text className="customerService__embedBackText">返回</Text>
+          </View>
+          <Text className="customerService__embedTitle">联系客服</Text>
+        </View>
+      ) : null}
       <ScrollView className="customerService__scroll" scrollY enhanced showScrollbar={false}>
         <View className="customerService__glow" />
         <View className="customerService__header">
@@ -208,7 +211,7 @@ const CustomerServicePage = () => {
                         <View className="customerService__avatarWrap">
                           <Image
                             className="customerService__avatar"
-                            src={agent.avatarUrl}
+                            src={avatarDisplaySrc(agent.avatarUrl)}
                             mode="aspectFill"
                           />
                         </View>
@@ -277,7 +280,7 @@ const CustomerServicePage = () => {
                           <View className="customerService__qrInner">
                             <Image
                               className="customerService__qrImage"
-                              src={agent.wechatQrUrl}
+                              src={avatarDisplaySrc(agent.wechatQrUrl)}
                               mode="aspectFill"
                             />
                           </View>

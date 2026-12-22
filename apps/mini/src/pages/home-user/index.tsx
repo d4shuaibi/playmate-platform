@@ -14,6 +14,7 @@ import { getToken } from "../../utils/session";
 import { openAppPage } from "../../utils/tab-nav";
 import { useTabBarSync } from "../../hooks/useTabBarSync";
 import WorkerHomePage from "../home-worker/index";
+import { CustomerServicePage } from "../customer-service/index";
 import { prefetchUserTabData } from "../../utils/tab-prefetch";
 import { fetchMiniProductCategories, fetchMiniProducts } from "../../services/products";
 import {
@@ -57,6 +58,7 @@ const UserHomePage = () => {
   const [noticePanelOpen, setNoticePanelOpen] = useState(false);
   const [noticeFocusId, setNoticeFocusId] = useState<string | undefined>();
   const [guidePanelOpen, setGuidePanelOpen] = useState(false);
+  const [customerPanelOpen, setCustomerPanelOpen] = useState(false);
 
   useEffect(() => {
     prefetchUserTabData();
@@ -470,7 +472,7 @@ const UserHomePage = () => {
         </View>
       </View>
 
-      <ContactSupportFab from="home-user" role={role} />
+      {customerPanelOpen ? null : <ContactSupportFab from="home-user" role={role} />}
 
       <LoginModal visible={loginOpen} onClose={() => setLoginOpen(false)} />
 
@@ -531,16 +533,24 @@ const UserHomePage = () => {
             ))}
             <View
               className="userHome__guidePanelAction"
-              onClick={() =>
-                void openAppPage("/pages/customer-service/index?from=guide").catch(() =>
-                  Taro.showToast({ title: "页面暂不可用", icon: "none" })
-                )
-              }
+              onClick={() => {
+                setGuidePanelOpen(false);
+                setCustomerPanelOpen(true);
+              }}
             >
               <Text className="userHome__guidePanelActionText">联系客服</Text>
             </View>
           </ScrollView>
         </View>
+      ) : null}
+
+      {customerPanelOpen ? (
+        <CustomerServicePage
+          embedded
+          from="guide"
+          role={role}
+          onBack={() => setCustomerPanelOpen(false)}
+        />
       ) : null}
     </View>
   );
