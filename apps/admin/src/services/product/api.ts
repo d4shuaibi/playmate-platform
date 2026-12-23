@@ -32,17 +32,21 @@ export const requestProducts = async (
   accessToken: string,
   filters?: {
     name?: string;
+    gamePlatform?: string;
+    gameName?: string;
     categoryId?: string;
     status?: ProductStatus;
     page?: number;
     pageSize?: number;
   }
-) => {
+): Promise<{ items: Product[]; total: number }> => {
   const token = ensureAccessToken(accessToken);
   const search = new URLSearchParams();
   if (filters?.name?.trim()) {
     search.set("name", filters.name.trim());
   }
+  if (filters?.gamePlatform) search.set("gamePlatform", filters.gamePlatform);
+  if (filters?.gameName) search.set("gameName", filters.gameName);
   if (filters?.categoryId?.trim()) {
     search.set("categoryId", filters.categoryId.trim());
   }
@@ -55,6 +59,7 @@ export const requestProducts = async (
   if (filters?.pageSize) {
     search.set("pageSize", String(filters.pageSize));
   }
+  if (!filters?.page && !filters?.pageSize) search.set("pageSize", "100");
   const query = search.toString();
   const url = query ? `/products?${query}` : "/products";
 
@@ -66,7 +71,15 @@ export const requestProducts = async (
     }
   });
 
-  return unwrapEnvelope<{ items: Product[]; total: number }>(response);
+  const result = await unwrapEnvelope<{ items: Product[]; total: number }>(response);
+  if (!filters?.page && !filters?.pageSize && result.items.length) {
+    for (let page = 2; result.items.length < result.total; page++) {
+      const more = await requestProducts(accessToken, { ...filters, page, pageSize: 100 });
+      if (!more.items.length) break;
+      result.items.push(...more.items);
+    }
+  }
+  return result;
 };
 
 export const requestCreateProduct = async (

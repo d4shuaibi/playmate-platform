@@ -1,6 +1,7 @@
+import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
 import { View, Text, ScrollView, Image } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import "./index.scss";
 import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
@@ -29,30 +30,36 @@ const WorkerIncomeDetailPage = () => {
   const [detail, setDetail] = useState<WorkerIncomeDetail | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadDetail = useCallback(async () => {
-    if (!orderId) {
-      setDetail(null);
-      setLoading(false);
-      return;
-    }
-    try {
-      setLoading(true);
-      const data = await fetchWorkerIncomeDetail(orderId);
-      setDetail(data);
-    } catch (error: unknown) {
-      setDetail(null);
-      void Taro.showToast({
-        title: error instanceof Error ? error.message : "加载失败",
-        icon: "none"
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [orderId]);
+  const generation = useRef(0);
+  const loadDetail = useCallback(
+    async (silent = false) => {
+      const id = ++generation.current;
+      if (!orderId) {
+        setDetail(null);
+        setLoading(false);
+        return;
+      }
+      try {
+        if (!silent) setLoading(true);
+        const data = await fetchWorkerIncomeDetail(orderId);
+        if (id !== generation.current) return;
+        setDetail(data);
+      } catch (error: unknown) {
+        if (silent || id !== generation.current) return false;
+        setDetail(null);
+        void Taro.showToast({
+          title: error instanceof Error ? error.message : "加载失败",
+          icon: "none"
+        });
+        return false;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [orderId]
+  );
 
-  useEffect(() => {
-    void loadDetail();
-  }, [loadDetail]);
+  useWorkerRefresh(loadDetail, orderId);
 
   const handleContactDispatcher = () => {
     const idParam = orderId || detail?.orderId || "";

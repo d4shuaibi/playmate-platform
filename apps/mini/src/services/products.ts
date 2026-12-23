@@ -4,6 +4,8 @@ import { request } from "./http";
 import { apiPaths } from "./api-paths";
 
 export type MiniProductCategory = {
+  gamePlatform: "pc" | "mobile";
+  gameName: string;
   id: string;
   name: string;
 };
@@ -15,6 +17,8 @@ export type MiniProductNotice = {
 };
 
 export type MiniProduct = {
+  gamePlatform: "pc" | "mobile";
+  gameName: string;
   id: string;
   name: string;
   imageUrl: string;
@@ -49,14 +53,17 @@ export const productHeroImages = (item: {
   return cover ? [cover] : [];
 };
 
-const categories = publicResource(
-  async () =>
-    (
-      await request<{ items: MiniProductCategory[] }>(apiPaths.miniProductCategories, {
-        skipAuth: true
-      })
-    ).data.items
-);
+const categories = publicResource(async () => {
+  const items: MiniProductCategory[] = [];
+  for (let page = 1; ; page++) {
+    const { data } = await request<{ items: MiniProductCategory[]; total: number }>(
+      apiPaths.miniProductCategories + "?page=" + page,
+      { skipAuth: true }
+    );
+    items.push(...data.items);
+    if (!data.items.length || items.length >= data.total) return items;
+  }
+});
 export const peekMiniProductCategories = categories.peek;
 export const fetchMiniProductCategories = categories.get;
 

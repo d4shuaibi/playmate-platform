@@ -1,3 +1,5 @@
+import { Cascader } from "antd";
+import { catalogTree } from "./catalog-tree";
 import { PlusOutlined, ReloadOutlined } from "@ant-design/icons";
 import { Avatar, Button, Card, Form, Input, Select, Table, Tag, Typography, message } from "antd";
 import { type ColumnsType } from "antd/es/table";
@@ -20,7 +22,7 @@ export const ProductManagementPage = () => {
   const accessToken = session?.accessToken ?? "";
   const navigate = useNavigate();
   const [nameKeyword, setNameKeyword] = useState("");
-  const [categoryId, setCategoryId] = useState<string>("all");
+  const [path, setPath] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [rows, setRows] = useState<Product[]>([]);
@@ -29,10 +31,12 @@ export const ProductManagementPage = () => {
   const currentQuery = useMemo(() => {
     return {
       name: nameKeyword.trim(),
-      categoryId: categoryId === "all" ? undefined : categoryId,
+      gamePlatform: path[0],
+      gameName: path[1],
+      categoryId: path[2],
       status: statusFilter === "all" ? undefined : statusFilter
     };
-  }, [categoryId, nameKeyword, statusFilter]);
+  }, [path, nameKeyword, statusFilter]);
 
   const loadCategories = useCallback(() => {
     if (!accessToken) return;
@@ -47,7 +51,13 @@ export const ProductManagementPage = () => {
   }, [accessToken]);
 
   const loadProducts = useCallback(
-    (filters?: { name?: string; categoryId?: string; status?: ProductStatus }) => {
+    (filters?: {
+      name?: string;
+      gameName?: string;
+      gamePlatform?: string;
+      categoryId?: string;
+      status?: ProductStatus;
+    }) => {
       if (!accessToken) return;
       setLoading(true);
       void (async () => {
@@ -84,7 +94,7 @@ export const ProductManagementPage = () => {
 
   const handleResetSearch = () => {
     setNameKeyword("");
-    setCategoryId("all");
+    setPath([]);
     setStatusFilter("all");
     loadProducts();
   };
@@ -146,7 +156,9 @@ export const ProductManagementPage = () => {
       key: "categoryName",
       render: (_, row) => (
         <div>
-          <p className="text-sm font-medium">{row.categoryName}</p>
+          <p className="text-sm font-medium">
+            {row.gamePlatform === "pc" ? "端游" : "手游"} / {row.gameName} / {row.categoryName}
+          </p>
           <p className="text-[10px] text-slate-500">{row.categoryId}</p>
         </div>
       )
@@ -228,15 +240,15 @@ export const ProductManagementPage = () => {
               placeholder="请输入商品名称"
             />
           </Form.Item>
-          <Form.Item className="mb-0 w-[260px]" label="所属大类">
-            <Select
-              className="w-full"
-              value={categoryId}
-              onChange={(value) => setCategoryId(value)}
-              options={[
-                { label: "全部大类", value: "all" },
-                ...categories.map((item) => ({ label: item.name, value: item.id }))
-              ]}
+          <Form.Item className="mb-0 w-[260px]" label="商品分类">
+            <Cascader
+              style={{ width: "100%" }}
+              changeOnSelect
+              showSearch
+              placeholder="全部平台 / 游戏 / 分类"
+              options={catalogTree(categories.map((c) => ({ ...c, disabled: false })))}
+              value={path}
+              onChange={(v) => setPath(v?.map(String) ?? [])}
             />
           </Form.Item>
           <Form.Item className="mb-0 w-[220px]" label="状态">

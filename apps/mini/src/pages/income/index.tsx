@@ -1,6 +1,7 @@
+import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
 import { View, Text, ScrollView } from "@tarojs/components";
-import Taro, { useDidShow } from "@tarojs/taro";
-import { useCallback, useEffect, useRef, useMemo, useState } from "react";
+import Taro from "@tarojs/taro";
+import { useCallback, useMemo, useState } from "react";
 import "./index.scss";
 import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
@@ -59,44 +60,35 @@ const mapToUi = (item: WorkerIncomeLedgerItem, index: number): SettlementRecordU
 
 const IncomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
   const role = getRole();
-  const yearMonth = useMemo(() => todayYearMonth(), []);
+  const yearMonth = todayYearMonth();
 
   const [summary, setSummary] = useState<WorkerIncomeSummary | null>(null);
   const [recent, setRecent] = useState<WorkerIncomeLedgerItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
+      const month = todayYearMonth();
       const [sum, ledger] = await Promise.all([
-        fetchWorkerIncomeSummary(yearMonth),
-        fetchWorkerIncomeLedger({ yearMonth, page: 1, pageSize: 10 })
+        fetchWorkerIncomeSummary(month),
+        fetchWorkerIncomeLedger({ yearMonth: month, page: 1, pageSize: 10 })
       ]);
       setSummary(sum);
       setRecent(ledger.items);
     } catch (error: unknown) {
+      if (silent) return false;
       void Taro.showToast({
         title: error instanceof Error ? error.message : "加载失败",
         icon: "none"
       });
+      return false;
     } finally {
       setLoading(false);
     }
-  }, [yearMonth]);
+  }, []);
 
-  useEffect(() => {
-    if (!hideBar && role !== "worker") return;
-    void load();
-  }, [hideBar, load, role]);
-
-  const first = useRef(true);
-  useDidShow(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    if (getRole() === "worker") void load();
-  });
+  useWorkerRefresh(load);
   const recordsUi = useMemo(() => recent.map((item, idx) => mapToUi(item, idx)), [recent]);
 
   const heroMainText = summary ? formatMoney(summary.monthEstimateTotal) : loading ? "…" : "¥0.00";

@@ -206,6 +206,9 @@ const mapRowToOrder = (row: BizOrder & { user?: CreatorUser }): Order => {
     status,
     packageTag: row.packageTag,
     serviceTitle: row.serviceTitle,
+    gamePlatform: row.gamePlatform ?? undefined,
+    gameName: row.gameName ?? undefined,
+    categoryName: row.categoryName ?? undefined,
     amount: decimalLikeToNumber(row.amount),
     quantityText: row.quantityText,
     coverImage: row.coverImage,
@@ -780,6 +783,7 @@ export class OrderService {
     if (
       !Number.isFinite(product.price) ||
       product.price <= 0 ||
+      product.categoryDisabled ||
       product.soldOut ||
       product.status !== "enabled" ||
       product.price !== input.price ||
@@ -813,6 +817,9 @@ export class OrderService {
           status: BizOrderStatus.pendingPay,
           packageTag,
           serviceTitle,
+          gamePlatform: product.gamePlatform,
+          gameName: product.gameName,
+          categoryName: product.categoryName,
           amount: product.price,
           quantityText: "× 1 套服务",
           coverImage: product.imageUrl?.trim() || "",

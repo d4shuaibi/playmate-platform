@@ -9,6 +9,8 @@ export type ProductNotice = {
 };
 
 export type Product = {
+  gamePlatform: "pc" | "mobile";
+  gameName: string;
   id: string;
   name: string;
   imageUrl: string;

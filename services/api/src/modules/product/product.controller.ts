@@ -20,6 +20,8 @@ export class ProductController {
   @RequireAdminPermissions("product.read")
   async list(
     @Query("name") name?: string,
+    @Query("gamePlatform") gamePlatform?: string,
+    @Query("gameName") gameName?: string,
     @Query("categoryId") categoryId?: string,
     @Query("status") status?: ProductStatus,
     @Query("page") page?: string,
@@ -27,6 +29,8 @@ export class ProductController {
   ) {
     return this.productService.listProducts({
       name: name ?? "",
+      gamePlatform,
+      gameName,
       categoryId: categoryId ?? "",
       status,
       page: page ? Number(page) : undefined,

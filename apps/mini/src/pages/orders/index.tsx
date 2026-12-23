@@ -1,3 +1,4 @@
+import { orderTitle } from "../../utils/catalog-label";
 import { ListSkeleton, useBatch } from "../../components/ListFeedback";
 import { View, Text, Input, Image, type ITouchEvent } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
@@ -123,7 +124,7 @@ const mapOrderToCard = (order: MiniOrder): OrderCard => {
     statusLabel:
       refundLabel ??
       (statusKey === "pendingTake" && !order.assignedWorkerId ? "待分配" : STATUS_LABEL[statusKey]),
-    title: order.serviceTitle,
+    title: orderTitle(order),
     createdAtText: `下单时间：${order.createdAt}`,
     amountText: formatMoney(order.amount),
     planText: order.packageTag,

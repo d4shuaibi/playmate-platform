@@ -1,6 +1,8 @@
+import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
+import { catalogPath } from "../../utils/catalog-label";
 import { View, Text, ScrollView } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import "./index.scss";
 import { getRole } from "../../utils/role";
 import { navigateToPage } from "../../utils/tab-nav";
@@ -107,30 +109,36 @@ const WorkerOrderDetailPage = () => {
   const [detail, setDetail] = useState<WorkerOrderDetail | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadDetail = useCallback(async () => {
-    if (!orderId) {
-      setDetail(null);
-      setLoading(false);
-      return;
-    }
-    try {
-      setLoading(true);
-      const next = await fetchWorkerOrderDetail(orderId);
-      setDetail(next);
-    } catch (error: unknown) {
-      setDetail(null);
-      void Taro.showToast({
-        title: error instanceof Error ? error.message : "加载失败",
-        icon: "none"
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [orderId]);
+  const generation = useRef(0);
+  const loadDetail = useCallback(
+    async (silent = false) => {
+      const id = ++generation.current;
+      if (!orderId) {
+        setDetail(null);
+        setLoading(false);
+        return;
+      }
+      try {
+        if (!silent) setLoading(true);
+        const next = await fetchWorkerOrderDetail(orderId);
+        if (id !== generation.current) return;
+        setDetail(next);
+      } catch (error: unknown) {
+        if (silent || id !== generation.current) return false;
+        setDetail(null);
+        void Taro.showToast({
+          title: error instanceof Error ? error.message : "加载失败",
+          icon: "none"
+        });
+        return false;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [orderId]
+  );
 
-  useEffect(() => {
-    void loadDetail();
-  }, [loadDetail]);
+  useWorkerRefresh(loadDetail, orderId);
 
   const handleContactService = () => {
     void navigateToPage(
@@ -142,6 +150,7 @@ const WorkerOrderDetailPage = () => {
     if (!detail || detail.workerStage !== "pool") return;
     try {
       const next = await startWorkerOrder(detail.id);
+      generation.current++;
       setDetail(next);
       void Taro.showToast({ title: "已开始执行", icon: "success" });
     } catch (error: unknown) {
@@ -156,6 +165,7 @@ const WorkerOrderDetailPage = () => {
     if (!detail || detail.workerStage !== "serving") return;
     try {
       const next = await completeWorkerOrder(detail.id);
+      generation.current++;
       setDetail(next);
       void Taro.showToast({ title: "已提交完成", icon: "success" });
     } catch (error: unknown) {
@@ -263,6 +273,11 @@ const WorkerOrderDetailPage = () => {
           <View className="workerOrderDetail__heroMain">
             <View>
               <Text className="workerOrderDetail__heroTitle">{detail.serviceTitle}</Text>
+              {detail.gamePlatform && (
+                <View style={{ color: "#cbb8f8", fontSize: "12px", marginTop: "5px" }}>
+                  {catalogPath(detail)}
+                </View>
+              )}
               <Text className="workerOrderDetail__heroSubtitle">{detail.packageTag}</Text>
             </View>
             <View className="workerOrderDetail__incomeBlock">

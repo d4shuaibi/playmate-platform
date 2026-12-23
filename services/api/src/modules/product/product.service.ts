@@ -11,6 +11,9 @@ type ApiEnvelope<T> =
   | { code: number; message: string; data: null };
 
 type ListFilters = {
+  gamePlatform?: string;
+  gameName?: string;
+  publicOnly?: boolean;
   name?: string;
   categoryId?: string;
   status?: ProductStatus;
@@ -108,6 +111,7 @@ const statusToDb = (s: ProductStatus): CatalogProductStatus =>
   s === "enabled" ? CatalogProductStatus.enabled : CatalogProductStatus.disabled;
 
 const mapRowToProduct = (row: {
+  category: { name: string; gameName: string; gamePlatform: "pc" | "mobile"; disabled: boolean };
   id: string;
   name: string;
   imageUrl: string;
@@ -132,12 +136,20 @@ const mapRowToProduct = (row: {
   heroImages: row.heroImages as string[],
   titleAccent: row.titleAccent,
   categoryId: row.categoryId,
-  categoryName: row.categoryName,
+  categoryName: row.category.name,
+  gameName: row.category.gameName,
+  gamePlatform: row.category.gamePlatform,
+  categoryDisabled: row.category.disabled,
   price: decimalLikeToNumber(row.price),
   originPrice: row.originPrice === null ? null : decimalLikeToNumber(row.originPrice),
   sales: 0,
   soldOut: row.soldOut,
   rules: [
+    [
+      row.category.gamePlatform === "pc" ? "端游" : "手游",
+      row.category.gameName,
+      row.category.name
+    ].join(" · "),
     "支付后由客服统一派单，打手确认后开始服务。",
     "保底目标、服务时长及物资归属请以本商品说明为准，未注明时请先向客服确认。",
     "如遇炸单、未达目标或需换人，请保留对局记录并联系客服核实，确认结果后再结单。",
@@ -177,6 +189,9 @@ export class ProductService {
     const key = JSON.stringify([
       filters.name,
       filters.categoryId,
+      filters.gamePlatform,
+      filters.gameName,
+      filters.publicOnly,
       filters.status,
       filters.page,
       filters.pageSize
@@ -210,12 +225,27 @@ export class ProductService {
     const pageSize = Math.max(1, Math.min(100, Math.floor(filters.pageSize ?? 10)));
     const page = Math.max(1, Math.floor(filters.page ?? 1));
 
+    if (filters.gamePlatform && filters.gamePlatform !== "pc" && filters.gamePlatform !== "mobile")
+      return { code: 400, message: "无效平台", data: null };
     const where: Prisma.ProductWhereInput = {
+      category: {
+        ...(filters.publicOnly ? { disabled: false } : {}),
+        ...(filters.gameName ? { gameName: filters.gameName } : {}),
+        gamePlatform:
+          filters.gamePlatform === "mobile" || filters.gamePlatform === "pc"
+            ? filters.gamePlatform
+            : undefined
+      },
       ...(filters.status ? { status: statusToDb(filters.status) } : {}),
       ...(categoryId ? { categoryId } : {}),
       ...(keyword.length > 0
         ? {
-            OR: [{ name: { contains: keyword } }, { id: { contains: keyword } }]
+            OR: [
+              { category: { gameName: { contains: keyword } } },
+              { category: { name: { contains: keyword } } },
+              { name: { contains: keyword } },
+              { id: { contains: keyword } }
+            ]
           }
         : {})
     };
@@ -223,8 +253,9 @@ export class ProductService {
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.product.count({ where }),
       this.prisma.product.findMany({
+        include: { category: true },
         where,
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
         skip: (page - 1) * pageSize,
         take: pageSize
       })
@@ -256,7 +287,7 @@ export class ProductService {
     const heroImages = normalizeStringArray(body.heroImages);
     const titleAccent = (body.titleAccent ?? "").trim();
     const categoryId = body.categoryId.trim();
-    const categoryName = body.categoryName.trim();
+
     const createdBy = body.createdBy.trim();
     const price = normalizePrice(body.price);
     const originPrice = normalizeOptionalPrice(body.originPrice);
@@ -276,7 +307,7 @@ export class ProductService {
     if (heroImages.length === 0)
       return { code: 400, message: "heroImages is required", data: null };
     if (!categoryId) return { code: 400, message: "categoryId is required", data: null };
-    if (!categoryName) return { code: 400, message: "categoryName is required", data: null };
+
     if (!createdBy) return { code: 400, message: "createdBy is required", data: null };
     if (!price) return { code: 400, message: "price is invalid", data: null };
 
@@ -299,6 +330,7 @@ export class ProductService {
     const noticesJson = notices as unknown as Prisma.InputJsonValue;
 
     const row = await this.prisma.product.create({
+      include: { category: true },
       data: {
         id,
         name,
@@ -306,7 +338,7 @@ export class ProductService {
         heroImages,
         titleAccent,
         categoryId,
-        categoryName,
+        categoryName: cat.name,
         price,
         originPrice,
 
@@ -336,7 +368,10 @@ export class ProductService {
     return task;
   }
   private async readProduct(id: string): Promise<ApiEnvelope<Product>> {
-    const row = await this.prisma.product.findUnique({ where: { id } });
+    const row = await this.prisma.product.findUnique({
+      where: { id },
+      include: { category: true }
+    });
     if (!row) return { code: 404, message: "product not found", data: null };
     return { code: 0, message: "ok", data: mapRowToProduct(row) };
   }
@@ -350,7 +385,7 @@ export class ProductService {
     const heroImages = normalizeStringArray(body.heroImages);
     const titleAccent = (body.titleAccent ?? "").trim();
     const categoryId = body.categoryId.trim();
-    const categoryName = body.categoryName.trim();
+
     const price = normalizePrice(body.price);
     const originPrice = normalizeOptionalPrice(body.originPrice);
     const stockText = (body.stockText ?? "").trim();
@@ -369,7 +404,7 @@ export class ProductService {
     if (heroImages.length === 0)
       return { code: 400, message: "heroImages is required", data: null };
     if (!categoryId) return { code: 400, message: "categoryId is required", data: null };
-    if (!categoryName) return { code: 400, message: "categoryName is required", data: null };
+
     if (!price) return { code: 400, message: "price is invalid", data: null };
 
     const cat = await this.prisma.productCategory.findUnique({ where: { id: categoryId } });
@@ -379,6 +414,7 @@ export class ProductService {
 
     try {
       const row = await this.prisma.product.update({
+        include: { category: true },
         where: { id },
         data: {
           name,
@@ -386,7 +422,7 @@ export class ProductService {
           heroImages,
           titleAccent,
           categoryId,
-          categoryName,
+          categoryName: cat.name,
           price,
           originPrice,
 

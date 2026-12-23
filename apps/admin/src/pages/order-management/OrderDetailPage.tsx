@@ -327,6 +327,12 @@ export const OrderDetailPage = () => {
                         </div>
                       </Descriptions.Item>
                     )}
+                    {detail.gamePlatform && (
+                      <Descriptions.Item label="商品分类">
+                        {detail.gamePlatform === "pc" ? "端游" : "手游"} / {detail.gameName} /{" "}
+                        {detail.categoryName}
+                      </Descriptions.Item>
+                    )}
                     <Descriptions.Item label="套餐">{detail.packageTag}</Descriptions.Item>
                     <Descriptions.Item label="数量">{detail.quantityText}</Descriptions.Item>
                     <Descriptions.Item label="订单金额">{`¥${detail.amount.toFixed(2)}`}</Descriptions.Item>

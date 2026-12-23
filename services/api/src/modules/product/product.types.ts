@@ -9,6 +9,8 @@ export type ProductNotice = {
 };
 
 export type Product = {
+  gamePlatform: "pc" | "mobile";
+  gameName: string;
   id: string;
   name: string;
   imageUrl: string;
@@ -18,6 +20,7 @@ export type Product = {
   titleAccent: string;
   categoryId: string;
   categoryName: string;
+  categoryDisabled: boolean;
   price: number;
   /** 可选：原价，用于详情页展示划线价 */
   originPrice: number | null;

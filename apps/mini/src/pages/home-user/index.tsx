@@ -1,3 +1,9 @@
+import {
+  CatalogScope,
+  useCatalogScope,
+  platformLabel,
+  matchesScope
+} from "../../components/catalog-scope";
 import { ListSkeleton, useBatch } from "../../components/ListFeedback";
 import { QueryParams } from "../../utils/query-params";
 import { View, Text, Swiper, SwiperItem, ScrollView, Input, Image } from "@tarojs/components";
@@ -40,6 +46,8 @@ import { GUIDE_SECTIONS } from "../guide/guide-content";
 type ServiceTab = { key: string; label: string };
 
 type ServiceItem = {
+  gamePlatform: string;
+  gameName: string;
   id: string;
   categoryKey: string;
   categoryName: string;
@@ -75,6 +83,8 @@ const mapServices = (items: MiniProductCard[]): ServiceItem[] =>
     return {
       id: item.id,
       categoryKey: item.categoryId,
+      gamePlatform: item.gamePlatform,
+      gameName: item.gameName,
       categoryName: item.categoryName,
       title: item.name,
       subtitle: item.descriptionLines?.[0] ?? item.stockText ?? "",
@@ -84,7 +94,9 @@ const mapServices = (items: MiniProductCard[]): ServiceItem[] =>
       sales: item.sales,
       price: `¥${item.price.toFixed(2)}`,
       coverClassName,
-      chip: item.soldOut ? "已售罄" : item.categoryName,
+      chip: [platformLabel(item.gamePlatform), item.soldOut ? "已售罄" : item.categoryName]
+        .filter(Boolean)
+        .join(" · "),
       chipClassName: "userHome__coverChip--brand",
       imageUrl: resolvedImageUrl
     };
@@ -134,7 +146,9 @@ function HomeBanners({
 }
 const UserHomePage = () => {
   const role = useTabBarSync();
-  const [tabs, setTabs] = useState<ServiceTab[]>(() => mapTabs(peekMiniProductCategories() ?? []));
+  const [catalog, setCatalog] = useState(() => peekMiniProductCategories() ?? []);
+  const { scope, games, categories, choose } = useCatalogScope(catalog);
+  const tabs = mapTabs(categories);
   const [activeTypeKey, setActiveTypeKey] = useState<string>("all");
   const snapshot = useRef(peekMiniProducts());
   const [services, setServices] = useState<ServiceItem[]>(() =>
@@ -167,7 +181,10 @@ const UserHomePage = () => {
     // 各区独立更新，公告异常不影响轮播图和商品。
     void fetchMiniProductCategories()
       .then((items) => {
-        if (current) setTabs(mapTabs(items));
+        if (current) {
+          setCatalog(items);
+          setActiveTypeKey((key) => (items.some((c) => c.id === key) ? key : "all"));
+        }
       })
       .catch(() => {
         if (current) void Taro.showToast({ title: "分类加载失败", icon: "none" });
@@ -204,7 +221,10 @@ const UserHomePage = () => {
   const visibleServices = useMemo(
     () =>
       services
-        .filter((s) => activeTypeKey === "all" || s.categoryKey === activeTypeKey)
+        .filter(
+          (s) =>
+            matchesScope(s, scope) && (activeTypeKey === "all" || s.categoryKey === activeTypeKey)
+        )
         .sort((x, y) =>
           sort === "销量"
             ? y.sales - x.sales
@@ -214,9 +234,13 @@ const UserHomePage = () => {
                 ? y.amount - x.amount
                 : 0
         ),
-    [activeTypeKey, services, sort]
+    [activeTypeKey, services, sort, scope]
   );
-  const batch = useBatch(JSON.stringify([activeTypeKey, sort]), visibleServices.length, true);
+  const batch = useBatch(
+    JSON.stringify([activeTypeKey, sort, scope]),
+    visibleServices.length,
+    true
+  );
 
   const handleSelectTypeTab = (typeKey: string) => {
     setActiveTypeKey(typeKey);
@@ -225,6 +249,8 @@ const UserHomePage = () => {
   /** 构造分类页路径，与列表筛选参数一致 */
   const buildCategoryListUrl = () => {
     const query = new QueryParams();
+    if (scope.gamePlatform) query.set("gamePlatform", scope.gamePlatform);
+    if (scope.gameName) query.set("gameName", scope.gameName);
     const trimmedKeyword = searchDraft.trim();
     if (trimmedKeyword.length > 0) {
       query.set("keyword", trimmedKeyword);
@@ -377,6 +403,16 @@ const UserHomePage = () => {
           </View>
         </View>
 
+        <View style={{ padding: "6px 16px 0" }}>
+          <CatalogScope
+            scope={scope}
+            games={games}
+            onChange={(v) => {
+              choose(v);
+              setActiveTypeKey("all");
+            }}
+          />
+        </View>
         <ScrollView className="userHome__tabsScroll" scrollX enhanced showScrollbar={false}>
           <View className="userHome__tabs">
             {tabs.map((tab) => {
@@ -462,6 +498,7 @@ const UserHomePage = () => {
                   {service.chip}
                 </Text>
               </View>
+              {games.length > 1 && <Text className="catalogPath">{service.gameName}</Text>}
               <Text className="userHome__serviceName">{service.title}</Text>
               <Text className="userHome__serviceSub">{service.subtitle}</Text>
               <View className="userHome__serviceBottom">

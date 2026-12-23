@@ -59,7 +59,20 @@ test("结单、单抵、并发提现、周一凭证及跨期退款", async (t) =
   await assert.rejects(fin.register(w, 3001, boss, boss));
   const first = await make();
   await db.workerAccount.update({ where: { userId: w }, data: { grade: "top" } });
+  const { WorkerRoleGuard } = require("../dist/modules/auth/worker-role.guard");
+  const {
+    WorkerWorkbenchMiniController
+  } = require("../dist/modules/worker/worker-workbench.mini.controller");
+  const revision = async () => {
+    const req = { miniAuth: { sub: w, role: "worker" } };
+    await new WorkerRoleGuard(db).canActivate({ switchToHttp: () => ({ getRequest: () => req }) });
+    return new WorkerWorkbenchMiniController(orders, null).access(req).data.ledgerRevision;
+  };
+  const before = await revision();
   await close(first);
+  assert.equal(await revision(), before + 1);
+  assert.equal((await orders.getWorkerWorkbench(w, "rest")).data.summary.todayIncome, 80);
+
   const a = await wallet();
   assert.equal(a.deposit.held, 30000);
   assert.equal(a.amount, 5000);

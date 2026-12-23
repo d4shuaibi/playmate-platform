@@ -399,6 +399,7 @@
 }
 
 .userHome__serviceCard {
+  min-width: 0;
   border-radius: 18px;
   padding: 12px;
   background: rgba(255, 255, 255, 0.05);
@@ -439,6 +440,11 @@
 }
 
 .userHome__coverChip {
+  max-width: calc(100% - 20px);
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   position: absolute;
   top: 10px;
   left: 10px;

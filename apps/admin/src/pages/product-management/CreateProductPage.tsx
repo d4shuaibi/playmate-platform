@@ -1,8 +1,9 @@
+import { CatalogSelect } from "./CatalogSelect";
 import { Switch as SoldSwitch } from "antd";
 import { ArrowLeftOutlined, CameraOutlined } from "@ant-design/icons";
-import { Button, Card, Form, Input, InputNumber, Select, Typography, Upload, message } from "antd";
+import { Button, Card, Form, Input, InputNumber, Typography, Upload, message } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAdminAuthSession } from "../../services/auth/session";
 import { getValidAdminAccessToken } from "../../services/auth/token";
@@ -41,10 +42,6 @@ export const CreateProductPage = () => {
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [submitLoading, setSubmitLoading] = useState(false);
 
-  const categoryOptions = useMemo(() => {
-    return categories.map((item) => ({ label: item.name, value: item.id }));
-  }, [categories]);
-
   const loadCategories = useCallback(() => {
     if (!accessToken) return;
     void (async () => {
@@ -81,7 +78,7 @@ export const CreateProductPage = () => {
 
         const category = categories.find((item) => item.id === values.categoryId);
         if (!category) {
-          message.error("所属大类无效，请重新选择");
+          message.error("商品分类无效，请重新选择");
           return;
         }
 
@@ -151,11 +148,11 @@ export const CreateProductPage = () => {
               </Form.Item>
 
               <Form.Item
-                label="所属大类"
+                label="商品分类"
                 name="categoryId"
-                rules={[{ required: true, message: "请选择所属大类" }]}
+                rules={[{ required: true, message: "请选择商品分类" }]}
               >
-                <Select placeholder="请选择所属大类" options={categoryOptions} />
+                <CatalogSelect categories={categories} />
               </Form.Item>
 
               <Form.Item

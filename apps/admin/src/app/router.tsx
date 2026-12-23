@@ -107,6 +107,14 @@ export const AppRouter = () => {
             }
           />
           <Route
+            path="/product-category-management/edit/:id"
+            element={
+              <RequireAdminPermission permission="product.write">
+                <CreateProductCategoryPage />
+              </RequireAdminPermission>
+            }
+          />
+          <Route
             path="/product-management"
             element={
               <RequireAdminPermission permission="product.write">

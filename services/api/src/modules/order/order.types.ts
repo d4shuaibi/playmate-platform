@@ -39,6 +39,9 @@ export type Order = {
   status: OrderStatus;
   packageTag: string;
   serviceTitle: string;
+  gamePlatform?: "pc" | "mobile";
+  gameName?: string;
+  categoryName?: string;
   amount: number;
   quantityText: string;
   coverImage: string;

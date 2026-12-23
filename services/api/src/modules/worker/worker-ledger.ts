@@ -16,6 +16,8 @@ export function split(gross: number, feePct: number, held: number) {
 }
 // 同一打手的提现、实缴、结单和退款均先锁定这一行，避免并发重复占用。
 export async function lockWorker(db: DB, userId: string) {
+  // 版本与账目在同一事务中提交或回滚。原子 UPDATE 同时获得打手行锁。
+  await db.$executeRaw`UPDATE WorkerAccount SET ledgerRevision=ledgerRevision+1 WHERE userId=${userId}`;
   const [worker] = await db.$queryRaw<
     Array<{ grade: string; status: string; joinStatus: string }>
   >`SELECT grade,status,joinStatus FROM WorkerAccount WHERE userId=${userId} FOR UPDATE`;

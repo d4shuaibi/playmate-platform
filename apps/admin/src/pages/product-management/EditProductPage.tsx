@@ -1,19 +1,9 @@
+import { CatalogSelect } from "./CatalogSelect";
 import { Switch as SoldSwitch } from "antd";
 import { ArrowLeftOutlined, CameraOutlined } from "@ant-design/icons";
-import {
-  Button,
-  Card,
-  Form,
-  Input,
-  InputNumber,
-  Select,
-  Spin,
-  Typography,
-  Upload,
-  message
-} from "antd";
+import { Button, Card, Form, Input, InputNumber, Spin, Typography, Upload, message } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { getAdminAuthSession } from "../../services/auth/session";
 import { getValidAdminAccessToken } from "../../services/auth/token";
@@ -62,12 +52,6 @@ export const EditProductPage = () => {
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [pageLoading, setPageLoading] = useState(true);
   const [submitLoading, setSubmitLoading] = useState(false);
-
-  const categoryOptions = useMemo(() => {
-    return categories
-      .filter((item) => !item.disabled)
-      .map((item) => ({ label: item.name, value: item.id }));
-  }, [categories]);
 
   const handleGoBack = () => {
     void navigate("/product-management");
@@ -151,7 +135,7 @@ export const EditProductPage = () => {
 
         const category = categories.find((item) => item.id === values.categoryId);
         if (!category) {
-          message.error("所属大类无效，请重新选择");
+          message.error("商品分类无效，请重新选择");
           return;
         }
 
@@ -222,11 +206,11 @@ export const EditProductPage = () => {
                 </Form.Item>
 
                 <Form.Item
-                  label="所属大类"
+                  label="商品分类"
                   name="categoryId"
-                  rules={[{ required: true, message: "请选择所属大类" }]}
+                  rules={[{ required: true, message: "请选择商品分类" }]}
                 >
-                  <Select placeholder="请选择所属大类" options={categoryOptions} />
+                  <CatalogSelect categories={categories} />
                 </Form.Item>
 
                 <Form.Item

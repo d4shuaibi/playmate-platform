@@ -83,8 +83,15 @@
   font-size: 16px;
 }
 
+.categoryPage__scope {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 56px);
+  left: 16px;
+  right: 16px;
+  z-index: 2;
+}
 .categoryPage__body {
-  padding-top: calc(env(safe-area-inset-top) + 56px);
+  padding-top: calc(env(safe-area-inset-top) + 106px);
   display: flex;
   height: 100%;
   box-sizing: border-box;
@@ -299,4 +306,3 @@
   text-align: center;
   display: block;
 }
-

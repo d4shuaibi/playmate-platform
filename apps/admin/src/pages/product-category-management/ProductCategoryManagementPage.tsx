@@ -71,7 +71,7 @@ export const ProductCategoryManagementPage = () => {
   };
 
   const handleView = (row: ProductCategory) => {
-    message.info(`查看：${row.name}`);
+    message.info([row.gamePlatform === "pc" ? "端游" : "手游", row.gameName, row.name].join(" / "));
   };
 
   const handleEdit = (row: ProductCategory) => {
@@ -100,7 +100,26 @@ export const ProductCategoryManagementPage = () => {
 
   const columns: ColumnsType<ProductCategory> = [
     {
-      title: "商品大类名称",
+      title: "平台",
+      render: (_, row) => (
+        <Tag color={row.gamePlatform === "pc" ? "geekblue" : "green"}>
+          {row.gamePlatform === "pc" ? "端游" : "手游"}
+        </Tag>
+      ),
+      filters: [
+        { text: "端游", value: "pc" },
+        { text: "手游", value: "mobile" }
+      ],
+      onFilter: (v, r) => v === r.gamePlatform
+    },
+    {
+      title: "游戏",
+      dataIndex: "gameName",
+      filters: [...new Set(rows.map((r) => r.gameName))].map((value) => ({ text: value, value })),
+      onFilter: (v, r) => r.gameName === v
+    },
+    {
+      title: "业务分类",
       dataIndex: "name",
       key: "name",
       render: (_, row) => (
@@ -176,7 +195,7 @@ export const ProductCategoryManagementPage = () => {
               allowClear
               value={keyword}
               onChange={(event) => setKeyword(event.target.value)}
-              placeholder="请输入商品大类名称或 ID"
+              placeholder="搜索游戏、业务分类或 ID"
             />
           </Form.Item>
           <Form.Item className="mb-0 w-[220px]" label="状态">

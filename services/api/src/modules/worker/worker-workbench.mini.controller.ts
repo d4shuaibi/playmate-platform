@@ -1,5 +1,6 @@
 import {
   Body,
+  Header,
   Controller,
   Get,
   Param,
@@ -33,8 +34,9 @@ export class WorkerWorkbenchMiniController {
   ) {}
 
   @Get("access")
-  access() {
-    return { code: 0, message: "ok", data: { allowed: true } };
+  @Header("Cache-Control", "private, no-store")
+  access(@Req() req: RequestWithMini & { ledgerRevision?: number }) {
+    return { code: 0, message: "ok", data: { allowed: true, ledgerRevision: req.ledgerRevision } };
   }
 
   /**

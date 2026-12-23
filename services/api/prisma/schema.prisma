@@ -109,7 +109,14 @@ enum WorkerAssessmentKind {
   all_around
 }
 
+enum GamePlatform {
+ pc
+ mobile
+}
 model ProductCategory {
+ gamePlatform GamePlatform @default(pc)
+ gameName String @default("三角洲行动") @db.VarChar(60)
+ @@index([gamePlatform, gameName,name])
   id        String   @id
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -222,6 +229,7 @@ model WorkerJoinApplication {
 
 /// 已通过审核的打手账号（工作台接单用 JWT sub = userId；与 WorkerProfile 不同）
 model WorkerAccount {
+  ledgerRevision Int @default(0)
   grade String @default("normal")
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
@@ -278,6 +286,9 @@ model AdminAccount {
 }
 
 model BizOrder {
+  gamePlatform GamePlatform?
+  gameName String?
+  categoryName String?
   workerGrade String?
   workerFeePct Int?
   buyerReadState String? @db.VarChar(48)

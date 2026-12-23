@@ -1,6 +1,8 @@
+import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
+import { orderTitle } from "../../utils/catalog-label";
 import { View, Text, ScrollView } from "@tarojs/components";
-import Taro, { useDidShow } from "@tarojs/taro";
-import { useCallback, useEffect, useRef, useState } from "react";
+import Taro from "@tarojs/taro";
+import { useCallback, useState } from "react";
 import "./index.scss";
 import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
@@ -26,7 +28,7 @@ type PendingCardModel = {
 /** 待接单卡片映射 */
 const mapPendingCard = (order: MiniOrder): PendingCardModel => ({
   id: order.id,
-  title: order.serviceTitle,
+  title: orderTitle(order),
   difficulty: order.packageTag || "常规",
   requirement: order.deliveries[0]?.text ?? order.serviceTitle,
   remainTimeText: `下单 ${order.createdAt}`,
@@ -46,36 +48,27 @@ const WorkerHomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
   const [summary, setSummary] = useState<WorkerWorkbenchSummary | null>(null);
   const [pendingOrders, setPendingOrders] = useState<MiniOrder[]>([]);
   const [loading, setLoading] = useState(true);
-  const skipDidShowOnceRef = useRef(true);
 
-  const loadWorkbench = useCallback(async () => {
+  const loadWorkbench = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const data = await fetchWorkerWorkbench();
       setPresence(data.presence);
       setSummary(data.summary);
       setPendingOrders(data.pendingOrders ?? []);
     } catch (error: unknown) {
+      if (silent) return false;
       void Taro.showToast({
         title: error instanceof Error ? error.message : "加载工作台失败",
         icon: "none"
       });
+      return false;
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    void loadWorkbench();
-  }, [loadWorkbench]);
-
-  useDidShow(() => {
-    if (skipDidShowOnceRef.current) {
-      skipDidShowOnceRef.current = false;
-      return;
-    }
-    void loadWorkbench();
-  });
+  useWorkerRefresh(loadWorkbench);
 
   const handleStatusActionClick = async (mode: WorkerPresenceMode) => {
     try {
@@ -109,13 +102,7 @@ const WorkerHomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
     }
   };
 
-  const incomeMain =
-    summary != null
-      ? summary.todayIncome.toLocaleString("zh-CN", {
-          minimumFractionDigits: 0,
-          maximumFractionDigits: 0
-        })
-      : "—";
+  const incomeMain = summary != null ? summary.todayIncome.toFixed(2) : "—";
 
   const trendText = summary != null ? formatTrendText(summary.incomeTrendPercent) : "—";
 

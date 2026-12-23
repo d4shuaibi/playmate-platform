@@ -14,14 +14,12 @@ type ListFilters = {
   pageSize?: number;
 };
 
-type CreateCategoryRequest = {
+type CreateCategoryRequest = UpdateCategoryRequest & {
   name: string;
   createdBy: string;
 };
 
-type UpdateCategoryRequest = {
-  name: string;
-};
+type UpdateCategoryRequest = { gamePlatform?: string; gameName?: string; name: string };
 
 const normalizeKeyword = (value: string | undefined): string => {
   return (value ?? "").trim().toLowerCase();
@@ -32,6 +30,8 @@ const createCategoryId = (): string => {
 };
 
 const mapRowToCategory = (row: {
+  gamePlatform: "pc" | "mobile";
+  gameName: string;
   id: string;
   name: string;
   disabled: boolean;
@@ -39,6 +39,8 @@ const mapRowToCategory = (row: {
   createdBy: string;
 }): ProductCategory => ({
   id: row.id,
+  gamePlatform: row.gamePlatform,
+  gameName: row.gameName,
   name: row.name,
   disabled: row.disabled,
   createdAt: row.createdAt.toISOString().slice(0, 10),
@@ -60,7 +62,11 @@ export class ProductCategoryService {
       ...(filters.disabled !== undefined ? { disabled: filters.disabled } : {}),
       ...(keywordRaw.length > 0
         ? {
-            OR: [{ name: { contains: keywordRaw } }, { id: { contains: keywordRaw } }]
+            OR: [
+              { gameName: { contains: keywordRaw } },
+              { name: { contains: keywordRaw } },
+              { id: { contains: keywordRaw } }
+            ]
           }
         : {})
     };
@@ -69,7 +75,7 @@ export class ProductCategoryService {
       this.prisma.productCategory.count({ where }),
       this.prisma.productCategory.findMany({
         where,
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
         skip: (page - 1) * pageSize,
         take: pageSize
       })
@@ -85,54 +91,64 @@ export class ProductCategoryService {
     };
   }
 
-  public async createCategory(body: CreateCategoryRequest): Promise<ApiEnvelope<ProductCategory>> {
-    const name = body.name.trim();
-    const createdBy = body.createdBy.trim();
-    if (!name) return { code: 400, message: "name is required", data: null };
-    if (!createdBy) return { code: 400, message: "createdBy is required", data: null };
-
-    let id = "";
-    for (let i = 0; i < 8; i += 1) {
-      const candidate = createCategoryId();
-      const hit = await this.prisma.productCategory.findUnique({ where: { id: candidate } });
-      if (!hit) {
-        id = candidate;
-        break;
-      }
-    }
-    if (!id) {
-      id = createCategoryId();
-    }
-
-    const row = await this.prisma.productCategory.create({
-      data: { id, name, disabled: false, createdBy }
-    });
-
-    return { code: 0, message: "ok", data: mapRowToCategory(row) };
+  public async createCategory(body: CreateCategoryRequest) {
+    return this.saveCategory(body, undefined, body.createdBy);
+  }
+  public async updateCategory(id: string, body: UpdateCategoryRequest) {
+    return this.saveCategory(body, id);
   }
 
+  // 同名业务分类可跨平台和游戏复用。串行化检查避免并发新增重复路径。
+  private async saveCategory(
+    body: UpdateCategoryRequest,
+    id?: string,
+    createdBy?: string
+  ): Promise<ApiEnvelope<ProductCategory>> {
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const gameName = typeof body.gameName === "string" ? body.gameName.trim() : "";
+    const gamePlatform = body.gamePlatform;
+    if (
+      !name ||
+      name.length > 60 ||
+      !gameName ||
+      gameName.length > 60 ||
+      (gamePlatform !== "pc" && gamePlatform !== "mobile")
+    )
+      return { code: 400, message: "请选择平台，游戏和业务分类名称须为 1～60 字", data: null };
+    const path = { name, gameName, gamePlatform } as const;
+    try {
+      return await this.prisma.$transaction(
+        async (db) => {
+          const duplicate = await db.productCategory.findFirst({
+            where: { ...path, ...(id ? { id: { not: id } } : {}) }
+          });
+          if (duplicate) return { code: 409, message: "该平台和游戏下已存在同名分类", data: null };
+          const row = id
+            ? await db.productCategory.update({ where: { id }, data: path })
+            : await db.productCategory.create({
+                data: { ...path, id: createCategoryId(), createdBy: createdBy || "admin" }
+              });
+          if (id)
+            await db.product.updateMany({
+              where: { categoryId: id },
+              data: { categoryName: name }
+            });
+          return { code: 0 as const, message: "ok", data: mapRowToCategory(row) };
+        },
+        { isolationLevel: "Serializable" }
+      );
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === "P2025") return { code: 404, message: "分类不存在", data: null };
+      if (code === "P2034" || code === "P2002")
+        return { code: 409, message: "分类刚刚发生变化，请刷新后重试", data: null };
+      throw e;
+    }
+  }
   public async getCategory(id: string): Promise<ApiEnvelope<ProductCategory>> {
     const row = await this.prisma.productCategory.findUnique({ where: { id } });
     if (!row) return { code: 404, message: "category not found", data: null };
     return { code: 0, message: "ok", data: mapRowToCategory(row) };
-  }
-
-  public async updateCategory(
-    id: string,
-    body: UpdateCategoryRequest
-  ): Promise<ApiEnvelope<ProductCategory>> {
-    const name = body.name.trim();
-    if (!name) return { code: 400, message: "name is required", data: null };
-
-    try {
-      const row = await this.prisma.productCategory.update({
-        where: { id },
-        data: { name }
-      });
-      return { code: 0, message: "ok", data: mapRowToCategory(row) };
-    } catch {
-      return { code: 404, message: "category not found", data: null };
-    }
   }
 
   public async disableCategory(id: string): Promise<ApiEnvelope<{ success: true }>> {

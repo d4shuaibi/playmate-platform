@@ -1,3 +1,4 @@
+import { catalogPath } from "../../utils/catalog-label";
 import { View, Input, Textarea, CheckboxGroup, Checkbox, Text } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
 import { useEffect, useState, useRef } from "react";
@@ -63,7 +64,11 @@ export default function Checkout() {
       {p ? (
         <>
           <View className="flow-card">
-            <View className="flow-title">{p.name} × 1</View>客服统一派单 · ¥{p.price.toFixed(2)}
+            <View className="flow-title">{p.name} × 1</View>
+            <View style={{ color: "#cbb8f8", fontSize: "13px", marginBottom: "6px" }}>
+              {catalogPath(p)}
+            </View>
+            客服统一派单 · ¥{p.price.toFixed(2)}
           </View>
           <View className="flow-card">
             <View className="flow-title">服务信息</View>游戏 ID *

@@ -1,3 +1,4 @@
+import { catalogPath } from "../../utils/catalog-label";
 import { View, Text, ScrollView, Swiper, SwiperItem, Image } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { useEffect, useMemo, useState } from "react";
@@ -49,7 +50,7 @@ const GoodsDetailPage = () => {
           stockText: product.stockText || "",
           title: product.name,
           titleAccent: product.titleAccent || "",
-          badges: product.badges ?? [],
+          badges: [catalogPath(product), ...(product.badges ?? [])].filter(Boolean),
           descriptionLines: product.descriptionLines ?? [],
           notices: product.notices ?? []
         });

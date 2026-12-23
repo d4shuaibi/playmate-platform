@@ -1,3 +1,4 @@
+import { catalogPath } from "../../utils/catalog-label";
 import { Textarea, View, Text, ScrollView, Image } from "@tarojs/components";
 import { markOrdersRead } from "../../services/refund-inbox";
 import Taro, { useRouter } from "@tarojs/taro";
@@ -349,6 +350,11 @@ const OrderDetailPage = () => {
             <View className="orderDetail__coverMeta">
               <Text className="orderDetail__packageTag">{detail.packageTag}</Text>
               <Text className="orderDetail__serviceTitle">{detail.serviceTitle}</Text>
+              {detail.gamePlatform && (
+                <View style={{ color: "#cbb8f8", fontSize: "12px", marginTop: "5px" }}>
+                  {catalogPath(detail)}
+                </View>
+              )}
               <Text className="orderDetail__serviceAmount">{formatMoney(detail.amount)}</Text>
             </View>
           </View>

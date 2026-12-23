@@ -1,7 +1,9 @@
+import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
+import { orderTitle } from "../../utils/catalog-label";
 import { ListSkeleton, useBatch } from "../../components/ListFeedback";
 import { View, Text, ScrollView } from "@tarojs/components";
-import Taro, { useDidShow } from "@tarojs/taro";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Taro from "@tarojs/taro";
+import { useCallback, useMemo, useRef, useState } from "react";
 import "./index.scss";
 import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
@@ -81,7 +83,7 @@ const mapToCard = (order: MiniOrder): WorkerOrderCard => {
     id: order.id,
     statusKey: order.status,
     statusLabel: workerRowStatusLabel(order.status),
-    serviceTitle: order.serviceTitle,
+    serviceTitle: orderTitle(order),
     targetText: order.deliveries[0]?.text ?? order.packageTag,
     amountText: formatMoney(order.amount),
     dueText: formatDueLine(order),
@@ -106,7 +108,6 @@ const WorkerOrdersPage = ({ hideBar = false }: { hideBar?: boolean }) => {
   const [orders, setOrders] = useState<MiniOrder[]>([]);
   const [counts, setCounts] = useState<WorkerOrderTabCounts>(EMPTY_COUNTS);
   const [loading, setLoading] = useState(false);
-  const skipDidShowOnceRef = useRef(true);
 
   const cards = useMemo(() => orders.map(mapToCard), [orders]);
   const batch = useBatch(workerActiveTab, cards.length);
@@ -116,10 +117,10 @@ const WorkerOrdersPage = ({ hideBar = false }: { hideBar?: boolean }) => {
   const [appending, setAppending] = useState(false);
 
   const loadOrders = useCallback(
-    async (page = 1) => {
+    async (page = 1, silent = false) => {
       const id = ++latest.current;
       try {
-        setLoading(page === 1);
+        setLoading(page === 1 && !silent);
         setAppending(page > 1);
         const data = await fetchWorkerOrders({
           bucket: workerActiveTab,
@@ -137,11 +138,12 @@ const WorkerOrdersPage = ({ hideBar = false }: { hideBar?: boolean }) => {
         setNextPage(data.items.length > 0 && page * 50 < data.total ? page + 1 : null);
         setCounts(data.counts);
       } catch (error: unknown) {
-        if (id !== latest.current) return;
+        if (id !== latest.current || silent) return false;
         void Taro.showToast({
           title: error instanceof Error ? error.message : "加载失败",
           icon: "none"
         });
+        return false;
       } finally {
         if (id === latest.current) {
           setLoading(false);
@@ -152,17 +154,7 @@ const WorkerOrdersPage = ({ hideBar = false }: { hideBar?: boolean }) => {
     [workerActiveTab]
   );
 
-  useEffect(() => {
-    void loadOrders();
-  }, [loadOrders]);
-
-  useDidShow(() => {
-    if (skipDidShowOnceRef.current) {
-      skipDidShowOnceRef.current = false;
-      return;
-    }
-    void loadOrders();
-  });
+  useWorkerRefresh((silent) => loadOrders(1, silent), workerActiveTab);
 
   const handleWorkerOrderAction = (order: WorkerOrderCard) => {
     void navigateToPage(`/pages/worker-order-detail/index?id=${encodeURIComponent(order.id)}`);

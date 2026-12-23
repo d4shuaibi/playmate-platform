@@ -1,6 +1,7 @@
+import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
 import { View, Text, ScrollView } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
-import { useEffect, useMemo, useState } from "react";
+import { useRef, useMemo, useState } from "react";
 import "./index.scss";
 import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
@@ -51,33 +52,30 @@ const WorkerIncomeHistoryPage = () => {
 
   const pageSize = 15;
 
-  useEffect(() => {
-    if (role !== "worker") return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        setLoading(true);
-        const [sum, ledger] = await Promise.all([
-          fetchWorkerIncomeSummary(yearMonth),
-          fetchWorkerIncomeLedger({ yearMonth, page: 1, pageSize })
-        ]);
-        if (cancelled) return;
-        setSummary(sum);
-        setItems(ledger.items);
-        setTotal(ledger.total);
-      } catch (error: unknown) {
-        void Taro.showToast({
-          title: error instanceof Error ? error.message : "加载失败",
-          icon: "none"
-        });
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [role, yearMonth, pageSize]);
+  const generation = useRef(0);
+  useWorkerRefresh(async (silent) => {
+    const id = ++generation.current;
+    try {
+      if (!silent) setLoading(true);
+      const [sum, ledger] = await Promise.all([
+        fetchWorkerIncomeSummary(yearMonth),
+        fetchWorkerIncomeLedger({ yearMonth, page: 1, pageSize })
+      ]);
+      if (generation.current !== id) return;
+      setSummary(sum);
+      setItems(ledger.items);
+      setTotal(ledger.total);
+    } catch (error: unknown) {
+      if (silent || generation.current !== id) return false;
+      void Taro.showToast({
+        title: error instanceof Error ? error.message : "加载失败",
+        icon: "none"
+      });
+      return false;
+    } finally {
+      if (generation.current === id) setLoading(false);
+    }
+  }, yearMonth);
 
   const handlePrevMonth = () => {
     setYearMonth((prev) => shiftYearMonth(prev, -1));
@@ -92,10 +90,12 @@ const WorkerIncomeHistoryPage = () => {
 
   const handleLoadMore = async () => {
     if (loading || loadingMore || items.length === 0 || items.length >= total) return;
+    const id = generation.current;
     const nextPage = Math.floor(items.length / pageSize) + 1;
     try {
       setLoadingMore(true);
       const res = await fetchWorkerIncomeLedger({ yearMonth, page: nextPage, pageSize });
+      if (id !== generation.current) return;
       setItems((prev) => [...prev, ...res.items]);
       setTotal(res.total);
     } catch (error: unknown) {

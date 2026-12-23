@@ -1,3 +1,9 @@
+import {
+  CatalogScope,
+  useCatalogScope,
+  platformLabel,
+  matchesScope
+} from "../../components/catalog-scope";
 import { ListSkeleton, useBatch } from "../../components/ListFeedback";
 import { View, Text, ScrollView, Input, Image } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
@@ -20,6 +26,8 @@ type ServiceCategory = { key: string; label: string; subtitle: string };
 type ServiceCard = {
   id: string;
   categoryKey: string;
+  gameName: string;
+  gamePlatform: string;
   title: string;
   desc: string;
   priceText: string;
@@ -44,6 +52,8 @@ const toServiceCards = (
   items: Array<{
     id: string;
     categoryId: string;
+    gameName: string;
+    gamePlatform: string;
     name: string;
     descriptionLines?: string[];
     price: number;
@@ -57,6 +67,8 @@ const toServiceCards = (
   items.map((item) => ({
     id: item.id,
     categoryKey: item.categoryId,
+    gamePlatform: item.gamePlatform,
+    gameName: item.gameName,
     title: item.name,
     desc: item.descriptionLines?.[0] ?? "",
     priceText: `¥${item.price.toFixed(2)}`,
@@ -73,15 +85,15 @@ const CategoryPage = () => {
   const [sort, sortBy] = useState(
     Taro.getCurrentInstance().router?.params.sort === "sales" ? "销量" : "综合"
   );
-  const [categories, setCategories] = useState(() =>
-    toServiceCategories(peekMiniProductCategories() ?? [])
-  );
+  const [catalog, setCatalog] = useState(() => peekMiniProductCategories() ?? []);
   const snapshot = useRef(peekMiniProducts());
   const [services, setServices] = useState<ServiceCard[]>(() => {
     const cached = peekMiniProducts();
     return cached ? toServiceCards(cached) : [];
   });
   const initial = Taro.getCurrentInstance().router?.params;
+  const { scope, games, categories: scoped, choose } = useCatalogScope(catalog, initial);
+  const categories = useMemo(() => toServiceCategories(scoped), [scoped]);
   const [activeCategoryKey, setActiveCategoryKey] = useState(() =>
     String(initial?.categoryId ?? "")
   );
@@ -92,9 +104,11 @@ const CategoryPage = () => {
   const term = keyword.trim();
 
   useDidShow(() => {
+    void Taro.setNavigationBarTitle({ title: role === "worker" ? "收益" : "服务分类" });
     if (role !== "user") return;
     const intent = consumeCategoryTabIntent();
     if (intent) {
+      choose({ gamePlatform: intent.gamePlatform, gameName: intent.gameName });
       setKeyword(intent.keyword?.trim() ?? "");
       setActiveCategoryKey(intent.categoryId?.trim() ?? "");
       sortBy(intent.sort === "sales" ? "销量" : "综合");
@@ -103,13 +117,14 @@ const CategoryPage = () => {
   });
 
   useEffect(() => {
+    void Taro.setNavigationBarTitle({ title: role === "worker" ? "收益" : "服务分类" });
     if (role !== "user") return;
     let current = true;
     void fetchMiniProductCategories()
       .then((items) => {
         if (!current) return;
         const next = toServiceCategories(items);
-        setCategories(next);
+        setCatalog(items);
         setActiveCategoryKey((key) => (next.some((c) => c.key === key) ? key : ""));
       })
       .catch(() => {
@@ -163,6 +178,7 @@ const CategoryPage = () => {
       (search?.term === term ? search.items : services)
         .filter(
           (s) =>
+            matchesScope(s, scope) &&
             (!activeCategoryKey || s.categoryKey === activeCategoryKey) &&
             (!term ||
               search?.term === term ||
@@ -178,10 +194,10 @@ const CategoryPage = () => {
                 ? y.price - x.price
                 : 0
         ),
-    [services, sort, activeCategoryKey, term, search]
+    [services, sort, activeCategoryKey, term, search, scope]
   );
   const batch = useBatch(
-    JSON.stringify([activeCategoryKey, term, sort]),
+    JSON.stringify([activeCategoryKey, term, sort, scope]),
     visibleServices.length,
     false
   );
@@ -211,9 +227,19 @@ const CategoryPage = () => {
         </View>
       </View>
 
+      <View className="categoryPage__scope">
+        <CatalogScope
+          scope={scope}
+          games={games}
+          onChange={(v) => {
+            choose(v);
+            setActiveCategoryKey("");
+          }}
+        />
+      </View>
       <View className="categoryPage__body">
         <View className="categoryPage__side">
-          <View className="categoryPage__sideScroll">
+          <ScrollView scrollY className="categoryPage__sideScroll">
             {categories.map((c) => {
               const isActive = c.key === activeCategoryKey;
               return (
@@ -227,7 +253,7 @@ const CategoryPage = () => {
                 </View>
               );
             })}
-          </View>
+          </ScrollView>
         </View>
 
         <ScrollView
@@ -264,6 +290,11 @@ const CategoryPage = () => {
                   <Text className="categoryPage__sold">{service.soldText}</Text>
                 </View>
 
+                <Text className="catalogPath">
+                  {[platformLabel(service.gamePlatform), service.gameName]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Text>
                 <Text className="categoryPage__cardTitle">{service.title}</Text>
                 <Text className="categoryPage__cardDesc">{service.desc}</Text>
 

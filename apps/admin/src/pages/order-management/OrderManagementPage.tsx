@@ -217,6 +217,11 @@ export const OrderManagementPage = () => {
       render: (_, row) => (
         <div>
           <p className="text-sm font-medium">{row.serviceTitle}</p>
+          {row.gamePlatform && (
+            <small>
+              {row.gamePlatform === "pc" ? "端游" : "手游"} · {row.gameName} · {row.categoryName}
+            </small>
+          )}
           <p className="text-[10px] text-slate-500">
             {row.quantityText} {row.region} {row.gameId}
           </p>
@@ -428,6 +433,13 @@ export const OrderManagementPage = () => {
               <strong>换人后原打手立即失去操作权限，新打手需重新确认。请先核实服务进度。</strong>
             )}
             {assignTarget?.gameId} · {assignTarget?.region} · {assignTarget?.note} <br />
+            {assignTarget?.gamePlatform &&
+              [
+                assignTarget.gamePlatform === "pc" ? "端游" : "手游",
+                assignTarget.gameName,
+                assignTarget.categoryName,
+                ""
+              ].join(" · ")}
             {assignTarget?.serviceTitle}（{assignTarget?.orderNo}）
           </p>
           <Select

@@ -66,7 +66,11 @@ test("product image remains readable after restart and invalid uploads are rejec
     assert.equal(saved.code, 0);
     const imageUrl = saved.data.url;
     assert.equal((await (await upload(png)).json()).data.url, imageUrl);
-    const cat = await post("product-categories", { name: username }, accessToken);
+    const cat = await post(
+      "product-categories",
+      { name: username, gamePlatform: "mobile", gameName: "三角洲行动" },
+      accessToken
+    );
     const transient = await fetch(origin + "/api/products", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
@@ -98,6 +102,17 @@ test("product image remains readable after restart and invalid uploads are rejec
     assert.equal(contactImage.status, 200);
     assert.deepEqual(Buffer.from(await contactImage.arrayBuffer()), png);
     const after = await (await fetch(origin + "/api/mini/products/" + product.id)).json();
+    assert.equal(after.data.gamePlatform, "mobile");
+    assert.equal(after.data.gameName, "三角洲行动");
+    for (const platform of ["pc", "mobile"]) {
+      const cards = await (
+        await fetch(
+          origin + "/api/mini/products?view=card&gamePlatform=" + platform + "&categoryId=" + cat.id
+        )
+      ).json();
+      assert.equal(cards.data.total, platform === "mobile" ? 1 : 0);
+      if (platform === "mobile") assert.equal(cards.data.items[0].gameName, "三角洲行动");
+    }
     assert.equal(after.data.imageUrl, imageUrl);
     assert.deepEqual(after.data.heroImages, [imageUrl]);
     const downloaded = await fetch(imageUrl);

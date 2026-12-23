@@ -19,6 +19,8 @@ const WORKER_TAB_ALIAS: Record<string, string> = {
 export type CategoryTabIntent = {
   keyword?: string;
   categoryId?: string;
+  gamePlatform?: string;
+  gameName?: string;
   sort?: string;
 };
 
@@ -51,6 +53,8 @@ const rememberTabIntent = (url: string) => {
     categoryIntent = {
       keyword: query.keyword,
       categoryId: query.categoryId,
+      gamePlatform: query.gamePlatform,
+      gameName: query.gameName,
       sort: query.sort
     };
   }

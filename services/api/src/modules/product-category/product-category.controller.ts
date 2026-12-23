@@ -33,13 +33,18 @@ export class ProductCategoryController {
 
   /**
    * POST /api/product-categories
-   * Body: { name }
+   * Body: { gamePlatform, gameName, name }
    */
   @Post()
   @RequireAdminPermissions("product.write")
-  async create(@Body() body: { name?: string }, @Req() req: RequestWithAdmin) {
+  async create(
+    @Body() body: { name?: string; gamePlatform?: string; gameName?: string },
+    @Req() req: RequestWithAdmin
+  ) {
     return this.productCategoryService.createCategory({
       name: body?.name ?? "",
+      gamePlatform: body?.gamePlatform,
+      gameName: body?.gameName,
       createdBy: req.adminAuth?.sub ?? "admin"
     });
   }
@@ -55,12 +60,19 @@ export class ProductCategoryController {
 
   /**
    * PATCH /api/product-categories/:id
-   * Body: { name }
+   * Body: { gamePlatform, gameName, name }
    */
   @Patch(":id")
   @RequireAdminPermissions("product.write")
-  async update(@Param("id") id: string, @Body() body: { name?: string }) {
-    return this.productCategoryService.updateCategory(id, { name: body?.name ?? "" });
+  async update(
+    @Param("id") id: string,
+    @Body() body: { name?: string; gamePlatform?: string; gameName?: string }
+  ) {
+    return this.productCategoryService.updateCategory(id, {
+      name: body?.name ?? "",
+      gamePlatform: body?.gamePlatform,
+      gameName: body?.gameName
+    });
   }
 
   /**

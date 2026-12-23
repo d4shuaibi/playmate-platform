@@ -1,0 +1,42 @@
+.catalogScope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 44px;
+  color: #b7b2c4;
+  font-size: 12px;
+}
+.catalogScope__tabs {
+  display: flex;
+  padding: 3px;
+  border-radius: 12px;
+  background: #202126;
+  flex-shrink: 0;
+}
+.catalogScope__tab {
+  padding: 0 14px;
+  line-height: 29px;
+  font-weight: 600;
+  border-radius: 9px;
+}
+.catalogScope__tab--on {
+  color: #fff;
+  background: #574579;
+}
+.catalogScope__game {
+  display: block;
+  max-width: 34vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #d4c7ef;
+  font-weight: 600;
+}
+.catalogPath {
+  display: block;
+  color: #cbb8f8;
+  font-size: 11px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}

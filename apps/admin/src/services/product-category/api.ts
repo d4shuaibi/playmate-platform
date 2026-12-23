@@ -31,7 +31,7 @@ const unwrapEnvelope = async <TData>(response: Response) => {
 export const requestProductCategories = async (
   accessToken: string,
   filters?: { keyword?: string; disabled?: boolean; page?: number; pageSize?: number }
-) => {
+): Promise<{ items: ProductCategory[]; total: number }> => {
   const token = ensureAccessToken(accessToken);
   const search = new URLSearchParams();
   if (filters?.keyword?.trim()) {
@@ -46,6 +46,7 @@ export const requestProductCategories = async (
   if (filters?.pageSize) {
     search.set("pageSize", String(filters.pageSize));
   }
+  if (!filters?.page && !filters?.pageSize) search.set("pageSize", "100");
   const query = search.toString();
   const url = query ? `/product-categories?${query}` : "/product-categories";
 
@@ -57,10 +58,21 @@ export const requestProductCategories = async (
     }
   });
 
-  return unwrapEnvelope<{ items: ProductCategory[]; total: number }>(response);
+  const result = await unwrapEnvelope<{ items: ProductCategory[]; total: number }>(response);
+  if (!filters?.page && !filters?.pageSize && result.items.length) {
+    for (let page = 2; result.items.length < result.total; page++) {
+      const more = await requestProductCategories(accessToken, { ...filters, page, pageSize: 100 });
+      if (!more.items.length) break;
+      result.items.push(...more.items);
+    }
+  }
+  return result;
 };
 
-export const requestCreateProductCategory = async (accessToken: string, body: { name: string }) => {
+export const requestCreateProductCategory = async (
+  accessToken: string,
+  body: Pick<ProductCategory, "name" | "gameName" | "gamePlatform">
+) => {
   const token = ensureAccessToken(accessToken);
   const response = await fetch(buildUrl("/product-categories"), {
     method: "POST",
@@ -90,7 +102,7 @@ export const requestProductCategoryDetail = async (accessToken: string, category
 export const requestUpdateProductCategory = async (
   accessToken: string,
   categoryId: string,
-  body: { name: string }
+  body: Pick<ProductCategory, "name" | "gameName" | "gamePlatform">
 ) => {
   const token = ensureAccessToken(accessToken);
   const response = await fetch(buildUrl(`/product-categories/${encodeURIComponent(categoryId)}`), {

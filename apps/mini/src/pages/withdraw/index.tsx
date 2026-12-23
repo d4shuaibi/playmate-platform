@@ -1,3 +1,4 @@
+import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
 import { View, Text, Button } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import { useState, useRef } from "react";
@@ -88,13 +89,19 @@ export default function Withdraw() {
     [busy, saving] = useState(false),
     [expanded, open] = useState("");
   const lock = useRef(false);
-  const load = async () => {
+  const seq = useRef(0);
+  const load = async (silent = false) => {
+    if (silent && lock.current) return false;
+    const n = ++seq.current;
     fail("");
     try {
-      set((await request<Wallet>("/api/mini/earnings")).data);
+      const result = await request<Wallet>("/api/mini/earnings");
+      if (n === seq.current) set(result.data);
     } catch (e) {
+      if (silent || n !== seq.current) return false;
       set(null);
       fail(e instanceof Error ? e.message : "加载失败");
+      return false;
     }
   };
   useDidShow(() => {
@@ -103,8 +110,8 @@ export default function Withdraw() {
       void Taro.switchTab({ url: "/pages/me/index" });
       return;
     }
-    void load();
   });
+  useWorkerRefresh(load);
   if (getRole() !== "worker") return null;
   if (!wallet)
     return (
