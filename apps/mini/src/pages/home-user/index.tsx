@@ -571,15 +571,11 @@ const UserHomePage = () => {
       ) : null}
 
       {guidePanelOpen ? (
-        <View className="userHome__noticePanel">
+        <View
+          className="userHome__noticePanel userHome__guidePanel"
+          style={{ paddingBottom: "calc(48px + env(safe-area-inset-bottom))" }}
+        >
           <View className="userHome__noticePanelHeader">
-            <View
-              className="userHome__noticePanelBack"
-              aria-label="返回"
-              onClick={() => setGuidePanelOpen(false)}
-            >
-              <Text className="userHome__noticePanelBackText">返回</Text>
-            </View>
             <Text className="userHome__noticePanelTitle">下单必看</Text>
           </View>
           <ScrollView className="userHome__noticePanelBody" scrollY enhanced showScrollbar={false}>
@@ -589,16 +585,26 @@ const UserHomePage = () => {
                 <Text className="userHome__noticePanelCopy">{section.text}</Text>
               </View>
             ))}
+          </ScrollView>
+          <View className="userHome__guideFooter">
             <View
+              className="userHome__guidePanelAction userHome__guideReturn"
+              role="button"
+              onClick={() => setGuidePanelOpen(false)}
+            >
+              <Text>返回</Text>
+            </View>
+            <View
+              role="button"
               className="userHome__guidePanelAction"
               onClick={() => {
                 setGuidePanelOpen(false);
                 setCustomerPanelOpen(true);
               }}
             >
-              <Text className="userHome__guidePanelActionText">联系客服</Text>
+              <Text className="userHome__guidePanelActionText">联系客服1</Text>
             </View>
-          </ScrollView>
+          </View>
         </View>
       ) : null}
 
