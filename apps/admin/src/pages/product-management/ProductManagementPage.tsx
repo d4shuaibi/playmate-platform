@@ -1,7 +1,19 @@
 import { Cascader } from "antd";
 import { catalogTree } from "./catalog-tree";
 import { PlusOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Avatar, Button, Card, Form, Input, Select, Table, Tag, Typography, message } from "antd";
+import {
+  Avatar,
+  Button,
+  Popconfirm,
+  Card,
+  Form,
+  Input,
+  Select,
+  Table,
+  Tag,
+  Typography,
+  message
+} from "antd";
 import { type ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -9,6 +21,7 @@ import { getAdminAuthSession } from "../../services/auth/session";
 import { requestProductCategories } from "../../services/product-category/api";
 import { type ProductCategory } from "../../services/product-category/types";
 import {
+  requestDeleteProduct,
   requestDisableProduct,
   requestEnableProduct,
   requestProducts
@@ -109,6 +122,21 @@ export const ProductManagementPage = () => {
     void navigate(`/product-management/edit/${encodeURIComponent(row.id)}`);
   };
 
+  const [deleting, setDeleting] = useState<string>();
+  const handleDelete = async (row: Product) => {
+    if (deleting) return;
+    setDeleting(row.id);
+
+    try {
+      await requestDeleteProduct(accessToken, row.id);
+      message.success("商品已删除");
+      loadProducts(currentQuery);
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : "删除失败");
+    } finally {
+      setDeleting(undefined);
+    }
+  };
   const handleToggleStatus = (row: Product) => {
     if (!accessToken) return;
     void (async () => {
@@ -209,6 +237,26 @@ export const ProductManagementPage = () => {
           >
             {row.status === "enabled" ? "禁用" : "启用"}
           </Button>
+          {session?.profile.permissions.includes("product.write") && (
+            <Popconfirm
+              title={"确认删除「" + row.name + "」？"}
+              description="删除后无法恢复，商品收藏和打手授权也会移除。"
+              okText="确认删除"
+              cancelText="取消"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => void handleDelete(row)}
+            >
+              <Button
+                danger
+                loading={deleting === row.id}
+                disabled={!!deleting}
+                type="text"
+                size="small"
+              >
+                删除
+              </Button>
+            </Popconfirm>
+          )}
         </div>
       )
     }

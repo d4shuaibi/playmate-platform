@@ -47,7 +47,7 @@ test("三级目录、同名分类、商品继承、订单快照及禁用保护",
     return item;
   };
   const item = await make(pc);
-  await make(mobile);
+  const disposable = await make(mobile);
   await make(other);
   const find = async (platform) =>
     ok(
@@ -77,6 +77,24 @@ test("三级目录、同名分类、商品继承、订单快照及禁用保护",
   };
   const order = ok(await orders.createMiniOrder(id, input));
   assert.equal(order.gamePlatform, "pc");
+  assert.equal((await cats.deleteProductCategory(mobile.id)).code, 409);
+  assert.equal((await goods.deleteProduct(item.id)).code, 409);
+  assert.equal(
+    (await db.bizOrder.findUniqueOrThrow({ where: { id: order.id } })).productId,
+    item.id
+  );
+  await db.clubFavorite.create({ data: { userId: id, kind: "product", target: disposable.id } });
+  const results = await Promise.all([
+    goods.deleteProduct(disposable.id),
+    goods.deleteProduct(disposable.id)
+  ]);
+  assert.deepEqual(results.map((r) => r.code).sort(), [0, 404]);
+  assert.equal(await db.clubFavorite.count({ where: { target: disposable.id } }), 0);
+  assert.equal((await mini.detail(disposable.id)).code, 404);
+  assert.equal((await find("mobile")).length, 0);
+  ok(await cats.deleteProductCategory(mobile.id));
+  assert.equal((await cats.deleteProductCategory(mobile.id)).code, 404);
+
   ok(await cats.updateCategory(pc.id, { ...base, name: "改名" + id, gamePlatform: "mobile" }));
   const updated = ok(await mini.detail(item.id));
   assert.equal(updated.gamePlatform, "mobile");

@@ -448,6 +448,30 @@ export class ProductService {
     }
   }
 
+  public async deleteProduct(id: string): Promise<ApiEnvelope<{ success: true }>> {
+    const result = await this.prisma.$transaction(
+      async (tx): Promise<ApiEnvelope<{ success: true }>> => {
+        // 先锁定父记录，避免检查后又有新订单关联。
+        const rows = await tx.$queryRaw<
+          { id: string }[]
+        >`SELECT id FROM Product WHERE id=${id} FOR UPDATE`;
+        if (!rows.length) return { code: 404, message: "商品不存在或已删除", data: null };
+        if (await tx.bizOrder.findFirst({ where: { productId: id }, select: { id: true } })) {
+          return {
+            code: 409,
+            message: "该商品已有关联订单，无法删除。如需下架，请使用禁用",
+            data: null
+          };
+        }
+        await tx.clubFavorite.deleteMany({ where: { kind: "product", target: id } });
+        await tx.product.delete({ where: { id } });
+        return { code: 0, message: "ok", data: { success: true } };
+      }
+    );
+    if (result.code === 0) this.invalidateLists();
+    return result;
+  }
+
   public async disableProduct(id: string): Promise<ApiEnvelope<{ success: true }>> {
     try {
       await this.prisma.product.update({

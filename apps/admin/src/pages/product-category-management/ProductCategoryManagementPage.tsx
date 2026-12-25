@@ -1,10 +1,22 @@
 import { PlusOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Button, Card, Form, Input, Select, Table, Tag, Typography, message } from "antd";
+import {
+  Button,
+  Popconfirm,
+  Card,
+  Form,
+  Input,
+  Select,
+  Table,
+  Tag,
+  Typography,
+  message
+} from "antd";
 import { type ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAdminAuthSession } from "../../services/auth/session";
 import {
+  requestDeleteProductCategory,
   requestDisableProductCategory,
   requestEnableProductCategory,
   requestProductCategories
@@ -80,6 +92,21 @@ export const ProductCategoryManagementPage = () => {
     });
   };
 
+  const [deleting, setDeleting] = useState<string>();
+  const handleDelete = async (row: ProductCategory) => {
+    if (deleting) return;
+    setDeleting(row.id);
+
+    try {
+      await requestDeleteProductCategory(accessToken, row.id);
+      message.success("商品大类已删除");
+      loadCategories(currentQuery);
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : "删除失败");
+    } finally {
+      setDeleting(undefined);
+    }
+  };
   const handleToggleDisabled = (row: ProductCategory) => {
     if (!accessToken) return;
     void (async () => {
@@ -167,6 +194,26 @@ export const ProductCategoryManagementPage = () => {
           >
             {row.disabled ? "启用" : "禁用"}
           </Button>
+          {session?.profile.permissions.includes("product.write") && (
+            <Popconfirm
+              title={"确认删除「" + row.name + "」？"}
+              description="仅可删除空大类，删除后无法恢复。"
+              okText="确认删除"
+              cancelText="取消"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => void handleDelete(row)}
+            >
+              <Button
+                danger
+                loading={deleting === row.id}
+                disabled={!!deleting}
+                type="text"
+                size="small"
+              >
+                删除
+              </Button>
+            </Popconfirm>
+          )}
         </div>
       )
     }

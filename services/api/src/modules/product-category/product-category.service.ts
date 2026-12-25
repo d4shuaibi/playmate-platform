@@ -168,4 +168,23 @@ export class ProductCategoryService {
       return { code: 404, message: "category not found", data: null };
     }
   }
+  public async deleteProductCategory(id: string): Promise<ApiEnvelope<{ success: true }>> {
+    const result = await this.prisma.$transaction(
+      async (tx): Promise<ApiEnvelope<{ success: true }>> => {
+        // 先锁定父记录，避免检查后又有新商品关联。
+        const rows = await tx.$queryRaw<
+          { id: string }[]
+        >`SELECT id FROM ProductCategory WHERE id=${id} FOR UPDATE`;
+        if (!rows.length) return { code: 404, message: "商品大类不存在或已删除", data: null };
+        if (await tx.product.findFirst({ where: { categoryId: id }, select: { id: true } })) {
+          return { code: 409, message: "该大类下仍有商品，请先移至其他大类或删除商品", data: null };
+        }
+
+        await tx.productCategory.delete({ where: { id } });
+        return { code: 0, message: "ok", data: { success: true } };
+      }
+    );
+
+    return result;
+  }
 }

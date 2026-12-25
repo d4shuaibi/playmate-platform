@@ -148,3 +148,11 @@ export const requestEnableProductCategory = async (accessToken: string, category
 
   return unwrapEnvelope<{ success: true }>(response);
 };
+
+export const requestDeleteProductCategory = async (accessToken: string, id: string) => {
+  const response = await fetch(buildUrl("/product-categories/" + encodeURIComponent(id)), {
+    method: "DELETE",
+    headers: buildAuthHeader(ensureAccessToken(accessToken))
+  });
+  return unwrapEnvelope<{ success: true }>(response);
+};

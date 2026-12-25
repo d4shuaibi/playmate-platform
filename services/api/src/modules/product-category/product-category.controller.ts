@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards
+} from "@nestjs/common";
 import { type Request } from "express";
 import { AdminAuthGuard } from "../auth/admin-auth.guard";
 import { AdminPermissionGuard } from "../auth/admin-permission.guard";
@@ -91,5 +102,10 @@ export class ProductCategoryController {
   @RequireAdminPermissions("product.write")
   async enable(@Param("id") id: string) {
     return this.productCategoryService.enableCategory(id);
+  }
+  @Delete(":id")
+  @RequireAdminPermissions("product.write")
+  async remove(@Param("id") id: string) {
+    return this.productCategoryService.deleteProductCategory(id);
   }
 }

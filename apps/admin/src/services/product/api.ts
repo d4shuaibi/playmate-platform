@@ -185,3 +185,11 @@ export const requestEnableProduct = async (accessToken: string, productId: strin
 
   return unwrapEnvelope<{ success: true }>(response);
 };
+
+export const requestDeleteProduct = async (accessToken: string, id: string) => {
+  const response = await fetch(buildUrl("/products/" + encodeURIComponent(id)), {
+    method: "DELETE",
+    headers: buildAuthHeader(ensureAccessToken(accessToken))
+  });
+  return unwrapEnvelope<{ success: true }>(response);
+};
