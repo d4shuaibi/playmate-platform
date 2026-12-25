@@ -103,6 +103,35 @@ const mapServices = (items: MiniProductCard[]): ServiceItem[] =>
       imageUrl: resolvedImageUrl
     };
   });
+function HomeNotices({
+  notices,
+  play,
+  onOpen
+}: {
+  notices: MiniNotice[];
+  play: boolean;
+  onOpen: (id: string) => void;
+}) {
+  const [index, setIndex] = useState(0);
+  const count = notices.length;
+  useEffect(() => {
+    if (!play || count < 2) return;
+    const timer = setInterval(() => setIndex((current) => (current + 1) % count), 3000);
+    return () => clearInterval(timer);
+  }, [count, play]);
+
+  const notice = notices[index] ?? notices[0];
+  if (!notice) return null;
+  return (
+    <View className="userHome__announcement" onClick={() => onOpen(notice.id)}>
+      <Image src={noticeIcon} mode="aspectFit" className="userHome__noticeIcon" />
+      <View className="userHome__announcementCopy" key={notice.id}>
+        {notice.content}
+      </View>
+    </View>
+  );
+}
+
 function HomeBanners({
   banners,
   play,
@@ -161,7 +190,6 @@ const UserHomePage = () => {
   const [searchDraft, setSearchDraft] = useState("");
   const [banners, setBanners] = useState<MiniBanner[]>(() => peekMiniBanners() ?? []);
   const [notices, setNotices] = useState<MiniNotice[]>(() => peekMiniNotices() ?? []);
-  const [noticeIndex, setNoticeIndex] = useState(0);
   const [noticePanelOpen, setNoticePanelOpen] = useState(false);
   const [noticeFocusId, setNoticeFocusId] = useState<string | undefined>();
   const [guidePanelOpen, setGuidePanelOpen] = useState(false);
@@ -364,34 +392,11 @@ const UserHomePage = () => {
         <View className="userHome__header">
           <HomeBanners banners={banners} play={play} openPage={openPage} />
 
-          <View className="userHome__noticeBar">
-            <Image src={noticeIcon} mode="aspectFit" className="userHome__noticeIcon" />
-            <View className="userHome__noticeBody">
-              <Text className="userHome__noticeText userHome__noticeMeasure" aria-hidden>
-                {notices[noticeIndex]?.content ?? notices[0]?.content}
-              </Text>
-              <Swiper
-                className="userHome__noticeSwiper"
-                onChange={(event) => setNoticeIndex(event.detail.current)}
-                circular
-                vertical
-                autoplay={play && notices.length > 1}
-                interval={3000}
-                duration={450}
-              >
-                {notices.map((notice) => (
-                  <SwiperItem key={notice.id}>
-                    <View
-                      className="userHome__noticeItem"
-                      onClick={() => openNoticePanel(notice.id)}
-                    >
-                      <Text className="userHome__noticeText">{notice.content}</Text>
-                    </View>
-                  </SwiperItem>
-                ))}
-              </Swiper>
-            </View>
-          </View>
+          <HomeNotices
+            notices={notices}
+            play={play && !customerPanelOpen}
+            onOpen={openNoticePanel}
+          />
 
           <View className="userHome__quickGrid">
             <View

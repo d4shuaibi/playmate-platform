@@ -123,15 +123,15 @@
   z-index: 0;
 }
 
-.userHome__noticeBar {
+.userHome__announcement {
   margin-top: 10px;
-  min-height: 44px;
+  min-height: 38px;
   box-sizing: border-box;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.05);
   display: flex;
   align-items: center;
-  padding: 8px 12px;
+  padding: 7px 12px;
   gap: 10px;
 }
 
@@ -143,50 +143,30 @@
   color: rgba(229, 231, 235, 0.75);
 }
 
-.userHome__noticeBody {
-  position: relative;
-  min-width: 0;
-  overflow: hidden;
+.userHome__announcementCopy {
   flex: 1;
-  min-height: 28px;
-}
-
-.userHome__noticeText.userHome__noticeMeasure {
-  // 28px per line plus 16px vertical padding gives 44px or 72px.
-  line-height: 28px;
-  max-height: 56px;
-  visibility: hidden;
-}
-
-.userHome__noticeSwiper {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 30px;
-}
-
-.userHome__noticeItem {
-  overflow: hidden;
-  height: 100%;
-  display: flex;
-  align-items: center;
-}
-
-.userHome__noticeText {
+  min-width: 0;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  width: 100%;
-  min-width: 0;
   overflow: hidden;
   white-space: normal;
   word-break: break-all;
-  max-height: 44px;
-  text-overflow: ellipsis;
-  line-height: 22px;
+  line-height: 1.5;
   font-size: 12px;
-  color: rgba(229, 231, 235, 0.75);
+  color: #c7c8ce;
+  animation: announcementEnter 220ms ease-out;
+}
+
+@keyframes announcementEnter {
+  from {
+    opacity: 0.5;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .userHome__bannerOverlay {
