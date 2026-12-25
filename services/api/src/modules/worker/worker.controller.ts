@@ -75,6 +75,21 @@ export class WorkerAdminController {
   /**
    * GET /api/workers/:id
    */
+  @Get("workers/:id/services")
+  @RequireAdminPermissions("worker.audit")
+  options(@Param("id") id: string) {
+    return this.workerService.serviceOptions(id);
+  }
+  @Patch("workers/:id/services")
+  @RequireAdminPermissions("worker.audit")
+  async setServices(@Param("id") id: string, @Body() body: { productIds?: string[] }) {
+    if (!Array.isArray(body?.productIds))
+      return { code: 400, message: "请核对商品列表", data: null };
+    const result = await this.workerService.updateWorkerDetails(id, {
+      productIds: body.productIds
+    });
+    return { ...result, data: result.code === 0 ? { success: true } : null };
+  }
   @Get("workers/:id")
   @RequireAdminPermissions("worker.read")
   async getWorker(@Param("id") id: string) {
@@ -91,6 +106,10 @@ export class WorkerAdminController {
     @Body()
     body: {
       idNo?: string;
+      workerNickname?: string;
+      workerAvatar?: string;
+      bio?: string;
+      productIds?: string[];
       address?: string;
       idCardFrontUrl?: string;
       idCardBackUrl?: string;

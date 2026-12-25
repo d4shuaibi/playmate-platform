@@ -96,6 +96,7 @@ export const requestCreateProduct = async (
     soldOut: boolean;
     stockText: string;
     badges: string[];
+    serviceSpecs?: Record<string, string>;
     descriptionLines: string[];
     notices: ProductNotice[];
   }
@@ -141,6 +142,7 @@ export const requestUpdateProduct = async (
     soldOut: boolean;
     stockText: string;
     badges: string[];
+    serviceSpecs?: Record<string, string>;
     descriptionLines: string[];
     notices: ProductNotice[];
   }

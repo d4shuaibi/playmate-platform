@@ -138,6 +138,10 @@ export const requestUpdateWorker = async (
   workerId: string,
   input: {
     idNo?: string;
+    workerNickname?: string;
+    workerAvatar?: string;
+    bio?: string;
+
     address?: string;
     idCardFrontUrl?: string;
     idCardBackUrl?: string;
@@ -177,4 +181,22 @@ export async function changeGrade(token: string, id: string, grade: string) {
     body: JSON.stringify({ grade })
   });
   return unwrapEnvelope<{ success: true }>(res);
+}
+
+export async function workerServices(token: string, id: string) {
+  return unwrapEnvelope<{ label: string; value: string; selected: boolean }[]>(
+    await fetch(buildUrl("/workers/" + encodeURIComponent(id) + "/services"), {
+      headers: { Authorization: "Bearer " + token }
+    })
+  );
+}
+
+export async function saveServices(token: string, id: string, productIds: string[]) {
+  return unwrapEnvelope<{ success: boolean }>(
+    await fetch(buildUrl("/workers/" + encodeURIComponent(id) + "/services"), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ productIds })
+    })
+  );
 }

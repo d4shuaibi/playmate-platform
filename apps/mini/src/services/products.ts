@@ -33,6 +33,7 @@ export type MiniProduct = {
   rules: string;
   stockText: string;
   badges: string[];
+  serviceSpecs?: Record<string, string>;
   descriptionLines: string[];
   notices: MiniProductNotice[];
 };

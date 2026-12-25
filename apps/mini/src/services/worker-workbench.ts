@@ -96,10 +96,14 @@ export const startWorkerOrder = async (orderId: string): Promise<WorkerOrderDeta
 };
 
 /** 打手确认完成（serving → pendingDone） */
-export const completeWorkerOrder = async (orderId: string): Promise<WorkerOrderDetail> => {
+export const completeWorkerOrder = async (
+  orderId: string,
+  note: string,
+  images: string[]
+): Promise<WorkerOrderDetail> => {
   const res = await request<WorkerOrderDetail>(
     `${apiPaths.workerOrders}/${encodeURIComponent(orderId)}/complete`,
-    { method: "POST" }
+    { method: "POST", body: { note, images } }
   );
   return res.data;
 };

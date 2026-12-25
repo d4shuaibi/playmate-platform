@@ -58,6 +58,7 @@ export class ProductController {
       soldOut?: boolean;
       stockText?: string;
       badges?: string[];
+      serviceSpecs?: Record<string, string>;
       descriptionLines?: string[];
       notices?: Array<{ id?: string; level?: "warn" | "error" | "info"; text?: string }>;
     },
@@ -75,6 +76,7 @@ export class ProductController {
       soldOut: body?.soldOut,
       stockText: body?.stockText ?? "",
       badges: body?.badges ?? [],
+      serviceSpecs: body?.serviceSpecs,
       descriptionLines: body?.descriptionLines ?? [],
       notices: (body?.notices ?? []).map((item) => ({
         id: item?.id ?? "",
@@ -115,6 +117,7 @@ export class ProductController {
       soldOut?: boolean;
       stockText?: string;
       badges?: string[];
+      serviceSpecs?: Record<string, string>;
       descriptionLines?: string[];
       notices?: Array<{ id?: string; level?: "warn" | "error" | "info"; text?: string }>;
     }
@@ -131,6 +134,7 @@ export class ProductController {
       soldOut: body?.soldOut,
       stockText: body?.stockText ?? "",
       badges: body?.badges ?? [],
+      serviceSpecs: body?.serviceSpecs,
       descriptionLines: body?.descriptionLines ?? [],
       notices: (body?.notices ?? []).map((item) => ({
         id: item?.id ?? "",

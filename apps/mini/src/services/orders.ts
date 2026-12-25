@@ -34,6 +34,16 @@ export type MiniOrder = {
   note: string;
   rules?: string | null;
   workerName: string;
+  allowReplacement?: boolean;
+  needsChoice?: boolean;
+  waitSeconds?: number;
+  proofCount?: number;
+  deliveryNote?: string;
+  startedAt?: string;
+  submittedAt?: string;
+  disputeReason?: string;
+  disputeResult?: string;
+  paidTime?: string;
   revision: string;
   dispatchLog?: string | null;
   rating?: number | null;
@@ -170,15 +180,30 @@ export const fetchMiniOrderDetail = async (orderId: string): Promise<MiniOrder> 
 };
 
 /** 创建订单（待付款），返回完整订单 */
-export type AvailableWorker = { id: string; name: string; grade: string; avatarUrl: string | null };
-export async function listAvailableWorkers(after: string) {
+export type AvailableWorker = {
+  workerCode: string;
+  bio: string | null;
+  completed: number;
+  rating: number | null;
+  reviews: number;
+  id: string;
+  name: string;
+  grade: string;
+  avatarUrl: string | null;
+};
+export async function listAvailableWorkers(productId: string, after: string) {
   return (
     await request<{ items: AvailableWorker[]; hasMore: boolean }>(
-      apiPaths.miniOrders + "/available-workers?after=" + encodeURIComponent(after)
+      apiPaths.miniOrders +
+        "/available-workers?productId=" +
+        encodeURIComponent(productId) +
+        "&after=" +
+        encodeURIComponent(after)
     )
   ).data;
 }
 export const createMiniOrder = async (body: {
+  allowReplacement?: boolean;
   preferredWorkerId?: string;
   requestId: string;
   productId: string;
@@ -262,5 +287,34 @@ export async function sendFeedback(
       method: "POST",
       body: { kind, text, rating }
     })
+  ).data;
+}
+
+export async function gameAccount(
+  productId: string,
+  body?: { gameId: string; region: string } | { remove: true }
+) {
+  return (
+    await request<{ gameId: string; region: string } | null>(
+      apiPaths.miniOrders + "/game-account/" + encodeURIComponent(productId),
+      body ? { method: "POST", body } : {}
+    )
+  ).data;
+}
+export async function updateFulfillment(
+  id: string,
+  action: "dispatch-choice" | "dispute",
+  body: Record<string, unknown>
+) {
+  return (
+    await request<MiniOrder>(apiPaths.miniOrders + "/" + encodeURIComponent(id) + "/" + action, {
+      method: "POST",
+      body
+    })
+  ).data;
+}
+export async function fetchProof(id: string, index: number) {
+  return (
+    await request<string>(apiPaths.miniOrders + "/" + encodeURIComponent(id) + "/evidence/" + index)
   ).data;
 }

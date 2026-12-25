@@ -1,3 +1,10 @@
+import {
+  publicFields,
+  workerCode,
+  handleProfileConflict,
+  type ProfileInput
+} from "./public-profile";
+import type { WorkerPublicProfile } from "@prisma/client";
 import { adultAge, checkValidity, type CardScan } from "./card-ocr";
 import { Injectable } from "@nestjs/common";
 import type {
@@ -81,6 +88,9 @@ const mapApplicationRow = (row: WorkerJoinApplicationRow): WorkerJoinApplication
   id: row.id,
   refNo: row.refNo,
   userId: row.userId,
+  workerNickname: row.workerNickname ?? undefined,
+  workerAvatar: row.workerAvatar ?? undefined,
+  bio: row.bio ?? undefined,
   realName: row.realName,
   age: row.age,
   phone: row.phone,
@@ -95,7 +105,13 @@ const mapApplicationRow = (row: WorkerJoinApplicationRow): WorkerJoinApplication
   updatedAt: formatTs(row.updatedAt)
 });
 
-const mapWorkerAccountRow = (row: WorkerAccountRow): Worker => ({
+const mapWorkerAccountRow = (
+  row: WorkerAccountRow & { publicProfile: WorkerPublicProfile | null }
+): Worker => ({
+  workerCode: row.publicProfile ? workerCode(row.publicProfile.serial) : undefined,
+  workerNickname: row.publicProfile?.workerNickname ?? undefined,
+  workerAvatar: row.publicProfile?.workerAvatar ?? undefined,
+  bio: row.publicProfile?.bio ?? undefined,
   grade: row.grade,
   id: row.id,
   userId: row.userId,
@@ -115,6 +131,19 @@ const mapWorkerAccountRow = (row: WorkerAccountRow): Worker => ({
 @Injectable()
 export class WorkerService {
   constructor(private readonly prisma: PrismaService) {}
+  // 多实例同时启动也只为每个老账号创建一次编号。
+  async onModuleInit() {
+    const missing = await this.prisma.workerAccount.findMany({
+      where: { publicProfile: null },
+      select: { id: true },
+      orderBy: { createdAt: "asc" }
+    });
+    if (missing.length)
+      await this.prisma.workerPublicProfile.createMany({
+        data: missing.map(({ id }) => ({ workerId: id })),
+        skipDuplicates: true
+      });
+  }
 
   async listApplications(params?: {
     keyword?: string;
@@ -140,6 +169,7 @@ export class WorkerService {
       ...(keyword.length > 0
         ? {
             OR: [
+              { workerNickname: { contains: keyword } },
               { refNo: { contains: keyword } },
               { realName: { contains: keyword } },
               { phone: { contains: keyword } },
@@ -221,6 +251,9 @@ export class WorkerService {
   }
   async submitApplication(input: {
     userId: string;
+    workerNickname?: string;
+    workerAvatar?: string;
+    bio?: string;
     realName: string;
     age: number;
     phone: string;
@@ -229,6 +262,13 @@ export class WorkerService {
     idCardBackUrl?: string;
     assessmentType: unknown;
   }): Promise<ApiEnvelope<Pick<WorkerJoinApplication, "id" | "refNo" | "status">>> {
+    const fields = publicFields(input, true);
+    if (
+      await this.prisma.workerPublicProfile.findUnique({
+        where: { workerNickname: fields.workerNickname }
+      })
+    )
+      return { code: 409, message: "打手昵称已被使用", data: null };
     const realName = normalizeName(input.realName);
     const phone = normalizePhone(input.phone);
     const idNo = normalizeIdNo(input.idNo);
@@ -291,6 +331,7 @@ export class WorkerService {
           data: {
             claims,
             cardReview,
+            ...fields,
             realName,
             age,
             phone,
@@ -319,6 +360,7 @@ export class WorkerService {
           id: randomUUID(),
           claims,
           cardReview,
+          ...fields,
           refNo: buildRefNo(),
           userId: input.userId,
           realName,
@@ -367,6 +409,11 @@ export class WorkerService {
     const ts = new Date();
 
     if (input.action === "approve") {
+      const profile = {
+        workerNickname: found.workerNickname,
+        workerAvatar: found.workerAvatar,
+        bio: found.bio
+      };
       const grade = input.grade ?? "normal";
       if (grade !== "normal" && grade !== "top")
         return { code: 400, message: "档位无效", data: null };
@@ -380,54 +427,58 @@ export class WorkerService {
         })
       )
         return { code: 409, message: "此身份证已入驻", data: null };
-      await this.prisma.$transaction([
-        this.prisma.workerJoinApplication.update({
-          where: { id: input.id, status: found.status },
-          data: {
-            status: WorkerJoinApplicationStatus.approved,
-            rejectReason: null,
-            updatedAt: ts
-          }
-        }),
-        this.prisma.workerAccount.upsert({
-          where: { userId: found.userId },
-          create: {
-            id: randomUUID(),
-            userId: found.userId,
-            realName: found.realName,
-            phone: found.phone,
-            idNo: found.idNo,
-            idCardFrontUrl: found.idCardFrontUrl,
-            idCardBackUrl: found.idCardBackUrl,
-            grade,
-            assessmentType: found.assessmentType,
-            joinStatus: WorkerJoinApplicationStatus.approved,
-            status: WorkerAccountOperationalStatus.active
-          },
-          update: {
-            realName: found.realName,
-            phone: found.phone,
-            idNo: found.idNo,
-            idCardFrontUrl: found.idCardFrontUrl,
-            idCardBackUrl: found.idCardBackUrl,
-            grade,
-            assessmentType: found.assessmentType,
-            joinStatus: WorkerJoinApplicationStatus.approved,
-            status: WorkerAccountOperationalStatus.active,
-            updatedAt: ts
-          }
-        }),
-        // 通过审核后将账号角色提升为 WORKER，否则登录小程序仍是 user，访问打手接口会 403
-        this.prisma.user.update({
-          where: { id: found.userId },
-          data: { role: UserRole.WORKER }
-        }),
-        // 吊销旧 refresh token，迫使重新登录，确保新 access token 携带 role=worker
-        this.prisma.refreshToken.updateMany({
-          where: { userId: found.userId, revokedAt: null },
-          data: { revokedAt: ts }
-        })
-      ]);
+      await this.prisma
+        .$transaction([
+          this.prisma.workerJoinApplication.update({
+            where: { id: input.id, status: found.status },
+            data: {
+              status: WorkerJoinApplicationStatus.approved,
+              rejectReason: null,
+              updatedAt: ts
+            }
+          }),
+          this.prisma.workerAccount.upsert({
+            where: { userId: found.userId },
+            create: {
+              id: randomUUID(),
+              userId: found.userId,
+              publicProfile: { create: profile },
+              realName: found.realName,
+              phone: found.phone,
+              idNo: found.idNo,
+              idCardFrontUrl: found.idCardFrontUrl,
+              idCardBackUrl: found.idCardBackUrl,
+              grade,
+              assessmentType: found.assessmentType,
+              joinStatus: WorkerJoinApplicationStatus.approved,
+              status: WorkerAccountOperationalStatus.active
+            },
+            update: {
+              publicProfile: { upsert: { create: profile, update: profile } },
+              realName: found.realName,
+              phone: found.phone,
+              idNo: found.idNo,
+              idCardFrontUrl: found.idCardFrontUrl,
+              idCardBackUrl: found.idCardBackUrl,
+              grade,
+              assessmentType: found.assessmentType,
+              joinStatus: WorkerJoinApplicationStatus.approved,
+              status: WorkerAccountOperationalStatus.active,
+              updatedAt: ts
+            }
+          }),
+          // 通过审核后将账号角色提升为 WORKER，否则登录小程序仍是 user，访问打手接口会 403
+          this.prisma.user.update({
+            where: { id: found.userId },
+            data: { role: UserRole.WORKER }
+          }),
+          // 吊销旧 refresh token，迫使重新登录，确保新 access token 携带 role=worker
+          this.prisma.refreshToken.updateMany({
+            where: { userId: found.userId, revokedAt: null },
+            data: { revokedAt: ts }
+          })
+        ])
+        .catch(handleProfileConflict);
       return { code: 0, message: "ok", data: { success: true } };
     }
 
@@ -477,6 +528,10 @@ export class WorkerService {
       ...(keyword.length > 0
         ? {
             OR: [
+              { publicProfile: { workerNickname: { contains: keyword } } },
+              ...(/^DS[1-9]\d{4,8}$/i.test(keyword)
+                ? [{ publicProfile: { serial: Number(keyword.slice(2)) - 10000 } }]
+                : []),
               { realName: { contains: keyword } },
               { phone: { contains: keyword } },
               { userId: { contains: keyword } }
@@ -488,6 +543,7 @@ export class WorkerService {
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.workerAccount.count({ where }),
       this.prisma.workerAccount.findMany({
+        include: { publicProfile: true },
         where,
         orderBy: { updatedAt: "desc" },
         skip: (page - 1) * pageSize,
@@ -506,11 +562,25 @@ export class WorkerService {
   }
 
   async getWorker(id: string): Promise<ApiEnvelope<Worker>> {
-    const row = await this.prisma.workerAccount.findUnique({ where: { id } });
+    const row = await this.prisma.workerAccount.findUnique({
+      include: { publicProfile: true },
+      where: { id }
+    });
     if (!row) return { code: 404, message: "Worker not found", data: null };
     return { code: 0, message: "ok", data: mapWorkerAccountRow(row) };
   }
 
+  // 收回授权时只解除尚未开始的指派，和权限变更在同一事务提交。
+  private releaseUnavailable(userId: string) {
+    return this.prisma
+      .$executeRaw`UPDATE biz_orders o JOIN WorkerAccount w ON w.userId=o.assignedWorkerId
+LEFT JOIN WorkerCapability c ON c.workerId=w.id AND c.productId=o.productId
+AND c.gamePlatform=o.gamePlatform AND c.gameName=o.gameName
+SET o.assignedWorkerId=NULL,o.assignedAt='',o.workerName='',o.needsChoice=NOT o.allowReplacement,
+o.buyerReadState=NULL,o.updatedAt=GREATEST(CURRENT_TIMESTAMP(3),TIMESTAMPADD(MICROSECOND,1000,o.updatedAt)),
+o.dispatchLog=RIGHT(CONCAT_WS(CHAR(10),o.dispatchLog,CONCAT(UTC_TIMESTAMP(),' 打手停用或商品授权变更，解除指派')),14000)
+WHERE w.userId=${userId} AND o.status='pendingTake' AND (w.status='disabled' OR c.workerId IS NULL)`;
+  }
   async toggleWorkerStatus(input: {
     id: string;
     status: WorkerStatus;
@@ -532,6 +602,7 @@ export class WorkerService {
           updatedAt: new Date()
         }
       }),
+      ...(input.status === "disabled" ? [this.releaseUnavailable(account.userId)] : []),
       // 启停时同步账号角色：停用后回退为 user，避免仍可访问打手接口
       this.prisma.user.update({
         where: { id: account.userId },
@@ -545,9 +616,37 @@ export class WorkerService {
   /**
    * 管理端：修改打手身份证信息 / 现居住地信息（留底用），可选同步更正身份证照片。
    */
+  async serviceOptions(id: string) {
+    const products = await this.prisma.product.findMany({
+      select: {
+        id: true,
+        name: true,
+        category: { select: { name: true, gameName: true, gamePlatform: true } },
+        providers: { where: { workerId: id }, select: { gameName: true, gamePlatform: true } }
+      },
+      orderBy: { name: "asc" }
+    });
+    return {
+      code: 0,
+      message: "ok",
+      data: products.map(({ id, name, category, providers }) => ({
+        value: id,
+        label: [
+          category.gameName,
+          category.gamePlatform === "pc" ? "端游" : "手游",
+          category.name,
+          name
+        ].join(" / "),
+        selected: providers.some(
+          (p) => p.gameName === category.gameName && p.gamePlatform === category.gamePlatform
+        )
+      }))
+    };
+  }
   async updateWorkerDetails(
     id: string,
-    input: {
+    input: ProfileInput & {
+      productIds?: string[];
       idNo?: string;
       address?: string;
       idCardFrontUrl?: string;
@@ -562,9 +661,26 @@ export class WorkerService {
       if (ref && ref !== account[field] && !(await this.ownsDocument(account.userId, ref)))
         return { code: 400, message: "证件照片无效", data: null };
     }
-    const row = await this.prisma.workerAccount.update({
+    const ids = input.productIds;
+    if (ids !== undefined && (!Array.isArray(ids) || ids.some((i) => typeof i !== "string")))
+      return { code: 400, message: "商品选择无效", data: null };
+    const services = ids
+      ? await this.prisma.product.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, category: { select: { gameName: true, gamePlatform: true } } }
+        })
+      : undefined;
+    if (services && services.length !== ids?.length)
+      return { code: 400, message: "商品已变化，请刷新", data: null };
+    const fields = publicFields(input);
+    const update = this.prisma.workerAccount.update({
+      include: { publicProfile: true },
       where: { id },
       data: {
+        services: services
+          ? { deleteMany: {}, create: services.map((p) => ({ productId: p.id, ...p.category })) }
+          : undefined,
+        publicProfile: { upsert: { create: fields, update: fields } },
         idNo: input.idNo !== undefined ? normalizeIdNo(input.idNo) : undefined,
         address: input.address !== undefined ? input.address.trim() : undefined,
         idCardFrontUrl:
@@ -573,6 +689,12 @@ export class WorkerService {
         updatedAt: new Date()
       }
     });
+    const [row] = await this.prisma
+      .$transaction([
+        update,
+        ...(services ? [this.releaseUnavailable(account.userId)] : [])
+      ] as const)
+      .catch(handleProfileConflict);
     return { code: 0, message: "ok", data: mapWorkerAccountRow(row) };
   }
 }

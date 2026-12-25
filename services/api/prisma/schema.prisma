@@ -148,6 +148,8 @@ model ProductImage {
 }
 
 model Product {
+  serviceSpecs Json?
+  providers WorkerCapability[]
   soldOut Boolean @default(false)
   id        String               @id
   createdAt DateTime             @default(now())
@@ -201,6 +203,9 @@ model WorkerIdentityClaim {
 }
 
 model WorkerJoinApplication {
+  workerNickname String?
+  workerAvatar String? @db.Text
+  bio String?
   claims WorkerIdentityClaim[]
   cardReview String?
   id        String   @id @default(cuid())
@@ -229,6 +234,8 @@ model WorkerJoinApplication {
 
 /// 已通过审核的打手账号（工作台接单用 JWT sub = userId；与 WorkerProfile 不同）
 model WorkerAccount {
+  services WorkerCapability[]
+  publicProfile WorkerPublicProfile?
   ledgerRevision Int @default(0)
   grade String @default("normal")
   id        String   @id @default(cuid())
@@ -253,6 +260,15 @@ model WorkerAccount {
 
   @@index([joinStatus])
   @@index([status])
+}
+
+model WorkerPublicProfile {
+  serial Int @id @default(autoincrement())
+  workerId String @unique
+  worker WorkerAccount @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  workerNickname String? @unique
+  workerAvatar String? @db.Text
+  bio String?
 }
 
 enum AdminManagerRole {
@@ -285,7 +301,49 @@ model AdminAccount {
   @@index([status])
 }
 
+model WorkerCapability {
+ workerId String
+ productId String
+ gameName String
+ gamePlatform GamePlatform
+ worker WorkerAccount @relation(fields:[workerId],references:[id],onDelete:Cascade)
+ product Product @relation(fields:[productId],references:[id],onDelete:Cascade)
+ @@id([workerId,productId])
+ @@index([productId])
+}
+
+model GameAccount {
+ userId String
+ gameName String @db.VarChar(60)
+ gamePlatform GamePlatform
+ region String
+ gameId String
+ @@id([userId,gameName,gamePlatform])
+}
+
+model OrderEvidence {
+ orderId String
+ position Int
+ mime String
+ content Bytes @db.LongBlob
+ order BizOrder @relation(fields:[orderId],references:[id],onDelete:Cascade)
+ @@id([orderId,position])
+}
+
 model BizOrder {
+ evidence OrderEvidence[]
+ proofCount Int @default(0)
+ deliveryNote String? @db.Text
+ startedAt DateTime?
+ submittedAt DateTime?
+ disputedAt DateTime?
+ disputeReason String? @db.Text
+ disputeResult String? @db.Text
+ allowReplacement Boolean @default(true)
+ needsChoice Boolean @default(false)
+ waitSince DateTime?
+ @@index([status, waitSince])
+
   gamePlatform GamePlatform?
   gameName String?
   categoryName String?

@@ -1,3 +1,4 @@
+import { ServiceSpecs } from "./ServiceSpecs";
 import { CatalogSelect } from "./CatalogSelect";
 import { Switch as SoldSwitch } from "antd";
 import { ArrowLeftOutlined, CameraOutlined } from "@ant-design/icons";
@@ -33,6 +34,7 @@ type EditProductFormValues = {
   imageFiles: UploadFile[];
   heroImageFiles: UploadFile[];
   badgesText?: string;
+  serviceSpecs?: Record<string, string>;
   descriptionText?: string;
   noticesText?: string;
 };
@@ -93,6 +95,7 @@ export const EditProductPage = () => {
           stockText: product.stockText,
           titleAccent: product.titleAccent,
           badgesText: joinLines(product.badges),
+          serviceSpecs: product.serviceSpecs,
           descriptionText: joinLines(product.descriptionLines),
           noticesText: formatNoticesText(product.notices),
           imageFiles: [
@@ -160,6 +163,7 @@ export const EditProductPage = () => {
           soldOut: !!values.soldOut,
           stockText: values.stockText?.trim() ?? "",
           badges,
+          serviceSpecs: values.serviceSpecs,
           descriptionLines,
           notices
         });
@@ -301,6 +305,7 @@ export const EditProductPage = () => {
                   <Input.TextArea rows={4} placeholder={"例如：\n极速接单\n极速响应\n服务至上"} />
                 </Form.Item>
 
+                <ServiceSpecs />
                 <Form.Item label="商品说明（每行一个，可选）" name="descriptionText">
                   <Input.TextArea rows={4} placeholder={"例如：\n必须打绝密...\n可单护可双护..."} />
                 </Form.Item>

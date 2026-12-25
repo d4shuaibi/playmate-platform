@@ -1,3 +1,4 @@
+import { workerServices, saveServices } from "../../services/worker/api";
 import { ReloadOutlined } from "@ant-design/icons";
 import {
   Button,
@@ -60,6 +61,33 @@ const workerStatusColorMap: Record<WorkerStatus, string> = {
 
 export const WorkerManagementPage = () => {
   const session = getAdminAuthSession();
+  const [target, configure] = useState<Worker | null>(null);
+  const [options, setOptions] = useState<{ label: string; value: string }[]>([]);
+  const [ids, selectIds] = useState<string[]>([]);
+  const [busy, saving] = useState(false);
+  async function openServices(row: Worker) {
+    try {
+      const data = await workerServices(accessToken, row.id);
+      setOptions(data);
+      selectIds(data.filter((p) => p.selected).map((p) => p.value));
+      configure(row);
+    } catch {
+      message.error("可接商品加载失败，请重试");
+    }
+  }
+  async function save() {
+    if (!target || busy) return;
+    saving(true);
+    try {
+      await saveServices(accessToken, target.id, ids);
+      configure(null);
+      message.success("可接商品已更新");
+    } catch {
+      message.error("保存失败，请重新核对商品");
+    } finally {
+      saving(false);
+    }
+  }
   const accessToken = session?.accessToken ?? "";
   const navigate = useNavigate();
 
@@ -265,6 +293,17 @@ export const WorkerManagementPage = () => {
       )
     },
     {
+      title: "待审公开资料",
+      width: 210,
+      render: (_, row) => (
+        <div style={{ overflowWrap: "anywhere" }}>
+          {row.workerAvatar && <img width={48} height={48} src={row.workerAvatar} alt="待审头像" />}
+          <strong>{row.workerNickname || "未设置昵称"}</strong>
+          <div>{row.bio}</div>
+        </div>
+      )
+    },
+    {
       title: "申请人",
       dataIndex: "realName",
       key: "realName",
@@ -352,7 +391,26 @@ export const WorkerManagementPage = () => {
       )
     },
     {
-      title: "打手",
+      title: "打手昵称 / 编号",
+      width: 190,
+      render: (_, row) => (
+        <div>
+          {row.workerAvatar && (
+            <img
+              src={row.workerAvatar}
+              width={36}
+              height={36}
+              alt="打手头像"
+              style={{ borderRadius: "50%", objectFit: "cover" }}
+            />
+          )}
+          <strong>{row.workerNickname || "待补昵称"}</strong>
+          <div>{row.workerCode}</div>
+        </div>
+      )
+    },
+    {
+      title: "真实姓名",
       dataIndex: "realName",
       key: "realName",
       width: 180,
@@ -391,12 +449,21 @@ export const WorkerManagementPage = () => {
       width: 140,
       render: (_, row) => (
         <div className="flex flex-wrap items-center justify-start gap-1">
-          <Button type="text" size="small" onClick={() => handleEditWorker(row)}>
-            修改
-          </Button>
-          <Button type="text" size="small" onClick={() => void handleToggleWorker(row)}>
-            {row.status === "disabled" ? "启用" : "禁用"}
-          </Button>
+          {session?.profile.permissions.includes("worker.audit") && (
+            <Button size="small" type="link" onClick={() => void openServices(row)}>
+              可接商品
+            </Button>
+          )}
+          {session?.profile.permissions.includes("worker.write") && (
+            <>
+              <Button type="text" size="small" onClick={() => handleEditWorker(row)}>
+                修改
+              </Button>
+              <Button type="text" size="small" onClick={() => void handleToggleWorker(row)}>
+                {row.status === "disabled" ? "启用" : "禁用"}
+              </Button>
+            </>
+          )}
         </div>
       )
     }
@@ -404,13 +471,35 @@ export const WorkerManagementPage = () => {
 
   return (
     <div className="space-y-6">
+      <Modal
+        title={"可接商品 · " + (target?.workerNickname || target?.workerCode || "")}
+        open={!!target}
+        confirmLoading={busy}
+        onOk={() => void save()}
+        onCancel={() => configure(null)}
+        okText="保存授权"
+        cancelText="取消"
+      >
+        <p>按游戏、平台和商品授权。清空后不可接新单，已开始的服务不受影响。</p>
+        <Select
+          style={{ width: "100%" }}
+          mode="multiple"
+          showSearch
+          optionFilterProp="label"
+          options={options}
+          value={ids}
+          onChange={selectIds}
+          placeholder="搜索游戏、平台或商品"
+          allowClear
+        />
+      </Modal>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <Typography.Title level={3} className="!mb-1">
             打手管理
           </Typography.Title>
           <Typography.Paragraph className="!mb-0 !text-slate-500">
-            对齐 mini 的入驻申请与打手状态（可审核、可禁用/启用）
+            审核通过后，请为打手配置可接商品。
           </Typography.Paragraph>
         </div>
       </div>

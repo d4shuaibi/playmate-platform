@@ -1,3 +1,4 @@
+import { requestUploadFile } from "../../services/customer-service/api";
 import { ArrowLeftOutlined, IdcardOutlined } from "@ant-design/icons";
 import { Button, Card, Form, Input, Spin, Typography, Upload, message } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
@@ -15,6 +16,9 @@ import {
 
 type EditWorkerFormValues = {
   idNo: string;
+  workerNickname: string;
+  bio: string;
+  avatarFiles: UploadFile[];
   address: string;
   idCardFrontFiles: UploadFile[];
   idCardBackFiles: UploadFile[];
@@ -59,6 +63,17 @@ export const EditWorkerPage = () => {
         setOwner(worker.userId);
         form.setFieldsValue({
           idNo: worker.idNo ?? "",
+          workerNickname: worker.workerNickname ?? "",
+          bio: worker.bio ?? "",
+          avatarFiles: worker.workerAvatar
+            ? [
+                buildDoneUploadFileFromUrl({
+                  uid: "public-avatar",
+                  url: worker.workerAvatar,
+                  name: "打手头像"
+                })
+              ]
+            : [],
           address: worker.address ?? "",
           idCardFrontFiles: worker.idCardFrontUrl
             ? [
@@ -128,7 +143,14 @@ export const EditWorkerPage = () => {
           idCardBackUrl = uploaded.url;
         }
 
+        const avatar = getOriginFileFromList(values.avatarFiles);
+        const workerAvatar = avatar
+          ? (await requestUploadFile(accessToken, avatar)).url
+          : (resolveUploadUrlFromFileList(values.avatarFiles) ?? "");
         await requestUpdateWorker(accessToken, id.trim(), {
+          workerNickname: values.workerNickname?.trim() || undefined,
+          bio: values.bio?.trim() ?? "",
+          workerAvatar,
           idNo: values.idNo.trim(),
           address: values.address.trim(),
           idCardFrontUrl: idCardFrontUrl ?? "",
@@ -155,7 +177,7 @@ export const EditWorkerPage = () => {
             修改打手资料
           </Typography.Title>
           <Typography.Paragraph className="!mb-0 !text-slate-500">
-            维护身份证信息与现居住地信息，便于留底与联系
+            请核实昵称和头像后保存。公开资料将立即展示给老板，历史订单保持原名。
           </Typography.Paragraph>
         </div>
         <Button icon={<ArrowLeftOutlined />} onClick={handleGoBack}>
@@ -168,6 +190,27 @@ export const EditWorkerPage = () => {
           <Form form={form} layout="vertical">
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1fr]">
               <div className="space-y-6">
+                <Form.Item label="打手昵称（公开）" name="workerNickname">
+                  <Input placeholder="2～12 字，留空保留原名" />
+                </Form.Item>
+                <Form.Item label="打手简介（公开）" name="bio">
+                  <Input.TextArea rows={2} maxLength={100} showCount />
+                </Form.Item>
+                <Form.Item
+                  label="打手头像（公开）"
+                  name="avatarFiles"
+                  valuePropName="fileList"
+                  getValueFromEvent={normalizeUploadFiles}
+                >
+                  <Upload
+                    listType="picture-card"
+                    accept="image/png,image/jpeg,image/webp"
+                    maxCount={1}
+                    beforeUpload={() => false}
+                  >
+                    选择头像
+                  </Upload>
+                </Form.Item>
                 <Form.Item label="身份证号" name="idNo">
                   <Input placeholder="请输入身份证号码" />
                 </Form.Item>

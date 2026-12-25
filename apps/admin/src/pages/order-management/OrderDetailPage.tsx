@@ -1,3 +1,4 @@
+import { orderEvidence, settleDispute } from "../../services/order/api";
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import {
   Button,
@@ -68,6 +69,8 @@ export const OrderDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [reply, setReply] = useState(""),
     [saving, setSaving] = useState(false);
+  const [result, setResult] = useState("");
+  const [proofs, setProofs] = useState<string[]>([]);
   const [detail, setDetail] = useState<Order | null>(null);
   const [refundSubmitting, setRefundSubmitting] = useState(false);
   const [cancelSubmitting, setCancelSubmitting] = useState(false);
@@ -131,6 +134,26 @@ export const OrderDetailPage = () => {
     loadDetail();
   }, [loadDetail]);
 
+  useEffect(() => {
+    setProofs([]);
+    setResult("");
+  }, [id]);
+  useEffect(() => {
+    if (!detail || !accessToken || saving || loading) return;
+    let stopped = false;
+    const timer = setTimeout(async () => {
+      try {
+        const next = await requestOrderDetail(accessToken, detail.id);
+        if (!stopped) setDetail(next);
+      } catch {
+        if (!stopped) message.warning("状态更新失败，请刷新");
+      }
+    }, 15000);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [detail, accessToken, saving, loading]);
   const progressText = useMemo(() => {
     if (!detail) return "";
     return detail.progress.map((step) => `${step.done ? "✓" : "○"} ${step.label}`).join("  ");
@@ -173,9 +196,11 @@ export const OrderDetailPage = () => {
                   ) : null}
                   {detail.refundStatus !== "pending" && detail.refundStatus !== "approved" && (
                     <Tag color={statusColorMap[detail.status]}>
-                      {detail.status === "pendingTake" && !detail.assignedWorkerId
-                        ? "待分配"
-                        : statusLabelMap[detail.status]}
+                      {detail.status === "pendingTake" && detail.needsChoice
+                        ? "待老板重选"
+                        : detail.status === "pendingTake" && !detail.assignedWorkerId
+                          ? "待分配"
+                          : statusLabelMap[detail.status]}
                     </Tag>
                   )}
                   {session?.profile.permissions.includes("order.write") &&
@@ -280,6 +305,73 @@ export const OrderDetailPage = () => {
                     <Descriptions.Item label="履约信息">
                       {detail.gameId || "未填写"} · {detail.region} · {detail.note || "无备注"}
                     </Descriptions.Item>
+                    {detail.status === "pendingTake" && (
+                      <Descriptions.Item label="接单等待">
+                        {Math.floor((detail.waitSeconds ?? 0) / 60)} 分钟 ·{" "}
+                        {detail.allowReplacement ? "可由客服派单" : "换人需老板重选"}
+                      </Descriptions.Item>
+                    )}
+                    {detail.deliveryNote && (
+                      <Descriptions.Item label="交付凭证">
+                        <div>{detail.deliveryNote}</div>
+                        <div>
+                          {detail.startedAt && new Date(detail.startedAt).toLocaleString()} 至{" "}
+                          {detail.submittedAt && new Date(detail.submittedAt).toLocaleString()}
+                        </div>
+                        {proofs.length ? (
+                          <Image.PreviewGroup>
+                            {proofs.map((src, i) => (
+                              <Image key={i} width={120} src={src} />
+                            ))}
+                          </Image.PreviewGroup>
+                        ) : (
+                          <Button
+                            onClick={() =>
+                              void Promise.all(
+                                Array.from({ length: detail.proofCount ?? 0 }, (_, i) =>
+                                  orderEvidence(accessToken, detail.id, i)
+                                )
+                              )
+                                .then(setProofs)
+                                .catch(() => message.error("凭证加载失败，请重试"))
+                            }
+                          >
+                            查看 {detail.proofCount} 张截图
+                          </Button>
+                        )}
+                      </Descriptions.Item>
+                    )}
+                    {detail.disputeReason && (
+                      <Descriptions.Item label="验收异议">
+                        <div>{detail.disputeReason}</div>
+                        {detail.disputeResult ||
+                          (detail.status === "pendingDone" &&
+                            detail.refundStatus !== "pending" &&
+                            session?.profile.permissions.includes("order.dispatch") && (
+                              <>
+                                <Input.TextArea
+                                  value={result}
+                                  onChange={(e) => setResult(e.target.value)}
+                                  maxLength={500}
+                                  placeholder="核实交付后说明处理结果，仍需老板确认才会结算"
+                                />
+                                <Button
+                                  loading={saving}
+                                  disabled={!result.trim()}
+                                  onClick={() => {
+                                    setSaving(true);
+                                    void settleDispute(accessToken, detail.id, result)
+                                      .then(setDetail)
+                                      .catch(() => message.error("提交失败，请刷新核对"))
+                                      .finally(() => setSaving(false));
+                                  }}
+                                >
+                                  回复并交还老板验收
+                                </Button>
+                              </>
+                            ))}
+                      </Descriptions.Item>
+                    )}
                     <Descriptions.Item label="下单规则">
                       <div style={{ whiteSpace: "pre-wrap" }}>{detail.rules || "无历史快照"}</div>
                     </Descriptions.Item>

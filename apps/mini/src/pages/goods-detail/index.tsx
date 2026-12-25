@@ -25,6 +25,7 @@ const GoodsDetailPage = () => {
     title: string;
     titleAccent: string;
     badges: string[];
+    serviceSpecs?: Record<string, string>;
     descriptionLines: string[];
     notices: Array<{ id: string; level: "warn" | "error" | "info"; text: string }>;
   } | null>(null);
@@ -51,6 +52,7 @@ const GoodsDetailPage = () => {
           title: product.name,
           titleAccent: product.titleAccent || "",
           badges: [catalogPath(product), ...(product.badges ?? [])].filter(Boolean),
+          serviceSpecs: product.serviceSpecs,
           descriptionLines: product.descriptionLines ?? [],
           notices: product.notices ?? []
         });
@@ -188,6 +190,26 @@ const GoodsDetailPage = () => {
             </View>
           </View>
 
+          {Object.keys(detail.serviceSpecs ?? {}).length > 0 && (
+            <View className="goodsDetail__card">
+              <Text className="goodsDetail__sectionTitle">服务规格与保障</Text>
+              {Object.entries(detail.serviceSpecs ?? {}).map(([key, value]) => (
+                <View
+                  key={key}
+                  style={{
+                    display: "flex",
+                    gap: "14px",
+                    marginTop: "12px",
+                    fontSize: "14px",
+                    lineHeight: 1.6
+                  }}
+                >
+                  <Text style={{ color: "#cbb8f8", width: "92px", flexShrink: 0 }}>{key}</Text>
+                  <Text style={{ flex: 1, wordBreak: "break-all" }}>{value}</Text>
+                </View>
+              ))}
+            </View>
+          )}
           <View className="goodsDetail__card goodsDetail__noticeCard">
             <View className="goodsDetail__sectionHeader">
               <Text className="goodsDetail__sectionTitle">下单须知</Text>

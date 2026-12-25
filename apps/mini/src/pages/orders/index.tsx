@@ -1,3 +1,4 @@
+import { useVisibleRefresh } from "../../hooks/useVisibleRefresh";
 import { orderTitle } from "../../utils/catalog-label";
 import { ListSkeleton, useBatch } from "../../components/ListFeedback";
 import { View, Text, Input, Image, type ITouchEvent } from "@tarojs/components";
@@ -123,7 +124,13 @@ const mapOrderToCard = (order: MiniOrder): OrderCard => {
     statusKey,
     statusLabel:
       refundLabel ??
-      (statusKey === "pendingTake" && !order.assignedWorkerId ? "待分配" : STATUS_LABEL[statusKey]),
+      (order.needsChoice && statusKey === "pendingTake"
+        ? "待重新选择"
+        : order.disputeReason && !order.disputeResult && statusKey === "pendingDone"
+          ? "异议处理中"
+          : statusKey === "pendingTake" && !order.assignedWorkerId
+            ? "待分配"
+            : STATUS_LABEL[statusKey]),
     title: orderTitle(order),
     createdAtText: `下单时间：${order.createdAt}`,
     amountText: formatMoney(order.amount),
@@ -348,6 +355,15 @@ const OrdersPage = () => {
     };
   }, [loadOrders, role]);
 
+  useVisibleRefresh(
+    role === "user" &&
+      !loading &&
+      !moreLoading &&
+      orders.length <= 50 &&
+      orders.some((o) => o.refundStatus === "pending" || !["done", "cancelled"].includes(o.status)),
+    () => loadOrders(),
+    15000
+  );
   useDidShow(() => {
     if (role !== "user") return;
     const tab = consumeOrdersTabIntent();

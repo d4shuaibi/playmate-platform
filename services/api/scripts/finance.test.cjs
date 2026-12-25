@@ -22,6 +22,22 @@ test("结单、单抵、并发提现、周一凭证及跨期退款", async (t) =
   await db.workerAccount.create({
     data: { userId: w, realName: "QA", phone: w.slice(0, 11), assessmentType: "fps" }
   });
+  await db.productCategory.create({ data: { id: w, name: w, createdBy: boss } });
+  await db.product.create({
+    data: {
+      id: w,
+      name: w,
+      categoryId: w,
+      categoryName: w,
+      imageUrl: "test",
+      price: 100,
+      createdBy: boss
+    }
+  });
+  await db.workerAccount.update({
+    where: { userId: w },
+    data: { services: { create: { productId: w, gameName: "三角洲行动", gamePlatform: "pc" } } }
+  });
   const make = async () => {
     const oid = randomUUID();
     await db.bizOrder.create({
@@ -30,6 +46,9 @@ test("结单、单抵、并发提现、周一凭证及跨期退款", async (t) =
         orderNo: oid,
         userId: boss,
         assignedWorkerId: w,
+        productId: w,
+        gameName: "三角洲行动",
+        gamePlatform: "pc",
         status: "pendingTake",
         amount: 100,
         paidAmount: 100,
@@ -44,7 +63,12 @@ test("结单、单抵、并发提现、周一凭证及跨期退款", async (t) =
     });
     for (const result of [
       await orders.startWorkerOrder(w, oid),
-      await orders.workerConfirmComplete(w, oid)
+      await orders.workerConfirmComplete(w, oid, {
+        note: "完成",
+        images: [
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lFoAAAAASUVORK5CYII="
+        ]
+      })
     ])
       assert.equal(result.code, 0, result.message);
     return oid;

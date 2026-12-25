@@ -1,3 +1,4 @@
+import { gameAccount } from "../../services/orders";
 import { catalogPath } from "../../utils/catalog-label";
 import { View, Input, Textarea, CheckboxGroup, Checkbox, Text } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
@@ -13,6 +14,40 @@ export default function Checkout() {
     [note, memo] = useState(""),
     [accepted, agree] = useState(false),
     [error, fail] = useState("");
+  const [allowReplacement, setReplacement] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const dirty = useRef(false);
+  const [accountHint, hint] = useState("");
+  useEffect(() => {
+    let active = true;
+    void gameAccount(id)
+      .then((a) => {
+        if (!active || !a) return;
+        setSaved(true);
+        if (!dirty.current) {
+          game(a.gameId);
+          zone(a.region);
+          hint("已填入本游戏、本平台的默认账号");
+        }
+      })
+      .catch(() => {
+        if (active) hint("默认账号加载失败，请手动填写");
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+  async function save(remove: boolean) {
+    if (!remove && (!gameId.trim() || !region.trim())) return hint("请先填写游戏 ID 和区服");
+    dirty.current = true;
+    try {
+      await gameAccount(id, remove ? { remove: true } : { gameId, region });
+      setSaved(!remove);
+      hint(remove ? "已删除默认账号，本单填写内容保留" : "已保存，下次同游戏同平台自动填入");
+    } catch (e) {
+      hint(e instanceof Error ? e.message : "保存失败，请重试");
+    }
+  }
   const lock = useRef(false);
   const requestId = useRef(Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
   const [worker, select] = useState<AvailableWorker>();
@@ -29,6 +64,8 @@ export default function Checkout() {
       url:
         "/pages/worker-picker/index?key=" +
         requestId.current +
+        "&productId=" +
+        encodeURIComponent(id) +
         "&selected=" +
         encodeURIComponent(worker?.id ?? "")
     });
@@ -50,6 +87,7 @@ export default function Checkout() {
       const order = await createMiniOrder({
         requestId: requestId.current,
         preferredWorkerId: worker?.id,
+        allowReplacement,
         productId: p.id,
         price: p.price,
         rules: p.rules,
@@ -115,7 +153,20 @@ export default function Checkout() {
                   <Text>已选 · {worker.name}</Text>
                   <Text style={{ flexShrink: 0, color: "#ceb6ff" }}>重新选择 ›</Text>
                 </View>
-                <View className="flow-copy">付款后指派。若对方届时无法接单，将由客服安排。</View>
+                <View className="flow-copy">若对方无法接单或拒单</View>
+                {["由我重新选择", "接受客服安排其他打手"].map((label, i) => (
+                  <View
+                    key={label}
+                    style={{
+                      padding: "6px 0",
+                      color: allowReplacement === !!i ? "#d6baff" : "#b0aeba"
+                    }}
+                    onClick={() => setReplacement(!!i)}
+                  >
+                    {allowReplacement === !!i ? "◉ " : "○ "}
+                    {label}
+                  </View>
+                ))}
               </>
             )}
           </View>
@@ -125,16 +176,28 @@ export default function Checkout() {
               className="flow-field"
               maxlength={64}
               placeholder="填写游戏内的角色 ID"
-              onInput={(e) => game(e.detail.value)}
+              value={gameId}
+              onInput={(e) => {
+                dirty.current = true;
+                game(e.detail.value);
+              }}
             />
             区服 *
             <Input
               className="flow-field"
               maxlength={64}
               placeholder="如微信区 / QQ 区"
-              onInput={(e) => zone(e.detail.value)}
+              value={region}
+              onInput={(e) => {
+                dirty.current = true;
+                zone(e.detail.value);
+              }}
             />
-            备注（选填）
+            <View className="flow-links">
+              <Text onClick={() => void save(false)}>保存为本平台默认账号</Text>
+              {saved && <Text onClick={() => void save(true)}>删除默认账号</Text>}
+            </View>
+            <View className="flow-copy">{accountHint}</View>备注（选填）
             <Textarea
               className="flow-field multi"
               maxlength={300}

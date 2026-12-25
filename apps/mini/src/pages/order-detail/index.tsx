@@ -1,3 +1,5 @@
+import { useVisibleRefresh } from "../../hooks/useVisibleRefresh";
+import { Fulfillment } from "./Fulfillment";
 import { catalogPath } from "../../utils/catalog-label";
 import { Textarea, View, Text, ScrollView, Image } from "@tarojs/components";
 import { markOrdersRead } from "../../services/refund-inbox";
@@ -139,6 +141,21 @@ const OrderDetailPage = () => {
     };
   }, [loadDetail, openedFromOrders, orderId]);
 
+  const [stale, showStale] = useState(false);
+  useVisibleRefresh(
+    !!detail &&
+      !loading &&
+      (detail.refundStatus === "pending" || !["cancelled", "done"].includes(detail.status)),
+    async () => {
+      try {
+        const next = await fetchMiniOrderDetail(orderId);
+        setDetail((old) => (old && old.revision > next.revision ? old : next));
+        showStale(false);
+      } catch {
+        showStale(true);
+      }
+    }
+  );
   const runtimeStatus = detail?.status ?? "pendingPay";
   const refundPending = detail?.refundStatus === "pending";
   const statusInfo = refundPending
@@ -149,15 +166,27 @@ const OrderDetailPage = () => {
           ? "客服已发起退款，等待微信确认退款结果。"
           : "退款申请已提交，请等待客服审核。"
       }
-    : runtimeStatus === "pendingTake" && !detail?.assignedWorkerId
+    : detail?.needsChoice && runtimeStatus === "pendingTake"
       ? {
-          statusText: "待分配",
-          sessionText: "客服派单",
-          statusDesc: detail?.preferredWorkerName
-            ? "原选打手未接单，已转客服安排。"
-            : "支付成功，客服正在为您安排打手。"
+          statusText: "待重新选择",
+          sessionText: "自选打手",
+          statusDesc: "原选打手无法接单，请确认下一步。"
         }
-      : STATUS_PRESENTATION[runtimeStatus];
+      : detail?.disputeReason && !detail.disputeResult && runtimeStatus === "pendingDone"
+        ? {
+            statusText: "验收异议处理中",
+            sessionText: "客服处理中",
+            statusDesc: "订单已暂停结算，处理后再由您验收。"
+          }
+        : runtimeStatus === "pendingTake" && !detail?.assignedWorkerId
+          ? {
+              statusText: "待分配",
+              sessionText: "客服派单",
+              statusDesc: detail?.preferredWorkerName
+                ? "原选打手未接单，已转客服安排。"
+                : "支付成功，客服正在为您安排打手。"
+            }
+          : STATUS_PRESENTATION[runtimeStatus];
   const progressSteps: ProgressStep[] =
     detail?.progress?.map((step) => ({
       key: step.key,
@@ -291,7 +320,12 @@ const OrderDetailPage = () => {
     return (
       <View className="orderDetail">
         <View className="orderDetail__emptyHint">
-          <Text className="orderDetail__emptyHintText">{loading ? "加载中…" : "订单不存在"}</Text>
+          <Text className="orderDetail__emptyHintText">{loading ? "加载中…" : "订单暂不可用"}</Text>
+          {!loading && (
+            <View className="flow-action" onClick={() => void loadDetail()}>
+              重新加载
+            </View>
+          )}
         </View>
       </View>
     );
@@ -369,6 +403,8 @@ const OrderDetailPage = () => {
         </View>
 
         <View className="flow-card">
+          {stale && <View onClick={() => void loadDetail()}>状态更新失败，点击重试</View>}
+          <Fulfillment order={detail} onUpdate={setDetail} />
           <View className="flow-title">服务安排</View>
           {detail.gameId && (
             <View>
@@ -379,7 +415,11 @@ const OrderDetailPage = () => {
           {detail.preferredWorkerName && (
             <View>
               下单自选 · {detail.preferredWorkerName}
-              {runtimeStatus === "pendingPay" ? "（付款后指派，如不可接单则转客服）" : ""}
+              {runtimeStatus === "pendingPay"
+                ? detail.allowReplacement
+                  ? "（无法接单时转客服）"
+                  : "（无法接单时由您重选）"
+                : ""}
             </View>
           )}
           <View>
@@ -391,7 +431,9 @@ const OrderDetailPage = () => {
                   ? "—"
                   : runtimeStatus === "pendingPay" && detail.preferredWorkerName
                     ? "待付款后指派"
-                    : "客服统一安排")}
+                    : detail.needsChoice
+                      ? "等待您选择"
+                      : "客服统一安排")}
           </View>
           {detail.rules && <View className="flow-copy">{detail.rules}</View>}
           <View className="flow-links">
@@ -529,7 +571,9 @@ const OrderDetailPage = () => {
           </View>
         ) : null}
 
-        {detail.status === "pendingDone" && detail.refundStatus !== "pending" ? (
+        {detail.status === "pendingDone" &&
+        (!detail.disputeReason || detail.disputeResult) &&
+        detail.refundStatus !== "pending" ? (
           <View
             className="orderDetail__confirmCloseBtn"
             onClick={() => void handleConfirmCloseOrder()}

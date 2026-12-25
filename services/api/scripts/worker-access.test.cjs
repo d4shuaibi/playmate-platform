@@ -24,6 +24,7 @@ test("旧访问令牌在禁用后立即失效，重新启用后恢复，保持�
       update: ({ data }) => Object.assign(worker, data)
     },
     user: { update: ({ data }) => Object.assign(user, data) },
+    $executeRaw: async () => 0,
     $transaction: (ops) => Promise.all(ops)
   };
   const guard = new WorkerRoleGuard(db);

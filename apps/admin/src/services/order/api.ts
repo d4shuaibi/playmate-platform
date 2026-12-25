@@ -164,7 +164,10 @@ export async function resolveComplaint(token: string, id: string, result: string
 }
 
 export type DispatchWorker = {
+  services: { productId: string; gameName: string; gamePlatform: string }[];
   userId: string;
+  workerNickname?: string;
+  workerCode?: string;
   realName: string;
   presenceMode: string;
   active: number;
@@ -173,6 +176,23 @@ export async function requestDispatchWorkers(token: string) {
   return unwrapEnvelope<DispatchWorker[]>(
     await fetch(buildUrl("/orders/dispatch-workers"), {
       headers: buildAuthHeader(ensureAccessToken(token))
+    })
+  );
+}
+
+export async function orderEvidence(token: string, id: string, index: number) {
+  return unwrapEnvelope<string>(
+    await fetch(buildUrl("/orders/" + encodeURIComponent(id) + "/evidence/" + index), {
+      headers: buildAuthHeader(ensureAccessToken(token))
+    })
+  );
+}
+export async function settleDispute(token: string, id: string, result: string) {
+  return unwrapEnvelope<Order>(
+    await fetch(buildUrl("/orders/" + encodeURIComponent(id) + "/dispute-result"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...buildAuthHeader(ensureAccessToken(token)) },
+      body: JSON.stringify({ result })
     })
   );
 }

@@ -25,6 +25,7 @@ export type Product = {
   rules: string;
   stockText: string;
   badges: string[];
+  serviceSpecs?: Record<string, string>;
   descriptionLines: string[];
   notices: ProductNotice[];
   status: ProductStatus;

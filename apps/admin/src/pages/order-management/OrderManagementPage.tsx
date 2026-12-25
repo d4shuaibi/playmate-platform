@@ -25,7 +25,14 @@ import {
 import { refundLabel, type Order, type OrderStatus } from "../../services/order/types";
 import { requestDispatchWorkers, type DispatchWorker } from "../../services/order/api";
 
-type StatusFilter = "unassigned" | "refunds" | "complaints" | "all" | OrderStatus;
+type StatusFilter =
+  | "waiting"
+  | "disputes"
+  | "unassigned"
+  | "refunds"
+  | "complaints"
+  | "all"
+  | OrderStatus;
 
 const statusLabelMap: Record<OrderStatus, string> = {
   pendingPay: "待付款",
@@ -62,14 +69,17 @@ export const OrderManagementPage = () => {
 
   const workerNameByUserId = useMemo(() => {
     const map = new Map<string, string>();
-    for (const w of workers) map.set(w.userId, w.realName);
+    for (const w of workers)
+      map.set(w.userId, [w.workerNickname, w.workerCode, w.realName].filter(Boolean).join(" · "));
     return map;
   }, [workers]);
 
   const currentQuery = useMemo(() => {
     return {
       keyword: keyword.trim(),
-      ...(statusFilter === "unassigned" ||
+      ...(statusFilter === "waiting" ||
+      statusFilter === "disputes" ||
+      statusFilter === "unassigned" ||
       statusFilter === "complaints" ||
       statusFilter === "refunds"
         ? { queue: statusFilter }
@@ -117,6 +127,26 @@ export const OrderManagementPage = () => {
     loadWorkers();
   }, [loadOrders, loadWorkers]);
 
+  useEffect(() => {
+    if (loading || !accessToken || assignTarget) return;
+    let stopped = false;
+    const timer = setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const data = await requestOrders(accessToken, { ...currentQuery, page, pageSize: 10 });
+        if (!stopped) {
+          setRows(data.items);
+          setTotal(data.total);
+        }
+      } catch {
+        if (!stopped) message.warning("自动刷新失败，请手动刷新");
+      }
+    }, 15000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [currentQuery, page, accessToken, loading, assignTarget]);
   const handleRefresh = () => {
     loadOrders(currentQuery);
     loadWorkers();
@@ -252,6 +282,17 @@ export const OrderManagementPage = () => {
           );
         if (row.refundStatus === "pending") return <Tag color="warning">退款待处理</Tag>;
         if (row.refundStatus === "approved") return <Tag color="error">已退款</Tag>;
+        if (row.disputeReason && !row.disputeResult && status === "pendingDone")
+          return <Tag color="red">验收异议</Tag>;
+        if (status === "pendingTake" && row.needsChoice)
+          return <Tag color="purple">待老板重选</Tag>;
+        if (status === "pendingTake" && (row.waitSeconds ?? 0) >= 180)
+          return (
+            <Tag color="orange">
+              {row.assignedWorkerId ? "待接单" : "待分配"} · 已等
+              {Math.floor((row.waitSeconds ?? 0) / 60)}分钟
+            </Tag>
+          );
         return (
           <Tag color={statusColorMap[status]}>
             {status === "pendingTake" && !row.assignedWorkerId ? "待分配" : statusLabelMap[status]}
@@ -288,7 +329,7 @@ export const OrderManagementPage = () => {
         if (!assignedId)
           return (
             <span className="text-xs text-slate-400">
-              {row.status === "pendingTake" ? "待分配" : "未指派"}
+              {row.needsChoice ? "待老板重选" : row.status === "pendingTake" ? "待分配" : "未指派"}
               {preference}
             </span>
           );
@@ -310,6 +351,7 @@ export const OrderManagementPage = () => {
         const assigned = Boolean(row.assignedWorkerId?.trim());
         const canAssign =
           session?.profile.permissions.includes("order.dispatch") &&
+          !row.needsChoice &&
           ["pendingTake", "serving"].includes(row.status) &&
           row.refundStatus !== "pending";
         const canCancel =
@@ -319,7 +361,7 @@ export const OrderManagementPage = () => {
             <Button type="text" size="small" onClick={() => handleViewDetail(row)}>
               {row.complaint && !row.resolution ? "处理投诉" : "查看详情"}
             </Button>
-            {canAssign ? (
+            {canAssign && (!assigned || row.allowReplacement) ? (
               <Button type="text" size="small" onClick={() => handleOpenAssign(row)}>
                 {assigned ? "改派" : "指派"}
               </Button>
@@ -385,6 +427,8 @@ export const OrderManagementPage = () => {
               onChange={(value) => setStatusFilter(value)}
               options={[
                 { label: "全部", value: "all" },
+                { label: "待处理验收异议", value: "disputes" },
+                { label: "等待超 3 分钟", value: "waiting" },
                 { label: "待客服分配", value: "unassigned" },
                 { label: "退款跟进", value: "refunds" },
                 { label: "待处理投诉", value: "complaints" },
@@ -463,11 +507,18 @@ export const OrderManagementPage = () => {
             options={workers
               .filter(
                 (w) =>
-                  w.userId !== assignTarget?.assignedWorkerId && w.userId !== assignTarget?.userId
+                  w.services?.some(
+                    (c) =>
+                      c.productId === assignTarget?.productId &&
+                      c.gamePlatform === assignTarget?.gamePlatform &&
+                      c.gameName === assignTarget?.gameName
+                  ) &&
+                  w.userId !== assignTarget?.assignedWorkerId &&
+                  w.userId !== assignTarget?.userId
               )
               .map((w) => ({
                 label:
-                  w.realName +
+                  [w.workerNickname, w.workerCode, w.realName].filter(Boolean).join(" · ") +
                   " · " +
                   (w.presenceMode === "online" ? "在线" : "休整") +
                   " · " +
@@ -476,7 +527,7 @@ export const OrderManagementPage = () => {
                   w.userId.slice(-6),
                 value: w.userId
               }))}
-            notFoundContent="暂无可用打手"
+            notFoundContent="暂无匹配打手，请在打手管理中授权该商品"
           />
         </div>
       </Modal>

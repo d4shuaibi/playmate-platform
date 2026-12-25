@@ -1,3 +1,4 @@
+import { BadRequestException } from "@nestjs/common";
 import { isTemporaryImage } from "../files/image-url";
 import { Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
@@ -33,6 +34,7 @@ type CreateProductRequest = {
   soldOut?: boolean;
   stockText?: string;
   badges?: string[];
+  serviceSpecs?: Record<string, string>;
   descriptionLines?: string[];
   notices?: ProductNotice[];
   createdBy: string;
@@ -50,6 +52,7 @@ type UpdateProductRequest = {
   soldOut?: boolean;
   stockText?: string;
   badges?: string[];
+  serviceSpecs?: Record<string, string>;
   descriptionLines?: string[];
   notices?: ProductNotice[];
 };
@@ -124,6 +127,7 @@ const mapRowToProduct = (row: {
   soldOut: boolean;
   stockText: string;
   badges: Prisma.JsonValue;
+  serviceSpecs: Prisma.JsonValue;
   descriptionLines: Prisma.JsonValue;
   notices: Prisma.JsonValue;
   status: CatalogProductStatus;
@@ -144,6 +148,7 @@ const mapRowToProduct = (row: {
   originPrice: row.originPrice === null ? null : decimalLikeToNumber(row.originPrice),
   sales: 0,
   soldOut: row.soldOut,
+  serviceSpecs: (row.serviceSpecs ?? {}) as Record<string, string>,
   rules: [
     [
       row.category.gamePlatform === "pc" ? "端游" : "手游",
@@ -154,6 +159,7 @@ const mapRowToProduct = (row: {
     "保底目标、服务时长及物资归属请以本商品说明为准，未注明时请先向客服确认。",
     "如遇炸单、未达目标或需换人，请保留对局记录并联系客服核实，确认结果后再结单。",
     "退款可在订单详情申请。请勿提供密码、验证码或私下转账。",
+    ...Object.entries(row.serviceSpecs ?? {}).map(([key, value]) => key + "：" + value),
     ...(row.descriptionLines as string[]),
     ...parseNoticesJson(row.notices).map((n) => n.text)
   ].join("\n"),
@@ -345,6 +351,7 @@ export class ProductService {
         soldOut: body.soldOut === true,
         stockText,
         badges,
+        serviceSpecs: normalizeSpecs(body.serviceSpecs),
         descriptionLines,
         notices: noticesJson,
         status: CatalogProductStatus.enabled,
@@ -429,6 +436,7 @@ export class ProductService {
           soldOut: body.soldOut === true,
           stockText,
           badges,
+          serviceSpecs: normalizeSpecs(body.serviceSpecs),
           descriptionLines,
           notices: notices as unknown as Prisma.InputJsonValue
         }
@@ -465,4 +473,28 @@ export class ProductService {
       return { code: 404, message: "product not found", data: null };
     }
   }
+}
+
+function normalizeSpecs(input?: Record<string, string>) {
+  if (input === undefined) return undefined;
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    throw new BadRequestException("服务规格格式错误");
+  const specs: Record<string, string> = {};
+  for (const key of [
+    "服务地图",
+    "服务人数",
+    "预计时长",
+    "保底目标",
+    "物资归属",
+    "保底未达处理",
+    "炸单处理",
+    "换人规则",
+    "退款说明"
+  ]) {
+    const value = input[key] ?? "";
+    if (typeof value !== "string" || value.length > 300)
+      throw new BadRequestException(key + "限300字");
+    if (value.trim()) specs[key] = value.trim();
+  }
+  return specs;
 }

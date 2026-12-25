@@ -5,7 +5,7 @@ import { miniImageSrc } from "../../services/mini-me";
 import { listAvailableWorkers, type AvailableWorker } from "../../services/orders";
 
 export default function WorkerPicker() {
-  const { key, selected } = useRouter().params;
+  const { key, selected, productId } = useRouter().params;
   const [items, setItems] = useState<AvailableWorker[]>([]);
   const [more, setMore] = useState(true);
   const [error, setError] = useState(false);
@@ -17,7 +17,7 @@ export default function WorkerPicker() {
     setLoading(true);
     setError(false);
     try {
-      const page = await listAvailableWorkers(after);
+      const page = await listAvailableWorkers(productId ?? "", after);
       setItems((old) => (after ? [...old, ...page.items] : page.items));
       setMore(page.hasMore);
     } catch {
@@ -41,7 +41,7 @@ export default function WorkerPicker() {
   return (
     <View className="flow-page">
       <View className="flow-title">选择在线打手</View>
-      <View className="flow-copy">付款后指派，若对方届时无法接单，将由客服安排。</View>
+      <View className="flow-copy">仅展示可服务该商品的在线打手。</View>
       <View className="flow-links">
         <Text onClick={() => choose()}>改由客服派单</Text>
         <Text onClick={() => void load()}>刷新列表</Text>
@@ -69,13 +69,32 @@ export default function WorkerPicker() {
               </View>
             )}
             <View style={{ flex: 1, minWidth: 0 }}>
-              <View>{w.name}</View>
+              <View style={{ fontWeight: 700, fontSize: "16px" }}>{w.name}</View>
+              {w.workerCode && !w.name.endsWith(w.workerCode) && (
+                <View style={{ color: "#aca5ba", fontSize: "12px" }}>{w.workerCode}</View>
+              )}
               <Text style={{ color: "#68dfb0", fontSize: "12px" }}>
                 {w.grade === "top" ? "顶级" : "普通"} · 可接单
               </Text>
             </View>
             <Text style={{ color: "#d7bfff" }}>{w.id === selected ? "已选" : "选择 ›"}</Text>
           </View>
+          <View
+            style={{
+              marginTop: "12px",
+              borderTop: "1px solid #393842",
+              paddingTop: "10px",
+              display: "flex",
+              justifyContent: "space-between",
+              fontSize: "13px"
+            }}
+          >
+            <Text style={{ color: w.rating ? "#ffd689" : "#aaa5b6" }}>
+              {w.rating ? "★ " + w.rating.toFixed(1) + "（" + w.reviews + " 条评价）" : "暂无评分"}
+            </Text>
+            <Text>已完成 {w.completed} 单</Text>
+          </View>
+          {w.bio && <View className="flow-copy">{w.bio}</View>}
         </View>
       ))}
       {loading ? (

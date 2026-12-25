@@ -1,3 +1,4 @@
+import { useVisibleRefresh } from "../../hooks/useVisibleRefresh";
 import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
 import { orderTitle } from "../../utils/catalog-label";
 import { View, Text, ScrollView } from "@tarojs/components";
@@ -31,7 +32,10 @@ const mapPendingCard = (order: MiniOrder): PendingCardModel => ({
   title: orderTitle(order),
   difficulty: order.packageTag || "常规",
   requirement: order.deliveries[0]?.text ?? order.serviceTitle,
-  remainTimeText: `下单 ${order.createdAt}`,
+  remainTimeText:
+    (order.waitSeconds ?? 0) >= 180
+      ? "已等待 " + Math.floor((order.waitSeconds ?? 0) / 60) + " 分钟，请尽快处理"
+      : `下单 ${order.createdAt}`,
   amountText: `¥${order.amount.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 });
 
@@ -69,6 +73,7 @@ const WorkerHomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
   }, []);
 
   useWorkerRefresh(loadWorkbench);
+  useVisibleRefresh(role === "worker" && !loading, () => loadWorkbench(true), 15000);
 
   const handleStatusActionClick = async (mode: WorkerPresenceMode) => {
     try {

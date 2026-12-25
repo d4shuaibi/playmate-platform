@@ -21,6 +21,9 @@ export type WorkerJoinProgressData = {
   id: string;
   refNo: string;
   userId: string;
+  workerNickname?: string;
+  workerAvatar?: string;
+  bio?: string;
   realName: string;
   age: number;
   phone: string;
@@ -65,6 +68,9 @@ export const fetchIdCardPreview = async (side: "front" | "back") => {
 };
 
 export const applyWorkerJoin = async (input: {
+  workerNickname?: string;
+  workerAvatar?: string;
+  bio?: string;
   realName: string;
   age: number;
   phone: string;

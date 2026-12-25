@@ -16,7 +16,13 @@ function setup(status, assignedWorkerId) {
   };
   const db = {
     bizOrder: { findUnique: async () => row },
-    workerAccount: { findUnique: async ({ where }) => ({ userId: where.userId.toLowerCase() }) },
+    workerAccount: {
+      findUnique: async ({ where }) => ({
+        id: "worker-account",
+        publicProfile: { serial: 1, workerNickname: "北辰" },
+        userId: where.userId.toLowerCase()
+      })
+    },
     user: { findUnique: async () => ({ nickname: "打手乙" }) }
   };
   const service = new OrderService(null, db, null);
@@ -28,10 +34,9 @@ for (const status of ["pendingTake", "serving"])
     const { service, revision } = setup(status, status === "serving" ? "old" : null);
     for (const id of ["buyer", "BUYER"])
       assert.equal((await service.assignOrderToWorker("order", id, revision)).code, 403);
-    assert.equal(
-      (await service.assignOrderToWorker("order", "other", revision)).data.assignedWorkerId,
-      "other"
-    );
+    const result = await service.assignOrderToWorker("order", "other", revision);
+    assert.equal(result.data.assignedWorkerId, "other");
+    assert.equal(result.data.workerName, "北辰");
   });
 for (const [status, method] of [
   ["pendingTake", "startWorkerOrder"],
@@ -43,7 +48,14 @@ for (const [status, method] of [
     assert.equal((await service[method]("buyer", "order")).code, 403);
     const other = setup(status, "other").service;
     assert.equal(
-      (await other[method](status === "pendingDone" ? "buyer" : "other", "order")).code,
+      (
+        await other[method](status === "pendingDone" ? "buyer" : "other", "order", {
+          note: "完成",
+          images: [
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lFoAAAAASUVORK5CYII="
+          ]
+        })
+      ).code,
       0
     );
   });

@@ -75,6 +75,9 @@ export class WorkerMiniController {
     @Req() req: RequestWithMini,
     @Body()
     body: {
+      workerNickname?: string;
+      workerAvatar?: string;
+      bio?: string;
       realName?: string;
       age?: number;
       phone?: string;
@@ -87,6 +90,9 @@ export class WorkerMiniController {
     const userId = req.miniAuth?.sub ?? "";
     return this.workerService.submitApplication({
       userId,
+      workerNickname: body?.workerNickname,
+      workerAvatar: body?.workerAvatar,
+      bio: body?.bio,
       realName: body?.realName ?? "",
       age: Number(body?.age),
       phone: body?.phone ?? "",

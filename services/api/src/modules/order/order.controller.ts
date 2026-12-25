@@ -37,6 +37,18 @@ export class OrderController {
   @Get("dispatch-workers") @RequireAdminPermissions("order.dispatch") async workers() {
     return this.orderService.dispatchWorkers();
   }
+  @Get(":id/evidence/:index") @RequireAdminPermissions("order.read") proof(
+    @Param("id") id: string,
+    @Param("index") index: string
+  ) {
+    return this.orderService.evidence(id, index, null);
+  }
+  @Post(":id/dispute-result") @RequireAdminPermissions("order.dispatch") settle(
+    @Param("id") id: string,
+    @Body() body: Record<string, unknown>
+  ) {
+    return this.orderService.settleDispute(id, body?.result);
+  }
   @Get(":id")
   @RequireAdminPermissions("order.read")
   async detail(@Param("id") id: string) {

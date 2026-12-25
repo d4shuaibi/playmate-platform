@@ -32,6 +32,7 @@ export type Product = {
   /** mini 端 badges */
   badges: string[];
   /** mini 端 descriptionLines */
+  serviceSpecs?: Record<string, string>;
   descriptionLines: string[];
   /** mini 端 notices */
   notices: ProductNotice[];

@@ -117,9 +117,13 @@ export class WorkerWorkbenchMiniController {
    * POST /api/worker/orders/:id/complete  打手确认完成（进入待老板验收）
    */
   @Post("orders/:id/complete")
-  async complete(@Req() req: RequestWithMini, @Param("id") id: string) {
+  async complete(
+    @Body() body: Record<string, unknown>,
+    @Req() req: RequestWithMini,
+    @Param("id") id: string
+  ) {
     const workerId = req.miniAuth?.sub;
     if (!workerId) throw new UnauthorizedException();
-    return this.orderService.workerConfirmComplete(workerId, id);
+    return this.orderService.workerConfirmComplete(workerId, id, body);
   }
 }

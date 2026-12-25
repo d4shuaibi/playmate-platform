@@ -26,6 +26,17 @@ export type Order = {
   note: string;
   rules?: string | null;
   workerName: string;
+  allowReplacement?: boolean;
+  needsChoice?: boolean;
+  waitSeconds?: number;
+  proofCount?: number;
+  deliveryNote?: string;
+  startedAt?: string;
+  submittedAt?: string;
+  disputeReason?: string;
+  disputeResult?: string;
+  paidTime?: string;
+  productId: string;
   revision: string;
   dispatchLog?: string | null;
   rating?: number | null;

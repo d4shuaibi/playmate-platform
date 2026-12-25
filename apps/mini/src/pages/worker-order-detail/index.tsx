@@ -1,6 +1,7 @@
+import { useVisibleRefresh } from "../../hooks/useVisibleRefresh";
 import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
 import { catalogPath } from "../../utils/catalog-label";
-import { View, Text, ScrollView } from "@tarojs/components";
+import { View, Text, ScrollView, Image, Textarea } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
 import { useCallback, useRef, useState } from "react";
 import "./index.scss";
@@ -139,6 +140,16 @@ const WorkerOrderDetailPage = () => {
   );
 
   useWorkerRefresh(loadDetail, orderId);
+  useVisibleRefresh(
+    role === "worker" &&
+      !!detail &&
+      !loading &&
+      detail.status !== "done" &&
+      detail.status !== "cancelled",
+    async () => {
+      if ((await loadDetail(true)) === false) await loadDetail(false);
+    }
+  );
 
   const handleContactService = () => {
     void navigateToPage(
@@ -161,10 +172,65 @@ const WorkerOrderDetailPage = () => {
     }
   };
 
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [note, setNote] = useState("");
+  const [sending, send] = useState(false);
+  async function pickPhoto() {
+    try {
+      const result = await Taro.chooseImage({ count: 3 - photos.length, sizeType: ["compressed"] });
+      setPhotos((old) => [...old, ...result.tempFilePaths].slice(0, 3));
+    } catch {
+      void Taro.showToast({ title: "未添加截图", icon: "none" });
+    }
+  }
   const handleConfirmDone = async () => {
     if (!detail || detail.workerStage !== "serving") return;
+    if (sending) return;
+    if (!photos.length || !note.trim())
+      return void Taro.showToast({ title: "请上传截图并填写说明", icon: "none" });
+    send(true);
     try {
-      const next = await completeWorkerOrder(detail.id);
+      const images = await Promise.all(
+        photos.map(async (filePath) => {
+          // 大图先压缩，避免三张原始截图一并通过云托管请求。
+          if (process.env.TARO_ENV === "weapp") {
+            const fs = Taro.getFileSystemManager();
+            const size = () => Number((fs.statSync(filePath) as { size: number }).size);
+            if (size() > 700 * 1024) {
+              const original = filePath;
+              for (const quality of [80, 60, 40]) {
+                const result = await Taro.compressImage({ src: original, quality });
+                filePath = result.tempFilePath;
+                if (size() <= 700 * 1024) break;
+              }
+            }
+          }
+          const file = await new Promise<{ data: unknown }>((resolve, reject) => {
+            if (process.env.TARO_ENV === "h5") {
+              void fetch(filePath)
+                .then((res) => res.blob())
+                .then((blob) => {
+                  const reader = new FileReader();
+                  reader.onload = () => resolve({ data: String(reader.result).split(",")[1] });
+                  reader.onerror = () => reject(Error("截图读取失败"));
+                  reader.readAsDataURL(blob);
+                })
+                .catch(reject);
+              return;
+            }
+            Taro.getFileSystemManager().readFile({
+              filePath,
+              encoding: "base64",
+              success: resolve,
+              fail: () => reject(Error("截图读取失败，请重新选择"))
+            });
+          });
+          if (typeof file.data !== "string" || file.data.length > 7000000)
+            throw Error("单张截图不得超过5MB");
+          return file.data;
+        })
+      );
+      const next = await completeWorkerOrder(detail.id, note.trim(), images);
       generation.current++;
       setDetail(next);
       void Taro.showToast({ title: "已提交完成", icon: "success" });
@@ -173,6 +239,8 @@ const WorkerOrderDetailPage = () => {
         title: error instanceof Error ? error.message : "提交失败",
         icon: "none"
       });
+    } finally {
+      send(false);
     }
   };
 
@@ -193,6 +261,11 @@ const WorkerOrderDetailPage = () => {
     return (
       <View className="workerOrderDetail">
         <Text className="workerOrderDetail__hint">{loading ? "加载中…" : "订单不可用"}</Text>
+        {!loading && (
+          <View className="flow-action" onClick={() => void loadDetail()}>
+            重新加载
+          </View>
+        )}
       </View>
     );
   }
@@ -217,14 +290,18 @@ const WorkerOrderDetailPage = () => {
     if (stage === "serving") {
       return (
         <View className="workerOrderDetail__primaryBtn" onClick={() => void handleConfirmDone()}>
-          <Text className="workerOrderDetail__primaryBtnText">确认完成</Text>
+          <Text className="workerOrderDetail__primaryBtnText">
+            {sending ? "正在提交…" : "提交验收"}
+          </Text>
         </View>
       );
     }
     if (stage === "pending_done") {
       return (
         <View className="workerOrderDetail__primaryBtn workerOrderDetail__primaryBtn--muted">
-          <Text className="workerOrderDetail__primaryBtnText">等待老板结单</Text>
+          <Text className="workerOrderDetail__primaryBtnText">
+            {detail.disputeReason && !detail.disputeResult ? "客服处理异议中" : "等待老板结单"}
+          </Text>
         </View>
       );
     }
@@ -312,6 +389,49 @@ const WorkerOrderDetailPage = () => {
           <View className="flow-copy">
             {detail.gameId} · {detail.region} {detail.note}
           </View>
+          {stage === "pool" && (detail.waitSeconds ?? 0) >= 180 && (
+            <View className="flow-copy">老板已等待超过 3 分钟，请及时接单或拒单。</View>
+          )}
+          {stage === "serving" && detail.refundStatus !== "pending" && (
+            <View className="flow-card">
+              <View className="flow-title">交付凭证</View>
+              <View className="flow-copy">
+                上传 1～3 张结算截图，单张不超过 5 MB，请遮挡无关个人信息。点击缩略图移除。
+              </View>
+              {photos.map((path) => (
+                <Image
+                  key={path}
+                  src={path}
+                  mode="aspectFill"
+                  style={{ width: "78px", height: "78px", marginRight: "8px" }}
+                  onClick={() => setPhotos(photos.filter((i) => i !== path))}
+                />
+              ))}
+              {photos.length < 3 && (
+                <View className="flow-action" onClick={() => void pickPhoto()}>
+                  ＋ 添加截图
+                </View>
+              )}
+              <Textarea
+                className="flow-field multi"
+                maxlength={500}
+                placeholder="填写实际完成情况（必填）"
+                value={note}
+                onInput={(e) => setNote(e.detail.value)}
+              />
+              {sending && <View>正在提交凭证…</View>}
+            </View>
+          )}
+          {detail.deliveryNote && (
+            <View className="flow-copy">
+              已交付 {detail.proofCount} 张截图 · {detail.deliveryNote}
+            </View>
+          )}
+          {detail.disputeReason && (
+            <View className="flow-copy">
+              验收异议：{detail.disputeReason} · {detail.disputeResult || "客服处理中，暂停结算"}
+            </View>
+          )}
           {stage === "pool" && detail.refundStatus !== "pending" && (
             <View
               className="flow-action"

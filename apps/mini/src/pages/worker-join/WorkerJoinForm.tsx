@@ -1,3 +1,4 @@
+import { uploadAvatar, miniImageSrc } from "../../services/mini-me";
 import { View, Text, Input, Picker, Image, ScrollView } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { useEffect, useMemo, useState } from "react";
@@ -26,6 +27,9 @@ type WorkerJoinPageProps = {
 };
 
 type JoinDraft = {
+  workerNickname: string;
+  workerAvatar: string;
+  bio: string;
   realName: string;
   age: string;
   phone: string;
@@ -91,6 +95,9 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
   const [assessmentOptions, setAssessmentOptions] = useState<WorkerAssessmentOption[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [draft, setDraft] = useState<JoinDraft>({
+    workerNickname: "",
+    workerAvatar: "",
+    bio: "",
     realName: "",
     age: "",
     phone: "",
@@ -130,6 +137,9 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
             const keepEchoed =
               !!echoedType && filtered.some((option) => option.value === echoedType);
             return {
+              workerNickname: progress.workerNickname ?? "",
+              workerAvatar: progress.workerAvatar ?? "",
+              bio: progress.bio ?? "",
               realName: progress.realName ?? "",
               age: progress.age ? String(progress.age) : "",
               phone: progress.phone ?? "",
@@ -168,7 +178,23 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
     return selected?.label ?? (optionsLoading ? "加载考核类型…" : "请选择考核类型");
   }, [draft.assessmentType, assessmentOptions, optionsLoading]);
 
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  async function chooseAvatar() {
+    if (avatarBusy || submitting) return;
+    setAvatarBusy(true);
+    try {
+      const picked = await Taro.chooseImage({ count: 1, sizeType: ["compressed"] });
+      const workerAvatar = await uploadAvatar(picked.tempFilePaths[0]);
+      setDraft((old) => ({ ...old, workerAvatar }));
+    } catch (e) {
+      if (!String((e as { errMsg?: string })?.errMsg).includes("cancel"))
+        void Taro.showToast({ title: "头像上传失败，请重试", icon: "none" });
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
   const canSubmit = useMemo(() => {
+    if (!draft.workerNickname.trim()) return false;
     if (!draft.realName.trim()) return false;
     if (!draft.age.trim()) return false;
     if (!draft.phone.trim()) return false;
@@ -255,6 +281,10 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
   };
 
   const handleSubmit = () => {
+    if (avatarBusy) return void Taro.showToast({ title: "请等待头像上传完成", icon: "none" });
+    const size = Array.from(draft.workerNickname.trim()).length;
+    if (size < 2 || size > 12)
+      return void Taro.showToast({ title: "打手昵称请填写 2～12 个字符", icon: "none" });
     if (uploadingFront || uploadingBack)
       return void Taro.showToast({ title: "请等待证件照上传完成", icon: "none" });
     if (!canSubmit) {
@@ -271,6 +301,9 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
     void (async () => {
       try {
         const result = await applyWorkerJoin({
+          workerNickname: draft.workerNickname.trim(),
+          workerAvatar: draft.workerAvatar,
+          bio: draft.bio.trim(),
           realName: draft.realName.trim(),
           age: Number(draft.age),
           phone: draft.phone.trim(),
@@ -316,6 +349,56 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
         </View>
 
         <View className="workerJoin__form">
+          <View className="workerJoin__field">
+            <Text className="workerJoin__label">打手昵称（公开，必填）</Text>
+            <Input
+              className="workerJoin__input"
+              placeholder="2～12 字，请勿使用真实姓名"
+              value={draft.workerNickname}
+              onInput={(e) => {
+                const workerNickname = e.detail.value;
+                setDraft((old) => ({ ...old, workerNickname }));
+              }}
+            />
+          </View>
+          <View className="workerJoin__field" onClick={chooseAvatar}>
+            <Text className="workerJoin__label">打手头像（公开，选填）</Text>
+            <View
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+                color: "#ceb6ff",
+                fontSize: "14px",
+                marginTop: "8px"
+              }}
+            >
+              {draft.workerAvatar && (
+                <Image
+                  style={{ width: "48px", height: "48px", borderRadius: "50%" }}
+                  mode="aspectFill"
+                  src={miniImageSrc(draft.workerAvatar)}
+                />
+              )}
+              {avatarBusy ? "上传中…" : draft.workerAvatar ? "更换头像" : "＋ 上传头像"}
+            </View>
+          </View>
+          <View className="workerJoin__field">
+            <Text className="workerJoin__label">个人简介（公开，选填，限 100 字）</Text>
+            <Input
+              className="workerJoin__input"
+              maxlength={100}
+              placeholder="介绍擅长的地图、玩法或风格"
+              value={draft.bio}
+              onInput={(e) => {
+                const bio = e.detail.value;
+                setDraft((old) => ({ ...old, bio }));
+              }}
+            />
+          </View>
+          <Text style={{ fontSize: "12px", color: "#b7aec9" }}>
+            请勿在公开资料中填写联系方式。审核通过后如需修改，请联系客服。
+          </Text>
           <View className="workerJoin__field">
             <Text className="workerJoin__label">身份证照片</Text>
             <View className="workerJoin__idCardRow">

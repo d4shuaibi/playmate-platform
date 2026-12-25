@@ -1,3 +1,5 @@
+import { FilesService } from "../files/files.service";
+import { workerCode } from "../worker/public-profile";
 import {
   chinaDay,
   creditOrder,
@@ -192,6 +194,13 @@ const logDispatch = (row: BizOrder, event: string) =>
     .filter(Boolean)
     .join("\n")
     .slice(-14000);
+const waitSeconds = (row: BizOrder) =>
+  row.status === "pendingTake"
+    ? Math.max(
+        0,
+        Math.floor((Date.now() - (row.waitSince ?? row.paidAt ?? row.createdAt).getTime()) / 1000)
+      )
+    : 0;
 const mapRowToOrder = (row: BizOrder & { user?: CreatorUser }): Order => {
   const status = toOrderStatus(row.status);
   return {
@@ -201,6 +210,16 @@ const mapRowToOrder = (row: BizOrder & { user?: CreatorUser }): Order => {
     note: row.note,
     rules: row.rules,
     workerName: row.workerName,
+    needsChoice: row.needsChoice,
+    allowReplacement: row.allowReplacement,
+    paidTime: row.paidAt?.toISOString(),
+    waitSeconds: waitSeconds(row),
+    startedAt: row.startedAt?.toISOString(),
+    submittedAt: row.submittedAt?.toISOString(),
+    deliveryNote: row.deliveryNote ?? undefined,
+    proofCount: row.proofCount,
+    disputeReason: row.disputeReason ?? undefined,
+    disputeResult: row.disputeResult ?? undefined,
     revision: row.updatedAt.toISOString(),
     orderNo: row.orderNo,
     status,
@@ -332,7 +351,16 @@ export class OrderService {
       whereParts.push({
         status: "pendingTake",
         assignedWorkerId: null,
+        needsChoice: false,
         refundStatus: { not: "pending" }
+      });
+    if (filters.queue === "disputes")
+      whereParts.push({ status: "pendingDone", disputeReason: { not: null }, disputeResult: null });
+    if (filters.queue === "waiting")
+      whereParts.push({
+        status: "pendingTake",
+        refundStatus: { not: "pending" },
+        waitSince: { lte: new Date(Date.now() - 180000) }
       });
     if (filters.queue === "refunds") whereParts.push({ refundStatus: "pending" });
     if (filters.queue === "complaints")
@@ -404,6 +432,8 @@ export class OrderService {
       return { code: 403, message: "下单人不能为自己提供服务，请联系客服处理", data: null };
     }
     if ((row.userId ?? "") !== userId) return { code: 403, message: "forbidden", data: null };
+    if (row.disputeReason && !row.disputeResult)
+      return { code: 409, message: "验收异议处理中，暂停结算", data: null };
     if (toOrderStatus(row.status) !== "pendingDone") {
       return { code: 400, message: "当前订单状态不可结单", data: null };
     }
@@ -571,6 +601,7 @@ export class OrderService {
 
     const nextRow = await this.transition(row, {
       status: BizOrderStatus.serving,
+      startedAt: new Date(),
       dispatchLog: logDispatch(row, workerId + " 确认接单"),
       updatedAt: new Date()
     });
@@ -586,7 +617,8 @@ export class OrderService {
   /** 打手：确认完成服务（serving → pendingDone，等待老板验收） */
   public async workerConfirmComplete(
     workerId: string,
-    orderId: string
+    orderId: string,
+    input?: Record<string, unknown>
   ): Promise<ApiEnvelope<Order & { workerStage: WorkerOrderStage }>> {
     const row = await this.prisma.bizOrder.findUnique({ where: { id: orderId } });
     if (!row) return { code: 404, message: "order not found", data: null };
@@ -600,10 +632,33 @@ export class OrderService {
       return { code: 400, message: "订单不在服务中", data: null };
     }
 
-    const nextRow = await this.transition(row, {
-      status: BizOrderStatus.pendingDone,
-      updatedAt: new Date()
+    const deliveryNote = clean(input?.note),
+      images = input?.images;
+    if (
+      !deliveryNote ||
+      deliveryNote.length > 500 ||
+      !Array.isArray(images) ||
+      images.length < 1 ||
+      images.length > 3 ||
+      images.some((v) => typeof v !== "string" || v.length > 7000000)
+    )
+      return { code: 400, message: "请填写完成说明并上传1～3张截图，每张不超过5MB", data: null };
+    const files = new FilesService(this.prisma);
+    const evidence = images.map((v, position) => {
+      const buffer = Buffer.from(v, "base64");
+      return { orderId, position, mime: files.imageType(buffer), content: new Uint8Array(buffer) };
     });
+    const nextRow = await this.transition(
+      row,
+      {
+        deliveryNote,
+        submittedAt: new Date(),
+        proofCount: images.length,
+        status: BizOrderStatus.pendingDone,
+        updatedAt: new Date()
+      },
+      evidence
+    );
     const next = mapRowToOrder(nextRow);
 
     return {
@@ -726,26 +781,185 @@ export class OrderService {
   }
 
   /** 小程序：创建订单（待付款） */
-  private availableWorkers(buyer: string, workerId?: string, after = "") {
-    return Prisma.sql`SELECT w.userId,w.id, w.grade, COALESCE(NULLIF(TRIM(u.nickname),''), CONCAT('认证打手 · ', RIGHT(w.id,6))) AS name, u.avatarUrl
-FROM WorkerAccount w JOIN User u ON u.id=w.userId
+  async changeDispatch(userId: string, id: string, input: Record<string, unknown>) {
+    const row = await this.prisma.bizOrder.findUnique({ where: { id } });
+    if (
+      !row ||
+      row.userId !== userId ||
+      row.status !== "pendingTake" ||
+      row.updatedAt.toISOString() !== input?.revision ||
+      (!row.needsChoice && waitSeconds(row) < 300)
+    )
+      return { code: 409, message: "订单状态已变化或未到重选时间，请刷新", data: null };
+    const manual = input.mode === "manual";
+    const selected = clean(input.workerId);
+    if (!manual && (!selected || input.mode !== "choose"))
+      return { code: 400, message: "请选择打手", data: null };
+    const [worker] = manual
+      ? []
+      : await this.prisma.$queryRaw<{ userId: string; name: string }[]>(
+          this.availableWorkers(userId, row.productId ?? "", selected, "", row)
+        );
+    if (!manual && (!worker || worker.userId === row.assignedWorkerId))
+      return { code: 409, message: "请选择其他可接单打手", data: null };
+    const next = await this.transition(row, {
+      assignedWorkerId: worker?.userId ?? null,
+      workerName: worker?.name ?? "",
+      assignedAt: manual ? "" : formatCreatedAtFromDate(new Date()),
+      needsChoice: false,
+      allowReplacement: manual,
+      waitSince: new Date(),
+      buyerReadState: null,
+      dispatchLog: logDispatch(row, manual ? "老板主动转客服派单" : "老板重选 " + worker?.name)
+    });
+    return { code: 0, message: "ok", data: mapRowToOrder(next) };
+  }
+
+  async dispute(userId: string, id: string, reason: unknown) {
+    const text = clean(reason);
+    const row = await this.prisma.bizOrder.findUnique({ where: { id } });
+    if (
+      !row ||
+      row.userId !== userId ||
+      row.status !== "pendingDone" ||
+      row.disputeReason ||
+      !text ||
+      text.length > 500
+    )
+      return { code: 400, message: "请检查验收状态和异议说明", data: null };
+    const next = await this.transition(row, {
+      disputeReason: text,
+      disputedAt: new Date(),
+      dispatchLog: logDispatch(row, "老板提出验收异议，暂停结算")
+    });
+    return { code: 0, message: "ok", data: mapRowToOrder(next) };
+  }
+  async settleDispute(id: string, result: unknown) {
+    const text = clean(result);
+    const row = await this.prisma.bizOrder.findUnique({ where: { id } });
+    if (
+      !row ||
+      row.status !== "pendingDone" ||
+      !row.disputeReason ||
+      row.disputeResult ||
+      !text ||
+      text.length > 500
+    )
+      return { code: 409, message: "请检查异议状态和处理结果", data: null };
+    await this.transition(row, {
+      disputeResult: text,
+      buyerReadState: null,
+      dispatchLog: logDispatch(row, "客服已处理，等待老板验收")
+    });
+    return this.getOrder(id);
+  }
+  async evidence(id: string, index: string, viewer: string | null) {
+    if (!/^[0-2]$/.test(index)) return { code: 400, message: "凭证序号错误", data: null };
+    const image = await this.prisma.orderEvidence.findFirst({
+      where: {
+        orderId: id,
+        position: Number(index),
+        ...(viewer === null ? {} : { order: { userId: viewer } })
+      }
+    });
+    if (!image) return { code: 404, message: "凭证不存在", data: null };
+    return {
+      code: 0,
+      message: "ok",
+      data: "data:" + image.mime + ";base64," + Buffer.from(image.content).toString("base64")
+    };
+  }
+  async gameAccount(userId: string, productId: string, input?: Record<string, unknown>) {
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: { category: { select: { gameName: true, gamePlatform: true } } }
+    });
+    if (!product) return { code: 404, message: "未找到商品", data: null };
+    const key = { userId, ...product.category };
+    const where = { userId_gameName_gamePlatform: key };
+    if (input?.remove === true) {
+      await this.prisma.gameAccount.deleteMany({ where: key });
+      return { code: 0, message: "ok", data: null };
+    }
+    if (input) {
+      const gameId = clean(input.gameId),
+        region = clean(input.region);
+      if (!gameId || !region || gameId.length > 64 || region.length > 64)
+        return { code: 400, message: "请填写游戏 ID 和区服", data: null };
+      await this.prisma.gameAccount.upsert({
+        where,
+        create: { ...key, gameId, region },
+        update: { gameId, region }
+      });
+    }
+    return {
+      code: 0,
+      message: "ok",
+      data: await this.prisma.gameAccount.findUnique({
+        where,
+        select: { gameId: true, region: true }
+      })
+    };
+  }
+  private availableWorkers(
+    buyer: string,
+    productId: string,
+    workerId?: string,
+    after = "",
+    order?: BizOrder
+  ) {
+    return Prisma.sql`SELECT w.userId,w.id, w.grade, COALESCE(p.workerNickname, CONCAT('认证打手 · ',COALESCE(CONCAT('DS',10000+p.serial),RIGHT(w.id,6)))) AS name, p.workerAvatar AS avatarUrl,p.bio,p.serial
+FROM WorkerAccount w JOIN User u ON u.id=w.userId LEFT JOIN WorkerPublicProfile p ON p.workerId=w.id
+JOIN WorkerCapability c ON c.workerId=w.id AND c.productId=${productId}
+${order ? Prisma.sql`AND c.gameName=${order.gameName} AND c.gamePlatform=${order.gamePlatform}` : Prisma.sql`JOIN Product pr ON pr.id=c.productId JOIN ProductCategory cat ON cat.id=pr.categoryId AND cat.gameName=c.gameName AND cat.gamePlatform=c.gamePlatform`}
 WHERE w.joinStatus='approved' AND w.status='active' AND w.presenceMode='online'
 AND u.id <> ${buyer} AND w.id > ${after}
 ${workerId ? Prisma.sql`AND w.id = ${workerId}` : Prisma.empty}
 ORDER BY w.id LIMIT 21`;
   }
 
-  async listAvailableWorkers(buyer: string, after = "") {
+  async listAvailableWorkers(buyer: string, productId: string, after = "") {
     const rows = await this.prisma.$queryRaw<
-      { id: string; grade: string; name: string; avatarUrl: string | null }[]
-    >(this.availableWorkers(buyer, undefined, after));
+      {
+        userId: string;
+        serial: number | null;
+        bio: string | null;
+        id: string;
+        grade: string;
+        name: string;
+        avatarUrl: string | null;
+      }[]
+    >(this.availableWorkers(buyer, productId, undefined, after));
+    const page = rows.slice(0, 20);
+    const stats = await this.prisma.bizOrder.groupBy({
+      by: ["assignedWorkerId"],
+      where: {
+        assignedWorkerId: { in: page.map((w) => w.userId) },
+        status: "done",
+        refundStatus: { in: ["none", "rejected"] }
+      },
+      _count: { _all: true, rating: true },
+      _avg: { rating: true }
+    });
+    const byWorker = new Map(stats.map((s) => [s.assignedWorkerId, s]));
     return {
       code: 0,
       message: "ok",
       data: {
-        items: rows
-          .slice(0, 20)
-          .map(({ id, name, grade, avatarUrl }) => ({ id, name, grade, avatarUrl })),
+        items: page.map(({ id, userId, name, grade, avatarUrl, bio, serial }) => {
+          const s = byWorker.get(userId);
+          return {
+            id,
+            name,
+            grade,
+            avatarUrl,
+            bio,
+            workerCode: serial ? workerCode(serial) : "",
+            completed: s?._count._all ?? 0,
+            rating: s?._avg.rating ?? null,
+            reviews: s?._count.rating ?? 0
+          };
+        }),
         hasMore: rows.length > 20
       }
     };
@@ -755,9 +969,16 @@ ORDER BY w.id LIMIT 21`;
     if (!row.preferredWorkerId || !row.userId) return {};
     // 在支付事务内重新核验并锁住打手状态，避免按过期的下单快照派单。
     const [worker] = await db.$queryRaw<{ userId: string }[]>(
-      Prisma.sql`${this.availableWorkers(row.userId, row.preferredWorkerId)} FOR UPDATE`
+      Prisma.sql`${this.availableWorkers(row.userId, row.productId ?? "", row.preferredWorkerId, "", row)} FOR UPDATE`
     );
-    if (!worker) return { dispatchLog: logDispatch(row, "自选打手不可接单，转客服派单") };
+    if (!worker)
+      return {
+        needsChoice: !row.allowReplacement,
+        dispatchLog: logDispatch(
+          row,
+          row.allowReplacement ? "自选打手不可接单，转客服派单" : "自选打手不可接单，等待老板选择"
+        )
+      };
     return {
       assignedWorkerId: worker.userId,
       workerName: row.preferredWorkerName || "认证打手",
@@ -812,6 +1033,8 @@ ORDER BY w.id LIMIT 21`;
         old.gameId !== gameId ||
         old.region !== region ||
         old.note !== note ||
+        (old.status === "pendingPay" &&
+          old.allowReplacement !== (!choice || input.allowReplacement === true)) ||
         (old.preferredWorkerId ?? "") !== choice ||
         Number(old.amount) !== input.price ||
         old.rules !== input.rules
@@ -855,14 +1078,19 @@ ORDER BY w.id LIMIT 21`;
     try {
       const [selected] = choice
         ? await this.prisma.$queryRaw<{ id: string; name: string }[]>(
-            this.availableWorkers(userId, choice)
+            this.availableWorkers(userId, trimmedId, choice)
           )
         : [];
+      if (choice && !selected && requestId) {
+        const previous = await existing();
+        if (previous) return previous;
+      }
       if (choice && !selected)
         return { code: 400, message: "该打手暂不可选，请重选或交给客服派单", data: null };
       const row = await this.prisma.bizOrder.create({
         data: {
           id: orderId,
+          allowReplacement: !choice || input.allowReplacement === true,
           preferredWorkerId: selected?.id,
           preferredWorkerName: selected?.name,
           gameId,
@@ -1164,8 +1392,19 @@ ORDER BY w.id LIMIT 21`;
         | "assignedWorkerId"
         | "assignedAt"
         | "workerName"
+        | "startedAt"
+        | "submittedAt"
+        | "disputeReason"
+        | "disputedAt"
+        | "disputeResult"
+        | "deliveryNote"
+        | "proofCount"
+        | "waitSince"
+        | "needsChoice"
+        | "allowReplacement"
       >
-    >
+    >,
+    evidence?: Prisma.OrderEvidenceCreateManyInput[]
   ): Promise<BizOrder> {
     if (row.refundStatus === "pending" || row.refundStatus === "approved")
       throw new ConflictException("退款处理中或已退款");
@@ -1174,6 +1413,12 @@ ORDER BY w.id LIMIT 21`;
       const workerId =
         data.assignedWorkerId === undefined ? row.assignedWorkerId : data.assignedWorkerId;
       let snapshot: Partial<Pick<BizOrder, "workerGrade" | "workerFeePct">> = {};
+      if (workerId && (data.assignedWorkerId || data.status === "serving")) {
+        const [eligible] = await db.$queryRaw<
+          { id: string }[]
+        >`SELECT w.id FROM WorkerAccount w JOIN WorkerCapability c ON c.workerId=w.id WHERE w.userId=${workerId} AND w.status='active' AND w.joinStatus='approved' AND c.productId=${row.productId} AND c.gameName=${row.gameName} AND c.gamePlatform=${row.gamePlatform} FOR UPDATE`;
+        if (!eligible) throw new ConflictException("打手未授权该商品，请联系客户服务");
+      }
       if (data.status === "serving" && workerId) {
         const worker = await lockWorker(db, workerId);
         if (worker.status !== "active" || worker.joinStatus !== "approved")
@@ -1202,6 +1447,7 @@ ORDER BY w.id LIMIT 21`;
         data: patch
       });
       if (count !== 1) throw new ConflictException("订单已变更，请刷新");
+      if (evidence) await db.orderEvidence.createMany({ data: evidence });
       // 这里只接受直接赋值的字段，返回本次写入的版本，不再读到其他客服随后的改动。
       return { ...row, ...patch };
     };
@@ -1220,6 +1466,8 @@ ORDER BY w.id LIMIT 21`;
       return { code: 400, message: "请检查派单状态及拒单原因", data: null };
     await this.transition(row, {
       assignedWorkerId: null,
+      needsChoice: !row.allowReplacement,
+      buyerReadState: null,
       workerName: "",
       assignedAt: "",
       dispatchLog: logDispatch(row, workerId + " 拒单 " + text)
@@ -1264,7 +1512,13 @@ ORDER BY w.id LIMIT 21`;
   public async dispatchWorkers() {
     const workers = await this.prisma.workerAccount.findMany({
       where: { status: "active", joinStatus: "approved" },
-      select: { userId: true, realName: true, presenceMode: true },
+      select: {
+        userId: true,
+        realName: true,
+        presenceMode: true,
+        publicProfile: true,
+        services: { select: { productId: true, gameName: true, gamePlatform: true } }
+      },
       orderBy: { presenceMode: "asc" }
     });
     const counts = await this.prisma.bizOrder.groupBy({
@@ -1276,7 +1530,12 @@ ORDER BY w.id LIMIT 21`;
     return {
       code: 0,
       message: "ok",
-      data: workers.map((w) => ({ ...w, active: active.get(w.userId) ?? 0 }))
+      data: workers.map(({ publicProfile, ...w }) => ({
+        ...w,
+        workerNickname: publicProfile?.workerNickname,
+        workerCode: publicProfile ? workerCode(publicProfile.serial) : "",
+        active: active.get(w.userId) ?? 0
+      }))
     };
   }
   public async assignOrderToWorker(
@@ -1303,31 +1562,41 @@ ORDER BY w.id LIMIT 21`;
       return { code: 400, message: "订单退款处理中，暂不可指派", data: null };
     }
 
+    if (row.needsChoice || (row.allowReplacement === false && row.assignedWorkerId))
+      return { code: 409, message: "该订单需老板确认换人", data: null };
     const worker = await this.prisma.workerAccount.findUnique({
-      select: { id: true, userId: true },
+      select: { id: true, userId: true, publicProfile: true },
       where: {
         userId: targetUserId,
+        services: {
+          some: {
+            productId: row.productId ?? "",
+            gameName: row.gameName ?? "",
+            gamePlatform: row.gamePlatform ?? "pc"
+          }
+        },
         status: WorkerAccountOperationalStatus.active,
         joinStatus: WorkerJoinApplicationStatus.approved
       }
     });
     if (!worker) {
-      return { code: 400, message: "打手不存在或未启用", data: null };
+      return { code: 400, message: "打手未启用或未授权该商品", data: null };
     }
     // 使用数据库返回的实际账号，避免不同大小写的输入被 MySQL 匹配到同一人。
     targetUserId = worker.userId;
     if (row.userId === targetUserId) {
       return { code: 403, message: "不能将订单指派给下单人本人", data: null };
     }
-    const profile = await this.prisma.user.findUnique({
-      where: { id: targetUserId },
-      select: { nickname: true }
-    });
+    const profile = worker.publicProfile;
 
     const nextRow = await this.transition(row, {
       assignedWorkerId: targetUserId,
+      waitSince: new Date(),
+      startedAt: null,
       status: BizOrderStatus.pendingTake,
-      workerName: profile?.nickname?.trim() || "认证打手 · " + worker.id.slice(-6),
+      workerName:
+        profile?.workerNickname ||
+        "认证打手 · " + (profile ? workerCode(profile.serial) : worker.id.slice(-6)),
       dispatchLog: logDispatch(row, operator + " 指派给 " + targetUserId),
       assignedAt: formatCreatedAtFromDate(new Date()),
       updatedAt: new Date()
@@ -1354,6 +1623,8 @@ ORDER BY w.id LIMIT 21`;
 
     const nextRow = await this.transition(row, {
       assignedWorkerId: null,
+      needsChoice: !row.allowReplacement,
+      buyerReadState: null,
       workerName: "",
       dispatchLog: logDispatch(row, operator + " 撤销指派 " + found.assignedWorkerId),
       assignedAt: "",
@@ -1457,6 +1728,7 @@ ORDER BY w.id LIMIT 21`;
         where: { id },
         data: {
           status: "pendingTake",
+          waitSince: new Date(),
           ...(await this.dispatchSelection(db, row)),
           paidAmount: row.amount,
           paidAt: new Date(),
