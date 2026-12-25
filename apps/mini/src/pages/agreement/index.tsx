@@ -28,7 +28,7 @@ const AgreementPage = () => {
       <Text className="agreementPage__paragraph">
         我们仅在实现产品功能所必需的范围内使用您的信息，并采取合理可行的安全措施保护数据安全。除非法律法规另有规定或获得您的授权，我们不会向无关第三方提供您的个人信息。
       </Text>
-      <Text className="agreementPage__subtitle">3. 下单与客服派单</Text>
+      <Text className="agreementPage__subtitle">3. 下单与派单</Text>
       <Text className="agreementPage__paragraph">
         请准确填写游戏 ID 和区服。客服和受派打手可查看本单的游戏
         ID、区服与备注，用于核对并提供服务。换人后由新打手继续处理。请勿在备注中填写密码或验证码。

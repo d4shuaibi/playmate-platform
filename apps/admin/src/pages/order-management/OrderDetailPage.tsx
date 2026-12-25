@@ -283,6 +283,11 @@ export const OrderDetailPage = () => {
                     <Descriptions.Item label="下单规则">
                       <div style={{ whiteSpace: "pre-wrap" }}>{detail.rules || "无历史快照"}</div>
                     </Descriptions.Item>
+                    <Descriptions.Item label="下单选择">
+                      {detail.preferredWorkerName
+                        ? "老板自选 · " + detail.preferredWorkerName
+                        : "客服派单"}
+                    </Descriptions.Item>
                     <Descriptions.Item label="派单记录">
                       <div style={{ whiteSpace: "pre-wrap" }}>
                         {detail.dispatchLog || detail.assignedWorkerId || "未派单"}

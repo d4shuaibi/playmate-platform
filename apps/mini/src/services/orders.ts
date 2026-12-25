@@ -61,6 +61,7 @@ export type MiniOrder = {
   productId: string;
   refundProcessing?: boolean;
   refundStatus: MiniRefundStatus;
+  preferredWorkerName?: string;
   assignedWorkerId: string;
   assignedAt: string;
   completedAt: string;
@@ -169,7 +170,16 @@ export const fetchMiniOrderDetail = async (orderId: string): Promise<MiniOrder> 
 };
 
 /** 创建订单（待付款），返回完整订单 */
+export type AvailableWorker = { id: string; name: string; grade: string; avatarUrl: string | null };
+export async function listAvailableWorkers(after: string) {
+  return (
+    await request<{ items: AvailableWorker[]; hasMore: boolean }>(
+      apiPaths.miniOrders + "/available-workers?after=" + encodeURIComponent(after)
+    )
+  ).data;
+}
 export const createMiniOrder = async (body: {
+  preferredWorkerId?: string;
   requestId: string;
   productId: string;
   gameId: string;

@@ -3,7 +3,7 @@ import { View, Input, Textarea, CheckboxGroup, Checkbox, Text } from "@tarojs/co
 import Taro, { useRouter } from "@tarojs/taro";
 import { useEffect, useState, useRef } from "react";
 import { fetchMiniProductDetail, type MiniProduct } from "../../services/products";
-import { createMiniOrder } from "../../services/orders";
+import { createMiniOrder, type AvailableWorker } from "../../services/orders";
 import { redirectToPage } from "../../utils/tab-nav";
 export default function Checkout() {
   const id = useRouter().params.id || "";
@@ -15,6 +15,24 @@ export default function Checkout() {
     [error, fail] = useState("");
   const lock = useRef(false);
   const requestId = useRef(Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
+  const [worker, select] = useState<AvailableWorker>();
+  useEffect(() => {
+    const event = "worker-choice-" + requestId.current;
+    Taro.eventCenter.on(event, select);
+    return () => {
+      Taro.eventCenter.off(event, select);
+    };
+  }, []);
+  function pick() {
+    if (lock.current) return;
+    void Taro.navigateTo({
+      url:
+        "/pages/worker-picker/index?key=" +
+        requestId.current +
+        "&selected=" +
+        encodeURIComponent(worker?.id ?? "")
+    });
+  }
   useEffect(() => {
     fetchMiniProductDetail(id)
       .then(set)
@@ -31,6 +49,7 @@ export default function Checkout() {
     try {
       const order = await createMiniOrder({
         requestId: requestId.current,
+        preferredWorkerId: worker?.id,
         productId: p.id,
         price: p.price,
         rules: p.rules,
@@ -68,7 +87,37 @@ export default function Checkout() {
             <View style={{ color: "#cbb8f8", fontSize: "13px", marginBottom: "6px" }}>
               {catalogPath(p)}
             </View>
-            客服统一派单 · ¥{p.price.toFixed(2)}
+            ¥{p.price.toFixed(2)}
+          </View>
+          <View className="flow-card">
+            <View className="flow-title">是否自主选打手？</View>
+            <View className="flow-links">
+              {["否 · 客服派单", "是 · 自主选择"].map((label, i) => (
+                <View
+                  key={label}
+                  onClick={() => (i ? pick() : select(undefined))}
+                  style={{
+                    flex: 1,
+                    textAlign: "center",
+                    borderRadius: "10px",
+                    padding: "10px 0",
+                    background: Boolean(i) === Boolean(worker) ? "#ceb6ff" : "#34343e",
+                    color: Boolean(i) === Boolean(worker) ? "#291d42" : "#ddd9e8"
+                  }}
+                >
+                  {label}
+                </View>
+              ))}
+            </View>
+            {worker && (
+              <>
+                <View className="flow-links" onClick={pick}>
+                  <Text>已选 · {worker.name}</Text>
+                  <Text style={{ flexShrink: 0, color: "#ceb6ff" }}>重新选择 ›</Text>
+                </View>
+                <View className="flow-copy">付款后指派。若对方届时无法接单，将由客服安排。</View>
+              </>
+            )}
           </View>
           <View className="flow-card">
             <View className="flow-title">服务信息</View>游戏 ID *

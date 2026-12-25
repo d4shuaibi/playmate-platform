@@ -338,6 +338,8 @@ model BizOrder {
   product   Product?  @relation(fields: [productId], references: [id], onDelete: SetNull)
 
   refundStatus     BizRefundStatus @default(none)
+  preferredWorkerId String?
+  preferredWorkerName String?
   assignedWorkerId String?
   assignedAt       String          @default("")
   completedAt      String          @default("")

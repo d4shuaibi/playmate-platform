@@ -38,8 +38,8 @@ const STATUS_PRESENTATION: Record<MiniOrderStatus, StatusPresentation> = {
   },
   pendingTake: {
     statusText: "待接单",
-    statusDesc: "客服已派单，正在等待打手确认。",
-    sessionText: "客服已派单"
+    statusDesc: "已派单，正在等待打手确认。",
+    sessionText: "已派单"
   },
   serving: {
     statusText: "进行中",
@@ -153,7 +153,9 @@ const OrderDetailPage = () => {
       ? {
           statusText: "待分配",
           sessionText: "客服派单",
-          statusDesc: "支付成功，客服正在为您安排打手。"
+          statusDesc: detail?.preferredWorkerName
+            ? "原选打手未接单，已转客服安排。"
+            : "支付成功，客服正在为您安排打手。"
         }
       : STATUS_PRESENTATION[runtimeStatus];
   const progressSteps: ProgressStep[] =
@@ -374,6 +376,12 @@ const OrderDetailPage = () => {
             </View>
           )}
           {detail.note && <View>备注 {detail.note}</View>}
+          {detail.preferredWorkerName && (
+            <View>
+              下单自选 · {detail.preferredWorkerName}
+              {runtimeStatus === "pendingPay" ? "（付款后指派，如不可接单则转客服）" : ""}
+            </View>
+          )}
           <View>
             服务人员
             {detail.workerName ||
@@ -381,7 +389,9 @@ const OrderDetailPage = () => {
                 ? "认证打手 · " + detail.assignedWorkerId.slice(-6)
                 : refundPending
                   ? "—"
-                  : "客服统一安排")}
+                  : runtimeStatus === "pendingPay" && detail.preferredWorkerName
+                    ? "待付款后指派"
+                    : "客服统一安排")}
           </View>
           {detail.rules && <View className="flow-copy">{detail.rules}</View>}
           <View className="flow-links">

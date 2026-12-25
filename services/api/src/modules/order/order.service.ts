@@ -229,6 +229,7 @@ const mapRowToOrder = (row: BizOrder & { user?: CreatorUser }): Order => {
     refundProcessing: !!row.refundNo && row.refundStatus === "pending",
     paymentAlert: row.paymentAlert,
     refundStatus: toRefundStatus(row.refundStatus),
+    preferredWorkerName: row.preferredWorkerName ?? "",
     assignedWorkerId: row.assignedWorkerId ?? "",
     assignedAt: row.assignedAt,
     completedAt: row.completedAt,
@@ -725,6 +726,45 @@ export class OrderService {
   }
 
   /** 小程序：创建订单（待付款） */
+  private availableWorkers(buyer: string, workerId?: string, after = "") {
+    return Prisma.sql`SELECT w.userId,w.id, w.grade, COALESCE(NULLIF(TRIM(u.nickname),''), CONCAT('认证打手 · ', RIGHT(w.id,6))) AS name, u.avatarUrl
+FROM WorkerAccount w JOIN User u ON u.id=w.userId
+WHERE w.joinStatus='approved' AND w.status='active' AND w.presenceMode='online'
+AND u.id <> ${buyer} AND w.id > ${after}
+${workerId ? Prisma.sql`AND w.id = ${workerId}` : Prisma.empty}
+ORDER BY w.id LIMIT 21`;
+  }
+
+  async listAvailableWorkers(buyer: string, after = "") {
+    const rows = await this.prisma.$queryRaw<
+      { id: string; grade: string; name: string; avatarUrl: string | null }[]
+    >(this.availableWorkers(buyer, undefined, after));
+    return {
+      code: 0,
+      message: "ok",
+      data: {
+        items: rows
+          .slice(0, 20)
+          .map(({ id, name, grade, avatarUrl }) => ({ id, name, grade, avatarUrl })),
+        hasMore: rows.length > 20
+      }
+    };
+  }
+
+  private async dispatchSelection(db: Prisma.TransactionClient, row: BizOrder) {
+    if (!row.preferredWorkerId || !row.userId) return {};
+    // 在支付事务内重新核验并锁住打手状态，避免按过期的下单快照派单。
+    const [worker] = await db.$queryRaw<{ userId: string }[]>(
+      Prisma.sql`${this.availableWorkers(row.userId, row.preferredWorkerId)} FOR UPDATE`
+    );
+    if (!worker) return { dispatchLog: logDispatch(row, "自选打手不可接单，转客服派单") };
+    return {
+      assignedWorkerId: worker.userId,
+      workerName: row.preferredWorkerName || "认证打手",
+      assignedAt: formatCreatedAtFromDate(new Date()),
+      dispatchLog: logDispatch(row, "老板自选，支付后指派给 " + worker.userId)
+    };
+  }
   public async createMiniOrder(
     userId: string,
     input: Record<string, unknown>
@@ -746,6 +786,12 @@ export class OrderService {
 
     if (input.quantity !== undefined && input.quantity !== 1)
       return { code: 400, message: "每次只能购买一份服务", data: null };
+    const choice = clean(input.preferredWorkerId);
+    if (
+      input.preferredWorkerId != null &&
+      (!choice || choice.length > 191 || typeof input.preferredWorkerId !== "string")
+    )
+      return { code: 400, message: "请选择有效打手", data: null };
     const requestId = clean(input.requestId);
     if (requestId && !/^[a-zA-Z0-9_-]{8,80}$/.test(requestId))
       return { code: 400, message: "下单标识无效", data: null };
@@ -766,6 +812,7 @@ export class OrderService {
         old.gameId !== gameId ||
         old.region !== region ||
         old.note !== note ||
+        (old.preferredWorkerId ?? "") !== choice ||
         Number(old.amount) !== input.price ||
         old.rules !== input.rules
       )
@@ -806,9 +853,18 @@ export class OrderService {
     }));
 
     try {
+      const [selected] = choice
+        ? await this.prisma.$queryRaw<{ id: string; name: string }[]>(
+            this.availableWorkers(userId, choice)
+          )
+        : [];
+      if (choice && !selected)
+        return { code: 400, message: "该打手暂不可选，请重选或交给客服派单", data: null };
       const row = await this.prisma.bizOrder.create({
         data: {
           id: orderId,
+          preferredWorkerId: selected?.id,
+          preferredWorkerName: selected?.name,
           gameId,
           region,
           note,
@@ -1401,6 +1457,7 @@ export class OrderService {
         where: { id },
         data: {
           status: "pendingTake",
+          ...(await this.dispatchSelection(db, row)),
           paidAmount: row.amount,
           paidAt: new Date(),
           payMethod: "微信支付",

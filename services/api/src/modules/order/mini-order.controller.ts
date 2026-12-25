@@ -29,6 +29,12 @@ export class MiniOrderController {
   /**
    * GET /api/mini/orders?keyword=&status=&page=&pageSize=
    */
+  @Get("available-workers")
+  async available(@Req() req: RequestWithMini, @Query("after") after?: string) {
+    const uid = req.miniAuth?.sub;
+    if (!uid) throw new UnauthorizedException();
+    return this.orderService.listAvailableWorkers(uid, typeof after === "string" ? after : "");
+  }
   @Get()
   async list(
     @Req() req: RequestWithMini,

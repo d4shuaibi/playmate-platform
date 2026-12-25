@@ -278,16 +278,27 @@ export const OrderManagementPage = () => {
       width: 120,
       render: (_, row) => {
         const assignedId = row.assignedWorkerId?.trim();
+        const preference = row.preferredWorkerName ? (
+          <span className="block text-xs text-violet-600">
+            下单自选 · {row.preferredWorkerName}
+          </span>
+        ) : null;
         if (!assignedId && (row.refundStatus === "pending" || row.refundStatus === "approved"))
           return "—";
         if (!assignedId)
           return (
             <span className="text-xs text-slate-400">
               {row.status === "pendingTake" ? "待分配" : "未指派"}
+              {preference}
             </span>
           );
         const name = workerNameByUserId.get(assignedId);
-        return <Tag color="blue">{name ?? assignedId}</Tag>;
+        return (
+          <>
+            <Tag color="blue">{name ?? assignedId}</Tag>
+            {preference}
+          </>
+        );
       }
     },
     {
