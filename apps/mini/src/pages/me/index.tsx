@@ -475,6 +475,24 @@ const MePage = () => {
         </View>
 
         <View className="mePage__sectionCard">
+          {role === "user" &&
+            loggedIn &&
+            [
+              ["我的收藏 · 打手", "workers/index?mode=favorites"],
+              ["收藏商品", "club/index?mode=products"],
+              ["最近合作", "workers/index?mode=recent"],
+              ["会员与福利", "club/index"],
+              ["客服工单", "club/index?mode=tickets"]
+            ].map(([title, path]) => (
+              <View
+                key={path}
+                className="mePage__menuRow"
+                onClick={() => void Taro.navigateTo({ url: "/pages/" + path })}
+              >
+                <Text className="mePage__menuLabel">{title}</Text>
+                <Text className="mePage__menuArrow">›</Text>
+              </View>
+            ))}
           {STATIC_MENUS.map((menu) => (
             <View key={menu.key} className="mePage__menuRow" onClick={() => handleMenuClick(menu)}>
               <View className="mePage__menuLeft">

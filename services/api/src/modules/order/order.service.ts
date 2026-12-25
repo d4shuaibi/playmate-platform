@@ -1,3 +1,4 @@
+import { reserve, release, settleClub, reverseClub } from "./club";
 import { FilesService } from "../files/files.service";
 import { workerCode } from "../worker/public-profile";
 import {
@@ -220,6 +221,7 @@ const mapRowToOrder = (row: BizOrder & { user?: CreatorUser }): Order => {
     proofCount: row.proofCount,
     disputeReason: row.disputeReason ?? undefined,
     disputeResult: row.disputeResult ?? undefined,
+    discountFen: row.discountFen,
     revision: row.updatedAt.toISOString(),
     orderNo: row.orderNo,
     status,
@@ -1007,6 +1009,7 @@ ORDER BY w.id LIMIT 21`;
 
     if (input.quantity !== undefined && input.quantity !== 1)
       return { code: 400, message: "每次只能购买一份服务", data: null };
+    const couponId = clean(input.couponId);
     const choice = clean(input.preferredWorkerId);
     if (
       input.preferredWorkerId != null &&
@@ -1036,7 +1039,9 @@ ORDER BY w.id LIMIT 21`;
         (old.status === "pendingPay" &&
           old.allowReplacement !== (!choice || input.allowReplacement === true)) ||
         (old.preferredWorkerId ?? "") !== choice ||
-        Number(old.amount) !== input.price ||
+        (old.couponId ?? "") !== couponId ||
+        Math.round(Number(old.amount) * 100) + old.discountFen !==
+          Math.round(Number(input.price) * 100) ||
         old.rules !== input.rules
       )
         throw new ConflictException("此次提交已创建订单，请在我的订单中查看");
@@ -1087,39 +1092,61 @@ ORDER BY w.id LIMIT 21`;
       }
       if (choice && !selected)
         return { code: 400, message: "该打手暂不可选，请重选或交给客服派单", data: null };
-      const row = await this.prisma.bizOrder.create({
-        data: {
-          id: orderId,
-          allowReplacement: !choice || input.allowReplacement === true,
-          preferredWorkerId: selected?.id,
-          preferredWorkerName: selected?.name,
-          gameId,
-          region,
-          note,
-          rules: product.rules,
-          orderNo: createOrderNo(),
-          status: BizOrderStatus.pendingPay,
-          packageTag,
-          serviceTitle,
-          gamePlatform: product.gamePlatform,
-          gameName: product.gameName,
-          categoryName: product.categoryName,
-          amount: product.price,
-          quantityText: "× 1 套服务",
-          coverImage: product.imageUrl?.trim() || "",
-          payMethod: "待支付",
-          paidAmount: 0,
-          deliveries: deliveriesPayload as unknown as Prisma.InputJsonValue,
-          createdBy: userId,
-          userId,
-          productId: product.id,
-          refundStatus: BizRefundStatus.none,
-          assignedWorkerId: null,
-          assignedAt: "",
-          completedAt: "",
-          wxTransactionId: null
-        }
-      });
+      const data: Prisma.BizOrderUncheckedCreateInput = {
+        id: orderId,
+        allowReplacement: !choice || input.allowReplacement === true,
+        preferredWorkerId: selected?.id,
+        preferredWorkerName: selected?.name,
+        gameId,
+        region,
+        note,
+        rules: product.rules,
+        orderNo: createOrderNo(),
+        status: BizOrderStatus.pendingPay,
+        packageTag,
+        serviceTitle,
+        gamePlatform: product.gamePlatform,
+        gameName: product.gameName,
+        categoryName: product.categoryName,
+        amount: product.price,
+        quantityText: "× 1 套服务",
+        coverImage: product.imageUrl?.trim() || "",
+        payMethod: "待支付",
+        paidAmount: 0,
+        deliveries: deliveriesPayload as unknown as Prisma.InputJsonValue,
+        createdBy: userId,
+        userId,
+        productId: product.id,
+        refundStatus: BizRefundStatus.none,
+        assignedWorkerId: null,
+        assignedAt: "",
+        completedAt: "",
+        wxTransactionId: null
+      };
+      if (couponId && requestId) {
+        const previous = await existing();
+        if (previous) return previous;
+      }
+      const row = couponId
+        ? await this.prisma.$transaction(async (db) => {
+            const discountFen = await reserve(
+              db,
+              userId,
+              orderId,
+              couponId,
+              product.price,
+              input.discountFen
+            );
+            return db.bizOrder.create({
+              data: {
+                ...data,
+                couponId,
+                discountFen,
+                amount: (Math.round(product.price * 100) - discountFen) / 100
+              }
+            });
+          })
+        : await this.prisma.bizOrder.create({ data });
 
       return { code: 0, message: "ok", data: mapRowToOrder(row) };
     } catch (error) {
@@ -1307,6 +1334,7 @@ ORDER BY w.id LIMIT 21`;
         }
       });
       if (!result.count) throw new ConflictException("退款状态已变更");
+      await reverseClub(db, order);
     });
   }
 
@@ -1447,6 +1475,8 @@ ORDER BY w.id LIMIT 21`;
         data: patch
       });
       if (count !== 1) throw new ConflictException("订单已变更，请刷新");
+      if (data.status === "cancelled" && row.couponId) await release(db, row.id);
+      if (data.status === "done") await settleClub(db, { ...row, ...patch });
       if (evidence) await db.orderEvidence.createMany({ data: evidence });
       // 这里只接受直接赋值的字段，返回本次写入的版本，不再读到其他客服随后的改动。
       return { ...row, ...patch };

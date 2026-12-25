@@ -34,6 +34,7 @@ export type Worker = {
   phone: string;
   idNo?: string;
   workerCode?: string;
+  album?: string[];
   address?: string;
   idCardFrontUrl?: string;
   idCardBackUrl?: string;

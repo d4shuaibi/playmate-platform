@@ -110,6 +110,7 @@ export class WorkerAdminController {
       workerAvatar?: string;
       bio?: string;
       productIds?: string[];
+      album?: string[];
       address?: string;
       idCardFrontUrl?: string;
       idCardBackUrl?: string;

@@ -391,6 +391,20 @@ const UserHomePage = () => {
           </View>
         </View>
 
+        <View
+          className="flow-links"
+          style={{
+            margin: "12px 16px",
+            padding: "16px",
+            background: "#211e2e",
+            color: "#ded2ff",
+            borderRadius: "16px"
+          }}
+          onClick={() => void Taro.navigateTo({ url: "/pages/workers/index" })}
+        >
+          <Text>找打手</Text>
+          <Text style={{ fontSize: "13px" }}>看评价 · 选服务 ›</Text>
+        </View>
         <View className="userHome__sectionHeader">
           <Text className="userHome__sectionTitle">精英服务</Text>
           <View

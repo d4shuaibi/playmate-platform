@@ -22,6 +22,8 @@ export default defineAppConfig({
     "pages/agreement/index",
     "pages/checkout/index",
     "pages/worker-picker/index",
+    "pages/workers/index",
+    "pages/club/index",
     "pages/guide/index",
     "pages/announcements/index",
     "pages/blank/index"

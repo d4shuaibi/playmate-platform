@@ -26,6 +26,7 @@ import { WorkerRoleGuard } from "./worker-role.guard";
     PrismaService
   ],
   exports: [
+    WechatAccessTokenService,
     AuthService,
     AuthTokenService,
     AdminAuthService,

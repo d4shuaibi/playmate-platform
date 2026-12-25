@@ -1,3 +1,4 @@
+import { ClubPage } from "../pages/ClubPage";
 import { FinancePage } from "../pages/finance/FinancePage";
 import { OverviewPage } from "../pages/overview/OverviewPage";
 import { Navigate, Route, Routes } from "react-router-dom";
@@ -135,6 +136,14 @@ export const AppRouter = () => {
             element={
               <RequireAdminPermission permission="product.write">
                 <EditProductPage />
+              </RequireAdminPermission>
+            }
+          />
+          <Route
+            path="/club"
+            element={
+              <RequireAdminPermission permission="order.read">
+                <ClubPage />
               </RequireAdminPermission>
             }
           />

@@ -58,6 +58,7 @@ export type Order = {
   createdAt: string;
   payMethod: string;
   workerFeePct?: number | null;
+  discountFen?: number;
   paidAmount: number;
   progress: OrderProgressStep[];
   deliveries: OrderDeliveryItem[];

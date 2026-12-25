@@ -1,0 +1,52 @@
+.roster {
+  padding-bottom: calc(48px + env(safe-area-inset-bottom));
+}
+.roster-head,
+.roster-product {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.roster-product {
+  border-top: 1px solid #393840;
+  padding-top: 12px;
+}
+.roster-avatar {
+  width: 54px;
+  height: 54px;
+  line-height: 54px;
+  text-align: center;
+  background: #423858;
+  border-radius: 50%;
+  color: #e2d4ff;
+  font-size: 20px;
+}
+.roster-name {
+  font-size: 17px;
+  font-weight: 700;
+}
+.roster-sub {
+  color: #b8b4c5;
+  font-size: 12px;
+}
+.roster-pick {
+  border-radius: 18px;
+  background: #cdb4ff;
+  color: #211932;
+  padding: 6px 12px;
+}
+.roster-album {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.roster-album image,
+.roster-album img {
+  width: 31%;
+  height: 104px;
+  border-radius: 10px;
+}
+.roster .flow-action {
+  margin-bottom: 16px;
+}

@@ -196,3 +196,13 @@ export async function settleDispute(token: string, id: string, result: string) {
     })
   );
 }
+
+export async function clubRequest<T>(path: string, body?: object) {
+  return unwrapEnvelope<T>(
+    await fetch(buildUrl("/club/" + path), {
+      method: body ? "POST" : "GET",
+      headers: { "Content-Type": "application/json", ...buildAuthHeader(ensureAccessToken()) },
+      body: body ? JSON.stringify(body) : undefined
+    })
+  );
+}

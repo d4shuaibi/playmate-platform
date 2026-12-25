@@ -42,7 +42,7 @@ export async function creditOrder(db: DB, row: BizOrder) {
     throw new ConflictException("该订单已记账");
   const grade = row.workerGrade ?? worker.grade;
   const feePct = row.workerFeePct ?? feePercent(grade);
-  const gross = row.paidAmount.times(100).toNumber();
+  const gross = row.paidAmount.times(100).toNumber() + (row.discountFen ?? 0);
   const { held } = await deposits(db, userId);
   await db.workerCredit.create({
     data: {
@@ -98,11 +98,12 @@ export async function changeRefund(
 }
 
 export function orderShare(order: {
+  discountFen?: number;
   paidAmount: number;
   workerFeePct?: number | null;
   status: string;
 }) {
-  const gross = Math.round(order.paidAmount * 100);
+  const gross = Math.round(order.paidAmount * 100) + (order.discountFen ?? 0);
   const rate = order.workerFeePct ?? (order.status === "done" ? 30 : 20);
   return (gross - split(gross, rate, depositTarget).fee) / 100;
 }

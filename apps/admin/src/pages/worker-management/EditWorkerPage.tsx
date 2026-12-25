@@ -18,6 +18,7 @@ type EditWorkerFormValues = {
   idNo: string;
   workerNickname: string;
   bio: string;
+  albumFiles: UploadFile[];
   avatarFiles: UploadFile[];
   address: string;
   idCardFrontFiles: UploadFile[];
@@ -65,6 +66,9 @@ export const EditWorkerPage = () => {
           idNo: worker.idNo ?? "",
           workerNickname: worker.workerNickname ?? "",
           bio: worker.bio ?? "",
+          albumFiles: (worker.album ?? []).map((url, i) =>
+            buildDoneUploadFileFromUrl({ uid: "album-" + i, url, name: "相册" + (i + 1) })
+          ),
           avatarFiles: worker.workerAvatar
             ? [
                 buildDoneUploadFileFromUrl({
@@ -147,7 +151,18 @@ export const EditWorkerPage = () => {
         const workerAvatar = avatar
           ? (await requestUploadFile(accessToken, avatar)).url
           : (resolveUploadUrlFromFileList(values.avatarFiles) ?? "");
+        const album = await Promise.all(
+          (values.albumFiles ?? []).map(async (item) => {
+            const file = getOriginFileFromList([item]);
+            const url = file
+              ? (await requestUploadFile(accessToken, file)).url
+              : resolveUploadUrlFromFileList([item]);
+            if (!url) throw Error("相册有图片上传失败");
+            return url;
+          })
+        );
         await requestUpdateWorker(accessToken, id.trim(), {
+          album,
           workerNickname: values.workerNickname?.trim() || undefined,
           bio: values.bio?.trim() ?? "",
           workerAvatar,
@@ -209,6 +224,22 @@ export const EditWorkerPage = () => {
                     beforeUpload={() => false}
                   >
                     选择头像
+                  </Upload>
+                </Form.Item>
+                <Form.Item
+                  label="打手相册（公开，最多 9 张）"
+                  name="albumFiles"
+                  valuePropName="fileList"
+                  getValueFromEvent={normalizeUploadFiles}
+                >
+                  <Upload
+                    listType="picture-card"
+                    multiple
+                    accept="image/png,image/jpeg,image/webp"
+                    maxCount={9}
+                    beforeUpload={() => false}
+                  >
+                    添加照片
                   </Upload>
                 </Form.Item>
                 <Form.Item label="身份证号" name="idNo">

@@ -7,7 +7,7 @@ import { fetchMiniProductDetail, productHeroImages } from "../../services/produc
 import { navigateToPage } from "../../utils/tab-nav";
 import { miniImageSrc } from "../../services/mini-me";
 import { getToken } from "../../utils/session";
-import { isFavoriteProductId, toggleFavoriteProductId } from "../../utils/product-favorites";
+import { club, favorite, warn, type Product } from "../../services/club";
 
 const GoodsDetailPage = () => {
   const router = useMemo(() => Taro.getCurrentInstance().router, []);
@@ -34,7 +34,10 @@ const GoodsDetailPage = () => {
     if (!productId) {
       return;
     }
-    setIsFavorite(isFavoriteProductId(productId));
+    if (getToken())
+      void club<Product[]>("products?id=" + encodeURIComponent(productId))
+        .then((rows) => setIsFavorite(rows.length > 0))
+        .catch(warn);
   }, [productId]);
 
   useEffect(() => {
@@ -71,12 +74,16 @@ const GoodsDetailPage = () => {
     if (!productId) {
       return;
     }
-    const nextFavorite = toggleFavoriteProductId(productId);
-    setIsFavorite(nextFavorite);
-    void Taro.showToast({
-      title: nextFavorite ? "已收藏" : "已取消收藏",
-      icon: "none"
-    });
+    if (!getToken()) return warn(Error("请先登录"));
+    void favorite("product", productId, !isFavorite)
+      .then((nextFavorite) => {
+        setIsFavorite(nextFavorite);
+        void Taro.showToast({
+          title: nextFavorite ? "已收藏" : "已取消收藏",
+          icon: "none"
+        });
+      })
+      .catch(warn);
   };
 
   const handleContactService = () => {

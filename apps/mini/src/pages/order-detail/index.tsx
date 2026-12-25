@@ -1,3 +1,4 @@
+import { club, go, warn, yuan } from "../../services/club";
 import { useVisibleRefresh } from "../../hooks/useVisibleRefresh";
 import { Fulfillment } from "./Fulfillment";
 import { catalogPath } from "../../utils/catalog-label";
@@ -88,6 +89,29 @@ const OrderDetailPage = () => {
   const router = useRouter();
   const openedFromOrders = router.params?.from === "orders";
   const orderId = String(router.params?.id ?? "").trim();
+  const [template, configure] = useState("");
+  const [subscribed, sub] = useState(false);
+  useEffect(() => {
+    if (process.env.TARO_ENV === "weapp")
+      void club<string>("alerts")
+        .then(configure)
+        .catch(() => undefined);
+  }, []);
+  async function subscribe() {
+    try {
+      if (!template) throw Error("平台暂未配置订阅模板");
+      // Taro 的跨端类型同时要求抖音参数；微信端只发送 tmplIds。
+      const result = await Taro.requestSubscribeMessage({
+        tmplIds: [template]
+      } as Taro.requestSubscribeMessage.Option);
+      if ((result as unknown as Record<string, string>)[template] !== "accept")
+        return warn(Error("未授权订阅，请在订单页查看进度"));
+      await club("alerts", { id: orderId, templateId: template });
+      sub(true);
+    } catch (e) {
+      warn(e);
+    }
+  }
 
   const [rating, rate] = useState(0),
     [text, change] = useState(""),
@@ -405,6 +429,51 @@ const OrderDetailPage = () => {
         <View className="flow-card">
           {stale && <View onClick={() => void loadDetail()}>状态更新失败，点击重试</View>}
           <Fulfillment order={detail} onUpdate={setDetail} />
+          {(detail.discountFen ?? 0) > 0 && (
+            <View className="flow-copy">
+              原价 {yuan(Math.round(detail.amount * 100) + (detail.discountFen ?? 0))} · 已优惠{" "}
+              {yuan(detail.discountFen ?? 0)}
+            </View>
+          )}
+          <View className="flow-links">
+            <Text
+              onClick={() =>
+                go("/pages/club/index?mode=tickets&orderId=" + encodeURIComponent(orderId))
+              }
+            >
+              本单客服工单 ›
+            </Text>
+            {detail.status === "done" && detail.productId && (
+              <Text
+                onClick={() =>
+                  go(
+                    "/pages/checkout/index?id=" +
+                      encodeURIComponent(detail.productId) +
+                      "&again=" +
+                      encodeURIComponent(orderId)
+                  )
+                }
+              >
+                再来一单 ›
+              </Text>
+            )}
+          </View>
+          {process.env.TARO_ENV === "weapp" &&
+            detail.status !== "done" &&
+            detail.status !== "cancelled" && (
+              <View
+                className="flow-copy"
+                onClick={() => {
+                  if (!subscribed) void subscribe();
+                }}
+              >
+                {subscribed
+                  ? "已订阅下一次订单状态提醒"
+                  : template
+                    ? "订阅下一次订单状态提醒 ›"
+                    : "订阅提醒暂未开放"}
+              </View>
+            )}
           <View className="flow-title">服务安排</View>
           {detail.gameId && (
             <View>

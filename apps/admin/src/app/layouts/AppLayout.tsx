@@ -75,6 +75,13 @@ export const AppLayout = () => {
       permission: "product.write"
     },
     {
+      key: "club",
+      label: "工单与运营",
+      icon: <DashboardOutlined />,
+      path: "/club",
+      permission: "order.read"
+    },
+    {
       key: "orders",
       label: "订单管理",
       icon: <ShoppingCartOutlined />,

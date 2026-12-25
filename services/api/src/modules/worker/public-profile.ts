@@ -1,5 +1,10 @@
 import { BadRequestException, ConflictException } from "@nestjs/common";
-export type ProfileInput = { workerNickname?: string; workerAvatar?: string; bio?: string };
+export type ProfileInput = {
+  album?: string[];
+  workerNickname?: string;
+  workerAvatar?: string;
+  bio?: string;
+};
 export const workerCode = (serial: number) => "DS" + (10000 + serial);
 
 export function publicFields(input: ProfileInput, required = false) {
@@ -28,7 +33,18 @@ export function publicFields(input: ProfileInput, required = false) {
   const intro = bio?.trim();
   if (intro && (intro.length > 100 || /\d{11}/.test(intro)))
     throw new BadRequestException("简介限100字，请勿填写联系方式");
-  return { workerNickname: name, workerAvatar: avatar, bio: intro };
+  const album = input.album;
+  if (
+    album !== undefined &&
+    (!Array.isArray(album) ||
+      album.length > 9 ||
+      album.some(
+        (url) =>
+          typeof url !== "string" || !url || !publicFields({ workerAvatar: url }).workerAvatar
+      ))
+  )
+    throw new BadRequestException("最多上传9张公开图片");
+  return { album, workerNickname: name, workerAvatar: avatar, bio: intro };
 }
 export function handleProfileConflict(error: unknown): never {
   if ((error as { code?: string })?.code === "P2002")

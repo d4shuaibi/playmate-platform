@@ -432,6 +432,12 @@ export const OrderDetailPage = () => {
                     )}
                     <Descriptions.Item label="套餐">{detail.packageTag}</Descriptions.Item>
                     <Descriptions.Item label="数量">{detail.quantityText}</Descriptions.Item>
+                    {!!detail.discountFen && (
+                      <Descriptions.Item label="平台优惠">
+                        原价 ¥{(detail.amount + detail.discountFen / 100).toFixed(2)} · 优惠 ¥
+                        {(detail.discountFen / 100).toFixed(2)}
+                      </Descriptions.Item>
+                    )}
                     <Descriptions.Item label="订单金额">{`¥${detail.amount.toFixed(2)}`}</Descriptions.Item>
                     <Descriptions.Item label="实付金额">{`¥${detail.paidAmount.toFixed(2)}`}</Descriptions.Item>
                     <Descriptions.Item label="支付方式">{detail.payMethod}</Descriptions.Item>

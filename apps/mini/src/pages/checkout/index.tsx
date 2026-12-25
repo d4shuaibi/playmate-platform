@@ -1,3 +1,5 @@
+import { club, yuan, warn, type Roster, type Coupon, type Wallet } from "../../services/club";
+import { fetchMiniOrderDetail } from "../../services/orders";
 import { gameAccount } from "../../services/orders";
 import { catalogPath } from "../../utils/catalog-label";
 import { View, Input, Textarea, CheckboxGroup, Checkbox, Text } from "@tarojs/components";
@@ -7,7 +9,57 @@ import { fetchMiniProductDetail, type MiniProduct } from "../../services/product
 import { createMiniOrder, type AvailableWorker } from "../../services/orders";
 import { redirectToPage } from "../../utils/tab-nav";
 export default function Checkout() {
-  const id = useRouter().params.id || "";
+  const { id = "", worker: chosen = "", again = "" } = useRouter().params;
+  const [coupons, cards] = useState<Coupon[]>([]),
+    [coupon, useCoupon] = useState<Coupon>(),
+    [loadingChoice, pending] = useState(!!chosen || !!again);
+  const [choiceError, blocked] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void club<Wallet>("wallet")
+      .then((w) => {
+        if (active) cards(w.coupons);
+      })
+      .catch(warn);
+    if (chosen || again)
+      void (async () => {
+        try {
+          if (chosen) {
+            const w = (await club<Roster>("workers?id=" + encodeURIComponent(chosen))).items[0];
+            if (!w?.online || !w.products.some((p) => p.id === id))
+              throw Error("该打手暂不可选，请重新选择");
+            if (active) select(w);
+          }
+          if (again) {
+            const prev = await fetchMiniOrderDetail(again);
+            const current = await fetchMiniProductDetail(id);
+            if (
+              prev.status !== "done" ||
+              prev.productId !== id ||
+              prev.gameName !== current.gameName ||
+              prev.gamePlatform !== current.gamePlatform
+            )
+              throw Error("商品或平台已变化，请重新确认资料");
+            if (active && !dirty.current) {
+              game(prev.gameId ?? "");
+              zone(prev.region ?? "");
+              memo(prev.note ?? "");
+              hint("已带入上次服务资料，请重新确认价格、规则和打手");
+            }
+          }
+        } catch (e) {
+          if (active) {
+            blocked(!!chosen);
+            warn(e);
+          }
+        } finally {
+          if (active) pending(false);
+        }
+      })();
+    return () => {
+      active = false;
+    };
+  }, [chosen, again, id]);
   const [p, set] = useState<MiniProduct>(),
     [gameId, game] = useState(""),
     [region, zone] = useState(""),
@@ -24,7 +76,7 @@ export default function Checkout() {
       .then((a) => {
         if (!active || !a) return;
         setSaved(true);
-        if (!dirty.current) {
+        if (!dirty.current && !again) {
           game(a.gameId);
           zone(a.region);
           hint("已填入本游戏、本平台的默认账号");
@@ -52,10 +104,14 @@ export default function Checkout() {
   const requestId = useRef(Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
   const [worker, select] = useState<AvailableWorker>();
   useEffect(() => {
+    const choose = (w?: AvailableWorker) => {
+      select(w);
+      blocked(false);
+    };
     const event = "worker-choice-" + requestId.current;
-    Taro.eventCenter.on(event, select);
+    Taro.eventCenter.on(event, choose);
     return () => {
-      Taro.eventCenter.off(event, select);
+      Taro.eventCenter.off(event, choose);
     };
   }, []);
   function pick() {
@@ -79,13 +135,16 @@ export default function Checkout() {
       });
   }, [id]);
   async function submit() {
-    if (!p || p.soldOut || lock.current) return;
+    if (!p || p.soldOut || lock.current || loadingChoice) return;
+    if (choiceError) return warn(Error("请重新选人或明确选择客服派单"));
     if (!gameId.trim() || !region.trim() || !accepted)
       return void Taro.showToast({ title: "请填写游戏ID、区服并确认规则", icon: "none" });
     lock.current = true;
     try {
       const order = await createMiniOrder({
         requestId: requestId.current,
+        couponId: coupon?.id,
+        discountFen: coupon?.amount,
         preferredWorkerId: worker?.id,
         allowReplacement,
         productId: p.id,
@@ -111,7 +170,11 @@ export default function Checkout() {
       void Taro.showToast({ title: message, icon: "none", duration: 3000 });
       if (message.includes("售罄") || message.includes("信息变更")) {
         void fetchMiniProductDetail(id)
-          .then(set)
+          .then((next) => {
+            set(next);
+            useCoupon(undefined);
+            agree(false);
+          })
           .catch(() => undefined);
       }
     }
@@ -133,7 +196,15 @@ export default function Checkout() {
               {["否 · 客服派单", "是 · 自主选择"].map((label, i) => (
                 <View
                   key={label}
-                  onClick={() => (i ? pick() : select(undefined))}
+                  onClick={() => {
+                    if (!loadingChoice) {
+                      if (i) pick();
+                      else {
+                        select(undefined);
+                        blocked(false);
+                      }
+                    }
+                  }}
                   style={{
                     flex: 1,
                     textAlign: "center",
@@ -147,6 +218,7 @@ export default function Checkout() {
                 </View>
               ))}
             </View>
+            {choiceError && <View className="flow-copy">原打手不可选，请重新选择派单方式。</View>}
             {worker && (
               <>
                 <View className="flow-links" onClick={pick}>
@@ -201,11 +273,40 @@ export default function Checkout() {
             <Textarea
               className="flow-field multi"
               maxlength={300}
+              value={note}
               placeholder="地图、时间或其他需求，请勿填写密码"
               onInput={(e) => memo(e.detail.value)}
             />
           </View>
           <View className="flow-card">
+            {coupons.length > 0 && (
+              <>
+                <View className="flow-title">优惠券 · 限用一张</View>
+                {coupons.map((c) => {
+                  const can =
+                    c.minimum <= Math.round(p.price * 100) && c.amount < Math.round(p.price * 100);
+                  return (
+                    <View
+                      key={c.id}
+                      className="flow-copy"
+                      style={{ color: can ? "#d5beff" : "#898794" }}
+                      onClick={() => {
+                        if (can) useCoupon(coupon?.id === c.id ? undefined : c);
+                      }}
+                    >
+                      {coupon?.id === c.id ? "◉ " : "○ "}
+                      {c.label} · 满 {yuan(c.minimum)} 减 {yuan(c.amount)}
+                      {!can ? "（未满足门槛或实付不足1分）" : ""}
+                    </View>
+                  );
+                })}
+                {coupon && (
+                  <View className="flow-copy">
+                    已减 {yuan(coupon.amount)}，取消待付款订单后返还未过期券。
+                  </View>
+                )}
+              </>
+            )}
             <View className="flow-title">下单须知</View>
             <View className="flow-copy">{p.rules}</View>
             <View style={{ display: "flex", alignItems: "center" }}>
@@ -216,7 +317,11 @@ export default function Checkout() {
             </View>
           </View>
           <View className="flow-action" onClick={submit}>
-            {p.soldOut ? "已售罄" : "提交订单 · ¥" + p.price.toFixed(2)}
+            {p.soldOut
+              ? "已售罄"
+              : loadingChoice
+                ? "正在核对…"
+                : "提交订单 · " + yuan(Math.round(p.price * 100) - (coupon?.amount ?? 0))}
           </View>
         </>
       ) : (

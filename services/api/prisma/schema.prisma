@@ -263,6 +263,7 @@ model WorkerAccount {
 }
 
 model WorkerPublicProfile {
+ album Json?
   serial Int @id @default(autoincrement())
   workerId String @unique
   worker WorkerAccount @relation(fields: [workerId], references: [id], onDelete: Cascade)
@@ -331,6 +332,11 @@ model OrderEvidence {
 }
 
 model BizOrder {
+ couponId String?
+ discountFen Int @default(0)
+ clubSettledAt DateTime?
+ @@index([clubSettledAt,status])
+
  evidence OrderEvidence[]
  proofCount Int @default(0)
  deliveryNote String? @db.Text
@@ -501,4 +507,84 @@ model WorkerPayoutProof {
  withdrawalId String @id
  withdrawal WorkerWithdrawal @relation(fields:[withdrawalId],references:[id])
  content Bytes @db.MediumBlob
+}
+
+model ClubConfig {
+ id String @id
+ rules Json
+ updatedAt DateTime @updatedAt
+ operator String
+}
+model ClubMember {
+ userId String @id
+ code String @unique
+ inviter String?
+ firstOrder String? @unique
+ points Int @default(0)
+ spendFen BigInt @default(0)
+}
+model ClubMovement {
+ id String @id @default(cuid())
+ userId String
+ event String
+ reference String
+ points Int
+ createdAt DateTime @default(now())
+ @@unique([event, reference])
+ @@index([userId,createdAt])
+}
+model ClubCoupon {
+ id String @id @default(cuid())
+ userId String
+ source String
+ label String
+ amount Int
+ minimum Int
+ expiresAt DateTime
+ orderId String? @unique
+ createdAt DateTime @default(now())
+ @@unique([userId,source])
+ @@index([userId,expiresAt])
+}
+model ClubFavorite {
+ userId String
+ kind String
+ target String
+ createdAt DateTime @default(now())
+ @@id([userId,kind,target])
+ @@index([userId,createdAt])
+}
+model ServiceTicket {
+ id String @id @default(cuid())
+ userId String
+ orderId String
+ subject String
+ state String @default("open")
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ messages TicketMessage[]
+ @@index([userId,updatedAt])
+ @@index([state,updatedAt])
+}
+model TicketMessage {
+ id String @id @default(cuid())
+ ticketId String
+ ticket ServiceTicket @relation(fields:[ticketId],references:[id],onDelete:Cascade)
+ staff Boolean
+ author String
+ text String @db.Text
+ createdAt DateTime @default(now())
+ @@index([ticketId,createdAt])
+}
+model OrderAlert {
+ observedAt DateTime?
+ orderId String @id
+ userId String
+ templateId String
+ baseline String
+ state String @default("waiting")
+ tries Int @default(0)
+ nextAt DateTime @default(now())
+ result String?
+ @@index([state,nextAt])
 }

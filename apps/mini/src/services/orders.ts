@@ -63,6 +63,7 @@ export type MiniOrder = {
   coverImage: string;
   createdAt: string;
   payMethod: string;
+  discountFen?: number;
   paidAmount: number;
   progress: MiniOrderProgressStep[];
   deliveries: MiniOrderDeliveryItem[];
@@ -204,6 +205,8 @@ export async function listAvailableWorkers(productId: string, after: string) {
 }
 export const createMiniOrder = async (body: {
   allowReplacement?: boolean;
+  couponId?: string;
+  discountFen?: number;
   preferredWorkerId?: string;
   requestId: string;
   productId: string;

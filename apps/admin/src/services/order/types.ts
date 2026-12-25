@@ -65,6 +65,7 @@ export type Order = {
   coverImage: string;
   createdAt: string;
   payMethod: string;
+  discountFen?: number;
   paidAmount: number;
   progress: OrderProgressStep[];
   deliveries: OrderDeliveryItem[];
