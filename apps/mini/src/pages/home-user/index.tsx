@@ -161,6 +161,7 @@ const UserHomePage = () => {
   const [searchDraft, setSearchDraft] = useState("");
   const [banners, setBanners] = useState<MiniBanner[]>(() => peekMiniBanners() ?? []);
   const [notices, setNotices] = useState<MiniNotice[]>(() => peekMiniNotices() ?? []);
+  const [noticeIndex, setNoticeIndex] = useState(0);
   const [noticePanelOpen, setNoticePanelOpen] = useState(false);
   const [noticeFocusId, setNoticeFocusId] = useState<string | undefined>();
   const [guidePanelOpen, setGuidePanelOpen] = useState(false);
@@ -365,22 +366,31 @@ const UserHomePage = () => {
 
           <View className="userHome__noticeBar">
             <Image src={noticeIcon} mode="aspectFit" className="userHome__noticeIcon" />
-            <Swiper
-              className="userHome__noticeSwiper"
-              circular
-              vertical
-              autoplay={play && notices.length > 1}
-              interval={3000}
-              duration={450}
-            >
-              {notices.map((notice) => (
-                <SwiperItem key={notice.id}>
-                  <View className="userHome__noticeItem" onClick={() => openNoticePanel(notice.id)}>
-                    <Text className="userHome__noticeText">{notice.content}</Text>
-                  </View>
-                </SwiperItem>
-              ))}
-            </Swiper>
+            <View className="userHome__noticeBody">
+              <Text className="userHome__noticeText userHome__noticeMeasure" aria-hidden>
+                {notices[noticeIndex]?.content ?? notices[0]?.content}
+              </Text>
+              <Swiper
+                className="userHome__noticeSwiper"
+                onChange={(event) => setNoticeIndex(event.detail.current)}
+                circular
+                vertical
+                autoplay={play && notices.length > 1}
+                interval={3000}
+                duration={450}
+              >
+                {notices.map((notice) => (
+                  <SwiperItem key={notice.id}>
+                    <View
+                      className="userHome__noticeItem"
+                      onClick={() => openNoticePanel(notice.id)}
+                    >
+                      <Text className="userHome__noticeText">{notice.content}</Text>
+                    </View>
+                  </SwiperItem>
+                ))}
+              </Swiper>
+            </View>
           </View>
 
           <View className="userHome__quickGrid">
