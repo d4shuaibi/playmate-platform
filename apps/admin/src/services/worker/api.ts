@@ -142,6 +142,10 @@ export const requestUpdateWorker = async (
     workerAvatar?: string;
     bio?: string;
 
+    maps?: string;
+    skills?: string;
+    voice?: string;
+    experience?: string;
     album?: string[];
     address?: string;
     idCardFrontUrl?: string;

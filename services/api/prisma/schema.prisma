@@ -234,6 +234,9 @@ model WorkerJoinApplication {
 
 /// 已通过审核的打手账号（工作台接单用 JWT sub = userId；与 WorkerProfile 不同）
 model WorkerAccount {
+ certifications Json?
+ acceptedJobs Int @default(0)
+ declinedJobs Int @default(0)
   services WorkerCapability[]
   publicProfile WorkerPublicProfile?
   ledgerRevision Int @default(0)
@@ -263,6 +266,10 @@ model WorkerAccount {
 }
 
 model WorkerPublicProfile {
+ skills String?
+ maps String?
+ voice String?
+ experience String?
  album Json?
   serial Int @id @default(autoincrement())
   workerId String @unique
@@ -332,6 +339,21 @@ model OrderEvidence {
 }
 
 model BizOrder {
+ specSnapshot Json?
+ durationMin Int @default(0)
+ pauseBy String?
+ pauseReason String? @db.VarChar(200)
+ pausedAt DateTime?
+ pausedMs Int @default(0)
+ carriedMs Int @default(0)
+ complaintConfirmed Boolean?
+ checkedBy String?
+ @@index([assignedWorkerId,status,createdAt])
+ @@index([assignedWorkerId,completedAt])
+ @@index([status,assignedWorkerId,waitSince])
+ @@index([userId,createdAt])
+ appointment DateTime?
+ nudgedAt DateTime?
  couponId String?
  discountFen Int @default(0)
  clubSettledAt DateTime?
@@ -547,6 +569,7 @@ model ClubCoupon {
  @@index([userId,expiresAt])
 }
 model ClubFavorite {
+ priceFen Int?
  userId String
  kind String
  target String
@@ -577,6 +600,7 @@ model TicketMessage {
  @@index([ticketId,createdAt])
 }
 model OrderAlert {
+ milestone String @default("next")
  observedAt DateTime?
  orderId String @id
  userId String
@@ -587,4 +611,37 @@ model OrderAlert {
  nextAt DateTime @default(now())
  result String?
  @@index([state,nextAt])
+}
+
+model ServiceNote {
+ id String @id @default(cuid())
+ orderId String
+ workerId String
+ author String
+ body String @db.VarChar(500)
+ createdAt DateTime @default(now())
+ @@index([orderId,workerId,createdAt])
+}
+
+model OpsEvent {
+ id String @id @default(cuid())
+ userId String
+ side String
+ category String
+ title String
+ target String
+ createdAt DateTime @default(now())
+ readAt DateTime?
+ @@index([userId,side,createdAt])
+ @@index([userId,side,readAt])
+ @@index([target,category])
+}
+model OperationsAudit {
+ id String @id @default(cuid())
+ actor String
+ kind String
+ target String
+ detail Json
+ createdAt DateTime @default(now())
+ @@index([kind,target,createdAt])
 }

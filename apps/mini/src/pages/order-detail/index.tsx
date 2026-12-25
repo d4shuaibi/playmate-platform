@@ -1,3 +1,5 @@
+import { ServiceTimer } from "../../components/ServiceTimer";
+import { ServiceRoom } from "../../components/ServiceRoom";
 import { club, go, warn, yuan } from "../../services/club";
 import { useVisibleRefresh } from "../../hooks/useVisibleRefresh";
 import { Fulfillment } from "./Fulfillment";
@@ -90,6 +92,7 @@ const OrderDetailPage = () => {
   const openedFromOrders = router.params?.from === "orders";
   const orderId = String(router.params?.id ?? "").trim();
   const [template, configure] = useState("");
+  const [milestone, select] = useState("next");
   const [subscribed, sub] = useState(false);
   useEffect(() => {
     if (process.env.TARO_ENV === "weapp")
@@ -106,7 +109,7 @@ const OrderDetailPage = () => {
       } as Taro.requestSubscribeMessage.Option);
       if ((result as unknown as Record<string, string>)[template] !== "accept")
         return warn(Error("未授权订阅，请在订单页查看进度"));
-      await club("alerts", { id: orderId, templateId: template });
+      await club("alerts", { id: orderId, templateId: template, milestone });
       sub(true);
     } catch (e) {
       warn(e);
@@ -165,6 +168,10 @@ const OrderDetailPage = () => {
     };
   }, [loadDetail, openedFromOrders, orderId]);
 
+  useEffect(() => {
+    sub(false);
+    select("next");
+  }, [detail?.status, detail?.refundStatus]);
   const [stale, showStale] = useState(false);
   useVisibleRefresh(
     !!detail &&
@@ -182,35 +189,42 @@ const OrderDetailPage = () => {
   );
   const runtimeStatus = detail?.status ?? "pendingPay";
   const refundPending = detail?.refundStatus === "pending";
-  const statusInfo = refundPending
-    ? {
-        statusText: detail?.refundProcessing ? "退款处理中" : "退款待处理",
-        sessionText: "售后",
-        statusDesc: detail?.refundProcessing
-          ? "客服已发起退款，等待微信确认退款结果。"
-          : "退款申请已提交，请等待客服审核。"
-      }
-    : detail?.needsChoice && runtimeStatus === "pendingTake"
+  const statusInfo =
+    detail?.refundStatus === "approved"
       ? {
-          statusText: "待重新选择",
-          sessionText: "自选打手",
-          statusDesc: "原选打手无法接单，请确认下一步。"
+          statusText: "已退款",
+          sessionText: "售后",
+          statusDesc: "退款已原路退回，请查看支付账单。"
         }
-      : detail?.disputeReason && !detail.disputeResult && runtimeStatus === "pendingDone"
+      : refundPending
         ? {
-            statusText: "验收异议处理中",
-            sessionText: "客服处理中",
-            statusDesc: "订单已暂停结算，处理后再由您验收。"
+            statusText: detail?.refundProcessing ? "退款处理中" : "退款待处理",
+            sessionText: "售后",
+            statusDesc: detail?.refundProcessing
+              ? "客服已发起退款，等待微信确认退款结果。"
+              : "退款申请已提交，请等待客服审核。"
           }
-        : runtimeStatus === "pendingTake" && !detail?.assignedWorkerId
+        : detail?.needsChoice && runtimeStatus === "pendingTake"
           ? {
-              statusText: "待分配",
-              sessionText: "客服派单",
-              statusDesc: detail?.preferredWorkerName
-                ? "原选打手未接单，已转客服安排。"
-                : "支付成功，客服正在为您安排打手。"
+              statusText: "待重新选择",
+              sessionText: "自选打手",
+              statusDesc: "原选打手无法接单，请确认下一步。"
             }
-          : STATUS_PRESENTATION[runtimeStatus];
+          : detail?.disputeReason && !detail.disputeResult && runtimeStatus === "pendingDone"
+            ? {
+                statusText: "验收异议处理中",
+                sessionText: "客服处理中",
+                statusDesc: "订单已暂停结算，处理后再由您验收。"
+              }
+            : runtimeStatus === "pendingTake" && !detail?.assignedWorkerId
+              ? {
+                  statusText: "待分配",
+                  sessionText: "客服派单",
+                  statusDesc: detail?.preferredWorkerName
+                    ? "原选打手未接单，已转客服安排。"
+                    : "支付成功，客服正在为您安排打手。"
+                }
+              : STATUS_PRESENTATION[runtimeStatus];
   const progressSteps: ProgressStep[] =
     detail?.progress?.map((step) => ({
       key: step.key,
@@ -246,6 +260,15 @@ const OrderDetailPage = () => {
   const handleApplyRefund = async () => {
     if (!detail || !canRequestRefund(detail)) return;
     try {
+      if (
+        !(
+          await Taro.showModal({
+            title: "申请退款？",
+            content: "将申请原路退回实付 " + formatMoney(detail.paidAmount) + "，审核期间暂停服务。"
+          })
+        ).confirm
+      )
+        return;
       await requestMiniOrderRefund(detail.id);
       void Taro.showToast({ title: "已提交退款申请", icon: "success" });
       await loadDetail();
@@ -267,6 +290,13 @@ const OrderDetailPage = () => {
   const handleConfirmCloseOrder = async () => {
     if (!detail || detail.status !== "pendingDone") return;
     try {
+      const result = await Taro.showModal({
+        title: "确认服务已完成？",
+        content: "请核对服务约定、交付截图和说明。确认后将进入收益结算。如有问题请先提出异议。",
+        confirmText: "确认完成",
+        cancelText: "返回核对"
+      });
+      if (!result.confirm) return;
       await confirmMiniOrderClose(detail.id);
       void Taro.showToast({ title: "已确认结单", icon: "success" });
       await loadDetail();
@@ -355,6 +385,34 @@ const OrderDetailPage = () => {
     );
   }
 
+  function help(o: MiniOrder) {
+    const itemList = [
+      "长时间无人接单",
+      "服务未达约定",
+      "更换打手",
+      "申请退款",
+      "举报打手",
+      "其他问题"
+    ];
+    void Taro.showActionSheet({ itemList })
+      .then(({ tapIndex: i }) => {
+        if (i === 3 && canRequestRefund(o)) return void handleApplyRefund();
+        if (i === 4 && !o.complaint && o.paidAmount > 0) {
+          choose("complaint");
+          change("");
+          return;
+        }
+        if (i === 1 && o.status === "pendingDone" && !o.disputeReason && !refundPending)
+          return void Taro.showToast({ title: "请在验收与交付中提交异议", icon: "none" });
+        go(
+          "/pages/club/index?mode=tickets&orderId=" +
+            encodeURIComponent(o.id) +
+            "&topic=" +
+            encodeURIComponent(itemList[i])
+        );
+      })
+      .catch(() => undefined);
+  }
   const refundDisabled = !canRequestRefund(detail);
 
   return (
@@ -428,6 +486,8 @@ const OrderDetailPage = () => {
 
         <View className="flow-card">
           {stale && <View onClick={() => void loadDetail()}>状态更新失败，点击重试</View>}
+          <ServiceTimer key={detail.id} order={detail} refresh={loadDetail} />
+          <ServiceRoom key={detail.id + detail.assignedWorkerId} order={detail} />
           <Fulfillment order={detail} onUpdate={setDetail} />
           {(detail.discountFen ?? 0) > 0 && (
             <View className="flow-copy">
@@ -441,8 +501,9 @@ const OrderDetailPage = () => {
                 go("/pages/club/index?mode=tickets&orderId=" + encodeURIComponent(orderId))
               }
             >
-              本单客服工单 ›
+              本单工单 ›
             </Text>
+            <Text onClick={() => help(detail)}>订单有问题？</Text>
             {detail.status === "done" && detail.productId && (
               <Text
                 onClick={() =>
@@ -459,20 +520,41 @@ const OrderDetailPage = () => {
             )}
           </View>
           {process.env.TARO_ENV === "weapp" &&
-            detail.status !== "done" &&
+            !!template &&
+            (detail.status !== "done" || refundPending) &&
             detail.status !== "cancelled" && (
-              <View
-                className="flow-copy"
-                onClick={() => {
-                  if (!subscribed) void subscribe();
-                }}
-              >
-                {subscribed
-                  ? "已订阅下一次订单状态提醒"
-                  : template
-                    ? "订阅下一次订单状态提醒 ›"
-                    : "订阅提醒暂未开放"}
-              </View>
+              <>
+                {" "}
+                {!subscribed && (
+                  <View className="flow-links">
+                    {[
+                      ["next", "下一变化"],
+                      ...(detail.status === "pendingTake" ? [["serving", "开始服务"]] : []),
+                      ...(["serving", "pendingTake"].includes(detail.status)
+                        ? [["pendingDone", "待验收"]]
+                        : []),
+                      ...(refundPending ? [["refund", "退款结果"]] : [])
+                    ].map(([v, l]) => (
+                      <Text key={v} onClick={() => select(v)}>
+                        {v === milestone ? "● " : ""}
+                        {l}
+                      </Text>
+                    ))}
+                  </View>
+                )}
+                <View
+                  className="flow-copy"
+                  onClick={() => {
+                    if (!subscribed) void subscribe();
+                  }}
+                >
+                  {subscribed
+                    ? "已订阅所选节点一次提醒"
+                    : template
+                      ? "订阅所选节点（每单保留最近一次授权）›"
+                      : "订阅提醒暂未开放"}
+                </View>
+              </>
             )}
           <View className="flow-title">服务安排</View>
           {detail.gameId && (
@@ -555,6 +637,25 @@ const OrderDetailPage = () => {
                   ))}
                 </View>
               )}
+              {kind === "review" && (
+                <View className="flow-links">
+                  {["技术好", "态度好", "效率高", "沟通顺畅"].map((t) => (
+                    <Text
+                      key={t}
+                      onClick={() =>
+                        change(
+                          text.includes("【" + t + "】")
+                            ? text.replace("【" + t + "】", "")
+                            : ("【" + t + "】" + text).slice(0, 500)
+                        )
+                      }
+                    >
+                      {text.includes("【" + t + "】") ? "✓ " : ""}
+                      {t}
+                    </Text>
+                  ))}
+                </View>
+              )}
               <Textarea
                 className="flow-field multi"
                 maxlength={500}
@@ -621,8 +722,22 @@ const OrderDetailPage = () => {
           </View>
 
           <View className="orderDetail__totalRow">
-            <Text className="orderDetail__totalLabel">实付金额</Text>
-            <Text className="orderDetail__totalValue">{formatMoney(detail.paidAmount)}</Text>
+            <Text className="orderDetail__totalLabel">
+              {detail.refundStatus === "approved"
+                ? "已原路退回"
+                : refundPending
+                  ? detail.refundProcessing
+                    ? "预计退回"
+                    : "申请退款"
+                  : detail.status === "pendingPay"
+                    ? "待支付"
+                    : detail.paidAmount
+                      ? "实付金额"
+                      : "未支付"}
+            </Text>
+            <Text className="orderDetail__totalValue">
+              {formatMoney(detail.status === "pendingPay" ? detail.amount : detail.paidAmount)}
+            </Text>
           </View>
         </View>
       </ScrollView>

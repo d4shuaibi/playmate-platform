@@ -122,7 +122,12 @@ export class WorkerIncomeService {
   public async listMonthBuckets(
     workerId: string
   ): Promise<ApiEnvelope<{ months: WorkerIncomeMonthBucketDto[] }>> {
-    const assigned = await this.orderService.findOrdersAssignedToWorker(workerId);
+    const assigned = await this.orderService.findOrdersAssignedToWorker(
+      workerId,
+      undefined,
+      undefined,
+      true
+    );
     const orders = assigned.filter(incomeEligible);
     const map = new Map<string, { total: number; count: number }>();
 
@@ -154,7 +159,10 @@ export class WorkerIncomeService {
     yearMonth?: string
   ): Promise<ApiEnvelope<WorkerIncomeSummaryDto>> {
     const ym = (yearMonth ?? "").trim() || currentYearMonth();
-    const assigned = await this.orderService.findOrdersAssignedToWorker(workerId);
+    const assigned = await this.orderService.findOrdersAssignedToWorker(
+      workerId,
+      previousYearMonth(ym)
+    );
     const orders = assigned.filter(incomeEligible);
 
     let settledTotal = 0;
@@ -224,7 +232,7 @@ export class WorkerIncomeService {
     const pageSize = Math.max(1, Math.min(50, Math.floor(filters.pageSize ?? 20)));
     const page = Math.max(1, Math.floor(filters.page ?? 1));
 
-    const assigned = await this.orderService.findOrdersAssignedToWorker(workerId);
+    const assigned = await this.orderService.findOrdersAssignedToWorker(workerId, ymFilter);
     let list = assigned.filter(incomeEligible);
 
     if (ymFilter) {
@@ -255,7 +263,11 @@ export class WorkerIncomeService {
     const trimmed = orderId.trim();
     if (!trimmed) return { code: 400, message: "orderId is required", data: null };
 
-    const assigned = await this.orderService.findOrdersAssignedToWorker(workerId);
+    const assigned = await this.orderService.findOrdersAssignedToWorker(
+      workerId,
+      undefined,
+      trimmed
+    );
     const order = assigned.find((o) => o.id === trimmed) ?? null;
     if (!order) return { code: 404, message: "order not found", data: null };
     if (!incomeEligible(order)) {

@@ -108,6 +108,10 @@ const mapApplicationRow = (row: WorkerJoinApplicationRow): WorkerJoinApplication
 const mapWorkerAccountRow = (
   row: WorkerAccountRow & { publicProfile: WorkerPublicProfile | null }
 ): Worker => ({
+  maps: row.publicProfile?.maps ?? undefined,
+  skills: row.publicProfile?.skills ?? undefined,
+  voice: row.publicProfile?.voice ?? undefined,
+  experience: row.publicProfile?.experience ?? undefined,
   album: Array.isArray(row.publicProfile?.album)
     ? row.publicProfile.album.filter((v): v is string => typeof v === "string")
     : [],

@@ -1,8 +1,17 @@
-import { club, yuan, warn, type Roster, type Coupon, type Wallet } from "../../services/club";
+import {
+  bestCoupon,
+  browse,
+  club,
+  yuan,
+  warn,
+  type Roster,
+  type Coupon,
+  type Wallet
+} from "../../services/club";
 import { fetchMiniOrderDetail } from "../../services/orders";
-import { gameAccount } from "../../services/orders";
+import { requestMiniWechatPrepay, syncMiniOrderPayState, gameAccount } from "../../services/orders";
 import { catalogPath } from "../../utils/catalog-label";
-import { View, Input, Textarea, CheckboxGroup, Checkbox, Text } from "@tarojs/components";
+import { Picker, View, Input, Textarea, CheckboxGroup, Checkbox, Text } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
 import { useEffect, useState, useRef } from "react";
 import { fetchMiniProductDetail, type MiniProduct } from "../../services/products";
@@ -11,16 +20,30 @@ import { redirectToPage } from "../../utils/tab-nav";
 export default function Checkout() {
   const { id = "", worker: chosen = "", again = "" } = useRouter().params;
   const [coupons, cards] = useState<Coupon[]>([]),
-    [coupon, useCoupon] = useState<Coupon>(),
+    [coupon, setCoupon] = useState<Coupon>(),
     [loadingChoice, pending] = useState(!!chosen || !!again);
+  const [scheduled, schedule] = useState(false),
+    [day, setDay] = useState(""),
+    [hour, setHour] = useState(""),
+    [manual, override] = useState(false),
+    [free, setFree] = useState<number>(),
+    [walletBusy, loadingWallet] = useState(true);
   const [choiceError, blocked] = useState(false);
   useEffect(() => {
     let active = true;
+    void browse<{ free: number }>("product?id=" + encodeURIComponent(id))
+      .then((x) => {
+        if (active) setFree(x.free);
+      })
+      .catch(() => undefined);
     void club<Wallet>("wallet")
       .then((w) => {
         if (active) cards(w.coupons);
       })
-      .catch(warn);
+      .catch(warn)
+      .finally(() => {
+        if (active) loadingWallet(false);
+      });
     if (chosen || again)
       void (async () => {
         try {
@@ -45,6 +68,28 @@ export default function Checkout() {
               zone(prev.region ?? "");
               memo(prev.note ?? "");
               hint("已带入上次服务资料，请重新确认价格、规则和打手");
+              if (!chosen) {
+                const partner = await club<string | null>(
+                  "partner?id=" + encodeURIComponent(again)
+                );
+                const last = partner
+                  ? (await club<Roster>("workers?id=" + encodeURIComponent(partner))).items[0]
+                  : null;
+                if (active && last?.online && last.products.some((x) => x.id === id)) {
+                  const result = await Taro.showModal({
+                    title: "继续找 " + last.name + "？",
+                    content: last.busy
+                      ? "该打手" + last.busy + "，可能需要等待。"
+                      : "上次的打手当前在线。",
+                    confirmText: "继续找他",
+                    cancelText: "换个人"
+                  });
+                  if (active) {
+                    if (result.confirm) select(last);
+                    else pickAgain();
+                  }
+                } else if (active) hint("上次打手已离线或不再提供该服务，请重新选择。");
+              }
             }
           }
         } catch (e) {
@@ -66,6 +111,9 @@ export default function Checkout() {
     [note, memo] = useState(""),
     [accepted, agree] = useState(false),
     [error, fail] = useState("");
+  useEffect(() => {
+    if (!manual && p) setCoupon(bestCoupon(coupons, Math.round(p.price * 100)));
+  }, [manual, coupons, p]);
   const [allowReplacement, setReplacement] = useState(false);
   const [saved, setSaved] = useState(false);
   const dirty = useRef(false);
@@ -100,6 +148,7 @@ export default function Checkout() {
       hint(e instanceof Error ? e.message : "保存失败，请重试");
     }
   }
+  const [paying, busy] = useState(false);
   const lock = useRef(false);
   const requestId = useRef(Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
   const [worker, select] = useState<AvailableWorker>();
@@ -134,14 +183,27 @@ export default function Checkout() {
         void Taro.showToast({ title: "商品不可用，请返回重新选择", icon: "none" });
       });
   }, [id]);
+  function pickAgain() {
+    void Taro.navigateTo({
+      url:
+        "/pages/worker-picker/index?key=" +
+        requestId.current +
+        "&productId=" +
+        encodeURIComponent(id)
+    });
+  }
   async function submit() {
     if (!p || p.soldOut || lock.current || loadingChoice) return;
+    if (walletBusy) return warn(Error("正在核对可用优惠"));
+    if (scheduled && (!day || !hour)) return warn(Error("请选择预约日期和时间"));
     if (choiceError) return warn(Error("请重新选人或明确选择客服派单"));
     if (!gameId.trim() || !region.trim() || !accepted)
       return void Taro.showToast({ title: "请填写游戏ID、区服并确认规则", icon: "none" });
     lock.current = true;
+    busy(true);
     try {
       const order = await createMiniOrder({
+        appointment: scheduled ? day + "T" + hour + ":00+08:00" : undefined,
         requestId: requestId.current,
         couponId: coupon?.id,
         discountFen: coupon?.amount,
@@ -155,24 +217,50 @@ export default function Checkout() {
         note,
         accepted
       });
+      if (order.status === "pendingPay") {
+        try {
+          const pay = await requestMiniWechatPrepay(order.id);
+          if (!pay.mockPaid) {
+            await Taro.requestPayment({ ...pay.payment });
+            for (let i = 0; i < 3; i++) {
+              const latest = await syncMiniOrderPayState(order.id).catch(() => undefined);
+              if (latest && latest.status !== "pendingPay") break;
+              await new Promise((resolve) => setTimeout(resolve, 450));
+            }
+          }
+        } catch {
+          warn(Error("订单已保留，请在详情核对支付状态"));
+        }
+      }
       await redirectToPage("/pages/order-detail/index?id=" + encodeURIComponent(order.id)).catch(
         () => {
           void Taro.showToast({
-            title: "订单已创建，请在我的订单中支付",
+            title: "请到我的订单核对付款状态",
             icon: "none",
             duration: 3000
           });
         }
       );
     } catch (e) {
+      busy(false);
       lock.current = false;
       const message = e instanceof Error ? e.message : "下单失败";
       void Taro.showToast({ title: message, icon: "none", duration: 3000 });
+      if (message.includes("优惠")) {
+        agree(false);
+        setCoupon(undefined);
+        cards([]);
+        loadingWallet(true);
+        void club<Wallet>("wallet")
+          .then((w) => cards(w.coupons))
+          .catch(warn)
+          .finally(() => loadingWallet(false));
+      }
       if (message.includes("售罄") || message.includes("信息变更")) {
         void fetchMiniProductDetail(id)
           .then((next) => {
             set(next);
-            useCoupon(undefined);
+            setCoupon(undefined);
             agree(false);
           })
           .catch(() => undefined);
@@ -192,6 +280,42 @@ export default function Checkout() {
           </View>
           <View className="flow-card">
             <View className="flow-title">是否自主选打手？</View>
+            {!scheduled && (
+              <View className="flow-copy">
+                {worker?.busy
+                  ? "当前打手" + worker.busy + "，可能需要等待"
+                  : free === 0
+                    ? "暂无空闲打手，付款后需等待安排"
+                    : free === undefined
+                      ? "接单情况以实际确认为准"
+                      : "当前空闲 " + free + " 人，付款后确认接单"}
+              </View>
+            )}
+            <View className="flow-links">
+              <Text onClick={() => schedule(false)}>{!scheduled ? "● " : "○ "}立即服务</Text>
+              <Text onClick={() => schedule(true)}>{scheduled ? "● " : "○ "}预约服务</Text>
+            </View>
+            {scheduled && (
+              <View className="flow-card">
+                <Picker
+                  mode="date"
+                  value={day || new Date(Date.now() + 28800000).toISOString().slice(0, 10)}
+                  onChange={(e) => setDay(e.detail.value)}
+                >
+                  <View>{day || "选择日期"} ›</View>
+                </Picker>
+                <Picker
+                  mode="time"
+                  value={hour || "12:00"}
+                  onChange={(e) => setHour(e.detail.value)}
+                >
+                  <View>{hour || "选择时间"} ›</View>
+                </Picker>
+                <View className="flow-copy">
+                  北京时间，提前 5 分钟至 30 天。预约需客服或打手确认，请在订单留言中核对。
+                </View>
+              </View>
+            )}
             <View className="flow-links">
               {["否 · 客服派单", "是 · 自主选择"].map((label, i) => (
                 <View
@@ -282,6 +406,15 @@ export default function Checkout() {
             {coupons.length > 0 && (
               <>
                 <View className="flow-title">优惠券 · 限用一张</View>
+                {coupon && !manual && <View>已推荐最优惠的券</View>}
+                <Text
+                  onClick={() => {
+                    override(true);
+                    setCoupon(undefined);
+                  }}
+                >
+                  不使用优惠券
+                </Text>
                 {coupons.map((c) => {
                   const can =
                     c.minimum <= Math.round(p.price * 100) && c.amount < Math.round(p.price * 100);
@@ -291,11 +424,13 @@ export default function Checkout() {
                       className="flow-copy"
                       style={{ color: can ? "#d5beff" : "#898794" }}
                       onClick={() => {
-                        if (can) useCoupon(coupon?.id === c.id ? undefined : c);
+                        if (can) override(true);
+                        if (can) setCoupon(coupon?.id === c.id ? undefined : c);
                       }}
                     >
                       {coupon?.id === c.id ? "◉ " : "○ "}
-                      {c.label} · 满 {yuan(c.minimum)} 减 {yuan(c.amount)}
+                      {c.label} · {c.expiresAt.slice(0, 10)} 到期 · 满 {yuan(c.minimum)} 减{" "}
+                      {yuan(c.amount)}
                       {!can ? "（未满足门槛或实付不足1分）" : ""}
                     </View>
                   );
@@ -313,19 +448,36 @@ export default function Checkout() {
               <CheckboxGroup onChange={(e) => agree(e.detail.value.includes("ok"))}>
                 <Checkbox checked={accepted} value="ok" color="#7947dd" />
               </CheckboxGroup>
-              <Text onClick={() => agree(!accepted)}>我已阅读并同意服务规则</Text>
+              <Text onClick={() => agree(!accepted)}>我已满18周岁，已阅读并同意服务规则</Text>
             </View>
           </View>
           <View className="flow-action" onClick={submit}>
             {p.soldOut
               ? "已售罄"
-              : loadingChoice
-                ? "正在核对…"
-                : "提交订单 · " + yuan(Math.round(p.price * 100) - (coupon?.amount ?? 0))}
+              : paying
+                ? "正在处理，请勿重复支付"
+                : loadingChoice || walletBusy
+                  ? "正在核对…"
+                  : "立即支付 · " + yuan(Math.round(p.price * 100) - (coupon?.amount ?? 0))}
           </View>
         </>
+      ) : error ? (
+        <View
+          className="flow-action"
+          onClick={() =>
+            void Taro.redirectTo({
+              url:
+                "/pages/checkout/index?id=" +
+                encodeURIComponent(id) +
+                (chosen ? "&worker=" + encodeURIComponent(chosen) : "") +
+                (again ? "&again=" + encodeURIComponent(again) : "")
+            })
+          }
+        >
+          {error} · 重试
+        </View>
       ) : (
-        error || "加载中…"
+        <View className="flow-skeleton" />
       )}
     </View>
   );

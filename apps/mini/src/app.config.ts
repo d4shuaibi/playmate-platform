@@ -24,6 +24,7 @@ export default defineAppConfig({
     "pages/worker-picker/index",
     "pages/workers/index",
     "pages/club/index",
+    "pages/inbox/index",
     "pages/guide/index",
     "pages/announcements/index",
     "pages/blank/index"

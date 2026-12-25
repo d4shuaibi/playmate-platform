@@ -74,7 +74,7 @@ export default function WorkerPicker() {
                 <View style={{ color: "#aca5ba", fontSize: "12px" }}>{w.workerCode}</View>
               )}
               <Text style={{ color: "#68dfb0", fontSize: "12px" }}>
-                {w.grade === "top" ? "顶级" : "普通"} · 可接单
+                {w.grade === "top" ? "顶级" : "普通"} · {w.busy || "空闲"}
               </Text>
             </View>
             <Text style={{ color: "#d7bfff" }}>{w.id === selected ? "已选" : "选择 ›"}</Text>
@@ -93,6 +93,19 @@ export default function WorkerPicker() {
               {w.rating ? "★ " + w.rating.toFixed(1) + "（" + w.reviews + " 条评价）" : "暂无评分"}
             </Text>
             <Text>已完成 {w.completed} 单</Text>
+          </View>
+          <View className="flow-links">
+            <Text>{w.average != null ? "平均等待 " + w.average + " 分钟" : "暂无等待统计"}</Text>
+            <Text
+              onClick={(e) => {
+                e.stopPropagation();
+                void Taro.navigateTo({
+                  url: "/pages/workers/index?id=" + encodeURIComponent(w.id)
+                });
+              }}
+            >
+              主页与评价 ›
+            </Text>
           </View>
           {w.bio && <View className="flow-copy">{w.bio}</View>}
         </View>

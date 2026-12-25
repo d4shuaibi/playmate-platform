@@ -1,3 +1,5 @@
+import { ServiceTimer } from "../../components/ServiceTimer";
+import { ServiceRoom } from "../../components/ServiceRoom";
 import { useVisibleRefresh } from "../../hooks/useVisibleRefresh";
 import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
 import { catalogPath } from "../../utils/catalog-label";
@@ -185,6 +187,8 @@ const WorkerOrderDetailPage = () => {
   }
   const handleConfirmDone = async () => {
     if (!detail || detail.workerStage !== "serving") return;
+    if (detail.timer?.paused || detail.timer?.request)
+      return void Taro.showToast({ title: "请先恢复计时或处理暂停申请", icon: "none" });
     if (sending) return;
     if (!photos.length || !note.trim())
       return void Taro.showToast({ title: "请上传截图并填写说明", icon: "none" });
@@ -366,6 +370,8 @@ const WorkerOrderDetailPage = () => {
           <Text className="workerOrderDetail__heroDesc">{statusInfo.description}</Text>
         </View>
 
+        <ServiceTimer key={detail.id} order={detail} worker refresh={() => loadDetail(true)} />
+        <ServiceRoom key={detail.id + detail.assignedWorkerId} order={detail} worker />
         <View className="workerOrderDetail__section">
           <View className="workerOrderDetail__sectionTitleRow">
             <Text className="workerOrderDetail__sectionIcon">✓</Text>
@@ -389,8 +395,10 @@ const WorkerOrderDetailPage = () => {
           <View className="flow-copy">
             {detail.gameId} · {detail.region} {detail.note}
           </View>
-          {stage === "pool" && (detail.waitSeconds ?? 0) >= 180 && (
-            <View className="flow-copy">老板已等待超过 3 分钟，请及时接单或拒单。</View>
+          {stage === "pool" && (detail.waitSeconds ?? 0) >= (detail.remind ?? 1) * 60 && (
+            <View className="flow-copy">
+              老板已等待超过 {detail.remind ?? 1} 分钟，请及时接单或拒单。
+            </View>
           )}
           {stage === "serving" && detail.refundStatus !== "pending" && (
             <View className="flow-card">

@@ -3,7 +3,7 @@ import { request } from "./http";
 import { apiPaths } from "./api-paths";
 import type { MiniOrder } from "./orders";
 
-export type WorkerPresenceMode = "online" | "rest";
+export type WorkerPresenceMode = "online" | "rest" | "away";
 
 export type WorkerOrderBucket = "processing" | "completed" | "all";
 

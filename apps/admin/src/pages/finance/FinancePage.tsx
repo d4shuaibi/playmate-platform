@@ -27,6 +27,7 @@ type Line = {
   state: string;
 };
 type Payout = {
+  lineCount?: number;
   id: string;
   userId: string;
   status: string;
@@ -135,7 +136,7 @@ export function FinancePage() {
   async function refresh() {
     const n = ++seq.current;
     try {
-      const answer = await api<Data>();
+      const answer = await api<Data>("?compact=1");
       if (n === seq.current) set(answer);
     } catch (e) {
       notify(e);
@@ -325,7 +326,7 @@ export function FinancePage() {
                   )
                 },
                 { title: "申请日期", render: (_, r) => localDay(r.createdAt) },
-                { title: "订单", render: (_, r) => r.lines.length + " 笔" },
+                { title: "订单", render: (_, r) => (r.lineCount ?? r.lines.length) + " 笔" },
                 { title: "申请金额", render: (_, r) => <b>{money(r.amount)}</b> },
                 { title: "发放排期", render: (_, r) => r.scheduledDay || "—" },
                 {
@@ -342,7 +343,15 @@ export function FinancePage() {
                   render: (_, r) => (
                     <Button
                       onClick={() => {
-                        select(r);
+                        if (r.lineCount == null) select(r);
+                        else {
+                          const n = ++seq.current;
+                          void api<Line[]>("/requests/" + encodeURIComponent(r.id) + "/lines")
+                            .then((lines) => {
+                              if (n === seq.current) select({ ...r, lines });
+                            })
+                            .catch(notify);
+                        }
                         note("");
                         upload(undefined);
                       }}

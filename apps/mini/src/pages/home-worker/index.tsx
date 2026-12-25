@@ -1,3 +1,4 @@
+import { InboxBadge } from "../../components/InboxBadge";
 import { useVisibleRefresh } from "../../hooks/useVisibleRefresh";
 import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
 import { orderTitle } from "../../utils/catalog-label";
@@ -29,11 +30,13 @@ type PendingCardModel = {
 /** 待接单卡片映射 */
 const mapPendingCard = (order: MiniOrder): PendingCardModel => ({
   id: order.id,
-  title: orderTitle(order),
+  title: (order.nudgedAt ? "[已催单] " : "") + orderTitle(order),
   difficulty: order.packageTag || "常规",
-  requirement: order.deliveries[0]?.text ?? order.serviceTitle,
+  requirement: order.appointment
+    ? "预约 " + new Date(order.appointment).toLocaleString()
+    : (order.deliveries[0]?.text ?? order.serviceTitle),
   remainTimeText:
-    (order.waitSeconds ?? 0) >= 180
+    (order.waitSeconds ?? 0) >= (order.remind ?? 1) * 60
       ? "已等待 " + Math.floor((order.waitSeconds ?? 0) / 60) + " 分钟，请尽快处理"
       : `下单 ${order.createdAt}`,
   amountText: `¥${order.amount.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -80,7 +83,8 @@ const WorkerHomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
       const res = await patchWorkerPresence(mode);
       setPresence(res.mode);
       void Taro.showToast({
-        title: res.mode === "online" ? "已切换为在线" : "已切换为休整",
+        title:
+          res.mode === "away" ? "已暂离" : res.mode === "online" ? "已切换为在线" : "已切换为休整",
         icon: "none"
       });
     } catch (error: unknown) {
@@ -123,7 +127,7 @@ const WorkerHomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
         >
           <View className="workerCommand__onlineDot" />
           <Text className="workerCommand__onlineText">
-            {presence === "online" ? "在线" : "休整"}
+            {presence === "away" ? "暂离" : presence === "online" ? "在线" : "休整"}
           </Text>
         </View>
       </View>
@@ -134,7 +138,14 @@ const WorkerHomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
             <View>
               <Text className="workerCommand__heroTitle">调整状态</Text>
             </View>
+            <InboxBadge worker />
             <View className="workerCommand__statusActions">
+              <View
+                className="workerCommand__statusBtn"
+                onClick={() => void handleStatusActionClick("away")}
+              >
+                暂离
+              </View>
               <View
                 className={`workerCommand__statusBtn ${presence === "rest" ? "workerCommand__statusBtn--online" : ""}`}
                 onClick={() => void handleStatusActionClick("rest")}
@@ -197,7 +208,7 @@ const WorkerHomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
             <View className="workerCommand__sectionLeft">
               <Text className="workerCommand__sectionTitle">待确认派单</Text>
               <Text className="workerCommand__sectionCount">
-                {!loading ? `${pendingOrders.length} Active` : "…"}
+                {!loading ? `${pendingOrders.length} 单` : "…"}
               </Text>
             </View>
             <View

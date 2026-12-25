@@ -4,6 +4,7 @@ import {
   Post,
   Req,
   Res,
+  Query,
   Param,
   Body,
   UseGuards,
@@ -59,9 +60,20 @@ export class FinanceController {
   ) {}
   @Get()
   @Header("Cache-Control", "private, no-store")
-  async list(@Req() req: Staff) {
+  async list(@Req() req: Staff, @Query("compact") compact?: string) {
     staff(req);
-    return ok(await this.service.list());
+    return ok(await this.service.list(compact === "1"));
+  }
+  @Get("requests/:id/lines")
+  @Header("Cache-Control", "private, no-store")
+  async lines(@Req() req: Staff, @Param("id") id: string) {
+    staff(req);
+    const row = await this.prisma.workerWithdrawal.findUnique({
+      where: { id },
+      select: { lines: true }
+    });
+    if (!row) throw new NotFoundException("申请不存在");
+    return ok(row.lines);
   }
   @Get("workers/:id")
   @Header("Cache-Control", "private, no-store")

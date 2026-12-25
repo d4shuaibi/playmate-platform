@@ -110,7 +110,9 @@ test("自选打手仅在付款后派单，未选或失效交客服", async (t) =
   );
   assert.deepEqual(Object.keys((await list())[0]).sort(), [
     "avatarUrl",
+    "average",
     "bio",
+    "busy",
     "completed",
     "grade",
     "id",
@@ -123,6 +125,14 @@ test("自选打手仅在付款后派单，未选或失效交客服", async (t) =
   assert.equal(first.workerCode, profile.workerCode);
   assert.equal(first.avatarUrl, avatar);
   assert.equal(first.rating, null);
+  assert.equal(first.busy, "");
+  assert.equal(first.average, null);
+  const { conversation, timing } = require("../dist/modules/order/service-center");
+  assert.throws(() => timing({ remind: 4, staff: 2, replace: 5 }));
+  assert.equal(
+    (await orders.createMiniOrder(buyer, { ...input, appointment: "not-a-time" })).code,
+    400
+  );
   assert.equal(first.bio, "擅长航天");
   assert.match((await list())[1].name, /认证打手/);
   assert.equal((await create(buyer.toUpperCase())).code, 400);
@@ -142,6 +152,11 @@ test("自选打手仅在付款后派单，未选或失效交客服", async (t) =
       .assignedWorkerId,
     b
   );
+  assert.equal((await conversation(db, held.id, buyer, "准备上号"))[0].mine, true);
+  assert.equal((await conversation(db, held.id, b))[0].mine, false);
+  await assert.rejects(() => conversation(db, held.id, a));
+  assert.equal((await list()).find((w) => w.id === b).busy, "待接单");
+  await db.serviceNote.deleteMany({ where: { orderId: held.id } });
   await change({ presenceMode: "online" });
   await svc.updateWorkerDetails(b, { productIds: [] });
   assert.equal((await state(held.id)).needsChoice, true);

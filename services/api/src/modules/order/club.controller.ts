@@ -1,3 +1,6 @@
+import { qualityStats } from "./ops";
+import { AuthTokenService } from "../auth/auth-token.service";
+import { settings, timing, conversation, activity } from "./service-center";
 import {
   Body,
   Controller,
@@ -64,11 +67,295 @@ async function reply(db: PrismaService, author: string, staff: boolean, b: Input
       }
     });
     if (!result.count) throw new ConflictException("工单已关闭或不可访问");
+    if (staff) {
+      const ticket = await tx.serviceTicket.findUniqueOrThrow({ where: { id } });
+      await tx.opsEvent.create({
+        data: {
+          userId: ticket.userId,
+          side: "user",
+          category: "ticket",
+          title: "客服已回复 · " + ticket.subject,
+          target: ticket.orderId
+        }
+      });
+    }
     await tx.ticketMessage.create({ data: { author, staff, ticketId: id, text: message } });
   });
   return ok(true);
 }
 
+async function roster(db: PrismaService, uid: string, q: Input) {
+  const mode = clean(q.mode),
+    keyword = clean(q.keyword).slice(0, 40),
+    id = clean(q.id);
+  const offset = page(q.offset);
+  const fav = !uid
+    ? []
+    : await db.clubFavorite.findMany({
+        where: { userId: uid, kind: "worker" },
+        select: { target: true }
+      });
+  const ids = fav.map((f) => f.target);
+  const recent =
+    mode === "recent" && uid
+      ? await db.bizOrder.groupBy({
+          by: ["assignedWorkerId"],
+          where: {
+            userId: uid,
+            status: "done",
+            refundStatus: { in: ["none", "rejected"] },
+            assignedWorkerId: { not: null }
+          },
+          _max: { completedAt: true },
+          orderBy: { _max: { completedAt: "desc" } },
+          skip: offset,
+          take: 20
+        })
+      : [];
+  const recentIds = recent.map((w) => w.assignedWorkerId!);
+  const rows = await db.workerAccount.findMany({
+    where: {
+      ...(clean(q.map) ? { publicProfile: { maps: { contains: clean(q.map).slice(0, 40) } } } : {}),
+      ...(clean(q.service) || clean(q.platform)
+        ? {
+            services: {
+              some: {
+                ...(["pc", "mobile"].includes(clean(q.platform))
+                  ? { gamePlatform: clean(q.platform) as "pc" | "mobile" }
+                  : {}),
+                product: {
+                  name: { contains: clean(q.service).slice(0, 40) },
+                  status: "enabled",
+                  category: { disabled: false }
+                }
+              }
+            }
+          }
+        : {}),
+      status: "active",
+      joinStatus: "approved",
+      userId: { not: uid, ...(mode === "recent" ? { in: recentIds } : {}) },
+      id: id || (mode === "favorites" ? { in: ids } : undefined),
+      ...(mode === "online" ? { presenceMode: "online" } : {}),
+      ...(keyword
+        ? {
+            OR: [
+              { publicProfile: { workerNickname: { contains: keyword } } },
+              ...(/^DS[1-9]\d{4,8}$/i.test(keyword)
+                ? [{ publicProfile: { serial: Number(keyword.slice(2)) - 10000 } }]
+                : [])
+            ]
+          }
+        : {})
+    },
+    select: {
+      id: true,
+      userId: true,
+      grade: true,
+      presenceMode: true,
+      certifications: true,
+      acceptedJobs: true,
+      declinedJobs: true,
+      publicProfile: true,
+      services: {
+        select: {
+          gameName: true,
+          gamePlatform: true,
+          product: {
+            select: {
+              id: true,
+              name: true,
+              price: true,
+              status: true,
+              soldOut: true,
+              category: { select: { disabled: true, gameName: true, gamePlatform: true } }
+            }
+          }
+        }
+      }
+    },
+    orderBy: [{ presenceMode: "asc" }, { id: "asc" }],
+    take: 20,
+    skip: mode === "recent" ? 0 : offset
+  });
+  if (mode === "recent")
+    rows.sort((a, b) => recentIds.indexOf(a.userId) - recentIds.indexOf(b.userId));
+  const where: Prisma.BizOrderWhereInput = {
+    assignedWorkerId: { in: rows.map((w) => w.userId) },
+    status: "done",
+    refundStatus: { in: ["none", "rejected"] }
+  };
+  const stats = await db.bizOrder.groupBy({
+    by: ["assignedWorkerId"],
+    where,
+    _avg: { rating: true },
+    _count: { _all: true, rating: true }
+  });
+  const state = await activity(
+    db,
+    rows.map((w) => w.userId)
+  );
+  const metrics = id
+    ? (
+        await qualityStats(
+          db,
+          rows.map((w) => w.userId)
+        )
+      )[0]
+    : undefined;
+  const reviews = id
+    ? await db.bizOrder.findMany({
+        where: { ...where, rating: { not: null } },
+        select: { rating: true, review: true, completedAt: true, serviceTitle: true },
+        orderBy: [{ completedAt: "desc" }, { id: "desc" }],
+        take: 20,
+        skip: page(q.reviewOffset)
+      })
+    : [];
+  return ok({
+    items: rows.map((w) => {
+      const p = w.publicProfile,
+        s = stats.find((a) => a.assignedWorkerId === w.userId);
+      return {
+        id: w.id,
+        name: p?.workerNickname || "认证打手",
+        workerCode: p ? workerCode(p.serial) : "",
+        avatarUrl: p?.workerAvatar,
+        ...state(w.userId),
+        quality: metrics
+          ? {
+              recent: Number(metrics.recent),
+              good: Number(metrics.rated)
+                ? Math.round((Number(metrics.positive) * 100) / Number(metrics.rated))
+                : null,
+              repeat: Number(metrics.buyers)
+                ? Math.round((Number(metrics.repeaters) * 100) / Number(metrics.buyers))
+                : null,
+              hours: Number(metrics.hours).toFixed(1),
+              issues: Number(metrics.issues)
+            }
+          : undefined,
+        certifications: w.certifications ?? [],
+        acceptance:
+          w.acceptedJobs + w.declinedJobs
+            ? Math.round((100 * w.acceptedJobs) / (w.acceptedJobs + w.declinedJobs))
+            : null,
+        maps: p?.maps,
+        skills: p?.skills,
+        voice: p?.voice,
+        experience: p?.experience,
+        bio: p?.bio,
+        grade: w.grade,
+        away: w.presenceMode === "away",
+        online: w.presenceMode === "online",
+        album: id ? (p?.album ?? []) : [],
+        favorite: ids.includes(w.id),
+        completed: s?._count._all ?? 0,
+        rating: s?._avg.rating ?? null,
+        reviews: s?._count.rating ?? 0,
+        products: w.services
+          .filter(
+            ({ product: a, gameName, gamePlatform }) =>
+              a.status === "enabled" &&
+              !a.category.disabled &&
+              !a.soldOut &&
+              a.category.gameName === gameName &&
+              a.category.gamePlatform === gamePlatform
+          )
+          .map(({ product: a }) => ({
+            id: a.id,
+            name: a.name,
+            price: Number(a.price),
+            gameName: a.category.gameName,
+            platform: a.category.gamePlatform
+          }))
+      };
+    }),
+    reviews,
+    more: (mode === "recent" ? recent : rows).length === 20
+  });
+}
+
+@Controller("mini/public")
+export class PublicServiceController {
+  constructor(
+    private db: PrismaService,
+    private tokens: AuthTokenService
+  ) {}
+  @Get("workers") list(@Query() q: Input) {
+    return roster(this.db, "", { ...q, mode: q.mode === "online" ? "online" : "all" });
+  }
+  @Get("product") async product(
+    @Query("id") id: string,
+    @Req() req?: { headers?: { authorization?: string } }
+  ) {
+    let viewer = "";
+    const auth = req?.headers?.authorization;
+    if (auth?.startsWith("Bearer ")) {
+      try {
+        viewer = this.tokens.verifyAccessToken(auth.slice(7)).sub;
+      } catch {
+        viewer = "";
+      }
+    }
+    const p = await this.db.product.findFirst({
+      where: { id: clean(id), status: "enabled", category: { disabled: false } },
+      include: { category: true }
+    });
+    if (!p) throw new BadRequestException("商品已下架");
+    const where: Prisma.BizOrderWhereInput = {
+      productId: p.id,
+      status: "done",
+      refundStatus: { in: ["none", "rejected"] },
+      rating: { not: null }
+    };
+    const [reviews, total, good, workers] = await Promise.all([
+      this.db.bizOrder.findMany({
+        where,
+        select: { rating: true, review: true, completedAt: true },
+        orderBy: { completedAt: "desc" },
+        take: 50
+      }),
+      this.db.bizOrder.count({ where }),
+      this.db.bizOrder.count({ where: { ...where, rating: { gte: 4 } } }),
+      this.db.workerAccount.findMany({
+        where: {
+          joinStatus: "approved",
+          status: "active",
+          presenceMode: "online",
+          services: {
+            some: {
+              productId: p.id,
+              gamePlatform: p.category.gamePlatform,
+              gameName: p.category.gameName
+            }
+          }
+        },
+        select: { id: true, userId: true, publicProfile: { select: { workerNickname: true } } }
+      })
+    ]);
+    const busy = await this.db.bizOrder.findMany({
+      where: {
+        assignedWorkerId: { in: workers.map((w) => w.userId) },
+        status: { in: ["pendingTake", "serving"] },
+        refundStatus: { in: ["none", "rejected"] }
+      },
+      select: { assignedWorkerId: true }
+    });
+    const free = workers.filter(
+      (w) => w.userId !== viewer && !busy.some((b) => b.assignedWorkerId === w.userId)
+    );
+    return ok({
+      reviews,
+      total,
+      good,
+      free: free.length,
+      workers: free
+        .slice(0, 4)
+        .map((w) => ({ id: w.id, name: w.publicProfile?.workerNickname || "认证打手" }))
+    });
+  }
+}
 @Controller("mini/club")
 @UseGuards(MiniAuthGuard)
 export class ClubMiniController {
@@ -77,138 +364,7 @@ export class ClubMiniController {
     private alerts: OrderAlerts
   ) {}
   @Get("workers") async workers(@Req() r: Mini, @Query() q: Input) {
-    const uid = r.miniAuth.sub,
-      mode = clean(q.mode),
-      keyword = clean(q.keyword).slice(0, 40),
-      id = clean(q.id);
-    const offset = page(q.offset);
-    const fav = await this.db.clubFavorite.findMany({
-      where: { userId: uid, kind: "worker" },
-      select: { target: true }
-    });
-    const ids = fav.map((f) => f.target);
-    const recent =
-      mode === "recent"
-        ? await this.db.bizOrder.groupBy({
-            by: ["assignedWorkerId"],
-            where: {
-              userId: uid,
-              status: "done",
-              refundStatus: { in: ["none", "rejected"] },
-              assignedWorkerId: { not: null }
-            },
-            _max: { completedAt: true },
-            orderBy: { _max: { completedAt: "desc" } },
-            skip: offset,
-            take: 20
-          })
-        : [];
-    const recentIds = recent.map((w) => w.assignedWorkerId!);
-    const rows = await this.db.workerAccount.findMany({
-      where: {
-        status: "active",
-        joinStatus: "approved",
-        userId: { not: uid, ...(mode === "recent" ? { in: recentIds } : {}) },
-        id: id || (mode === "favorites" ? { in: ids } : undefined),
-        ...(mode === "online" ? { presenceMode: "online" } : {}),
-        ...(keyword
-          ? {
-              OR: [
-                { publicProfile: { workerNickname: { contains: keyword } } },
-                ...(/^DS[1-9]\d{4,8}$/i.test(keyword)
-                  ? [{ publicProfile: { serial: Number(keyword.slice(2)) - 10000 } }]
-                  : [])
-              ]
-            }
-          : {})
-      },
-      select: {
-        id: true,
-        userId: true,
-        grade: true,
-        presenceMode: true,
-        publicProfile: true,
-        services: {
-          select: {
-            gameName: true,
-            gamePlatform: true,
-            product: {
-              select: {
-                id: true,
-                name: true,
-                price: true,
-                status: true,
-                soldOut: true,
-                category: { select: { disabled: true, gameName: true, gamePlatform: true } }
-              }
-            }
-          }
-        }
-      },
-      orderBy: [{ presenceMode: "asc" }, { id: "asc" }],
-      take: 20,
-      skip: mode === "recent" ? 0 : offset
-    });
-    if (mode === "recent")
-      rows.sort((a, b) => recentIds.indexOf(a.userId) - recentIds.indexOf(b.userId));
-    const where: Prisma.BizOrderWhereInput = {
-      assignedWorkerId: { in: rows.map((w) => w.userId) },
-      status: "done",
-      refundStatus: { in: ["none", "rejected"] }
-    };
-    const stats = await this.db.bizOrder.groupBy({
-      by: ["assignedWorkerId"],
-      where,
-      _avg: { rating: true },
-      _count: { _all: true, rating: true }
-    });
-    const reviews = id
-      ? await this.db.bizOrder.findMany({
-          where: { ...where, rating: { not: null } },
-          select: { rating: true, review: true, completedAt: true, serviceTitle: true },
-          orderBy: [{ completedAt: "desc" }, { id: "desc" }],
-          take: 20,
-          skip: page(q.reviewOffset)
-        })
-      : [];
-    return ok({
-      items: rows.map((w) => {
-        const p = w.publicProfile,
-          s = stats.find((a) => a.assignedWorkerId === w.userId);
-        return {
-          id: w.id,
-          name: p?.workerNickname || "认证打手",
-          workerCode: p ? workerCode(p.serial) : "",
-          avatarUrl: p?.workerAvatar,
-          bio: p?.bio,
-          grade: w.grade,
-          online: w.presenceMode === "online",
-          album: id ? (p?.album ?? []) : [],
-          favorite: ids.includes(w.id),
-          completed: s?._count._all ?? 0,
-          rating: s?._avg.rating ?? null,
-          reviews: s?._count.rating ?? 0,
-          products: w.services
-            .filter(
-              ({ product: a, gameName, gamePlatform }) =>
-                a.status === "enabled" &&
-                !a.category.disabled &&
-                !a.soldOut &&
-                a.category.gameName === gameName &&
-                a.category.gamePlatform === gamePlatform
-            )
-            .map(({ product: a }) => ({
-              id: a.id,
-              name: a.name,
-              price: Number(a.price),
-              gameName: a.category.gameName,
-              platform: a.category.gamePlatform
-            }))
-        };
-      }),
-      reviews,
-      more: (mode === "recent" ? recent : rows).length === 20
-    });
+    return roster(this.db, r.miniAuth.sub, q);
   }
   @Get("products") async products(@Req() r: Mini, @Query("id") id?: string) {
     const fav = await this.db.clubFavorite.findMany({
@@ -223,7 +379,14 @@ export class ClubMiniController {
       },
       select: { id: true, name: true, price: true, imageUrl: true, soldOut: true }
     });
-    return ok(products.map((p) => ({ ...p, price: Number(p.price) })));
+    return ok(
+      products.map((p) => ({
+        ...p,
+        reduced:
+          (fav.find((f) => f.target === p.id)?.priceFen ?? 0) > Math.round(Number(p.price) * 100),
+        price: Number(p.price)
+      }))
+    );
   }
   @Post("favorite") async favorite(@Req() r: Mini, @Body() b: Input) {
     const key = { userId: r.miniAuth.sub, kind: clean(b.kind), target: clean(b.id) };
@@ -247,7 +410,21 @@ export class ClubMiniController {
             })
           : 0;
     if (!valid) throw new BadRequestException("暂不可收藏");
-    await this.db.clubFavorite.createMany({ data: [key], skipDuplicates: true });
+    await this.db.clubFavorite.createMany({
+      data: [
+        {
+          ...key,
+          priceFen:
+            key.kind === "product"
+              ? Math.round(
+                  Number((await this.db.product.findUnique({ where: { id: key.target } }))?.price) *
+                    100
+                )
+              : null
+        }
+      ],
+      skipDuplicates: true
+    });
     return ok(true);
   }
   @Get("wallet") async wallet(@Req() r: Mini) {
@@ -263,6 +440,14 @@ export class ClubMiniController {
       }),
       this.db.bizOrder.count({ where: { userId, paidAmount: { gt: 0 } } })
     ]);
+    const locked = await this.db.bizOrder.findMany({
+      where: {
+        userId,
+        status: "pendingPay",
+        id: { in: coupons.flatMap((c) => (c.orderId ? [c.orderId] : [])) }
+      },
+      select: { id: true }
+    });
     const spend = Number(m.spendFen);
     return ok({
       code: m.code,
@@ -278,6 +463,17 @@ export class ClubMiniController {
             : "普通会员",
       cfg,
       history: history.map(({ event, points, createdAt }) => ({ event, points, createdAt })),
+      past: coupons
+        .filter((c) => c.orderId || c.expiresAt <= new Date())
+        .map((c) => ({
+          label: c.label,
+          amount: c.amount,
+          state: !c.orderId
+            ? "已过期"
+            : locked.some((o) => o.id === c.orderId)
+              ? "待付款锁定"
+              : "已使用"
+        })),
       coupons: coupons.filter((c) => !c.orderId && c.expiresAt > new Date()),
       newcomer: !paid && !m.firstOrder && !coupons.some((c) => c.source === "welcome"),
       claimable: !coupons.some((c) => c.source === "campaign:" + cfg.campaign)
@@ -314,11 +510,176 @@ export class ClubMiniController {
     });
     return ok(true);
   }
+
+  @Get("home") async home(@Req() r: Mini) {
+    const userId = r.miniAuth.sub;
+    const [active, last, frequent, favorites, expiring, offers, count] = await Promise.all([
+      this.db.bizOrder.findMany({
+        where: {
+          userId,
+          OR: [
+            { status: { in: ["pendingPay", "pendingTake", "serving", "pendingDone"] } },
+            { refundStatus: "pending" }
+          ]
+        },
+        orderBy: { updatedAt: "desc" },
+        select: { id: true, serviceTitle: true, status: true, refundStatus: true },
+        take: 3
+      }),
+      this.db.bizOrder.findFirst({
+        where: {
+          userId,
+          status: "done",
+          refundStatus: { in: ["none", "rejected"] },
+          assignedWorkerId: { not: null }
+        },
+        orderBy: { completedAt: "desc" },
+        select: { id: true, workerName: true, assignedWorkerId: true, productId: true }
+      }),
+      this.db.bizOrder.groupBy({
+        by: ["productId"],
+        where: {
+          userId,
+          status: "done",
+          refundStatus: { in: ["none", "rejected"] },
+          productId: { not: null }
+        },
+        _count: { productId: true },
+        orderBy: { _count: { productId: "desc" } },
+        take: 3
+      }),
+      this.db.clubFavorite.findMany({ where: { userId } }),
+      this.db.clubCoupon.count({
+        where: {
+          userId,
+          orderId: null,
+          expiresAt: { gt: new Date(), lt: new Date(Date.now() + 259200000) }
+        }
+      }),
+      config(this.db),
+      this.db.clubCoupon.count({ where: { userId } })
+    ]);
+    const [products, online, partner] = await Promise.all([
+      this.db.product.findMany({
+        where: {
+          id: {
+            in: [
+              ...frequent.map((f) => f.productId!),
+              ...favorites.filter((f) => f.kind === "product").map((f) => f.target)
+            ]
+          },
+          status: "enabled",
+          category: { disabled: false },
+          soldOut: false
+        },
+        select: { id: true, name: true, price: true }
+      }),
+      this.db.workerAccount.count({
+        where: {
+          id: { in: favorites.filter((f) => f.kind === "worker").map((f) => f.target) },
+          status: "active",
+          joinStatus: "approved",
+          presenceMode: "online"
+        }
+      }),
+      last
+        ? this.db.workerAccount.findFirst({
+            where: { userId: last.assignedWorkerId!, status: "active", joinStatus: "approved" },
+            select: { id: true, presenceMode: true }
+          })
+        : null
+    ]);
+    return ok({
+      active,
+      online,
+      expiring,
+      welfare: offers.enabled || count > 0,
+      partner:
+        last && partner
+          ? {
+              id: partner.id,
+              name: last.workerName,
+              online: partner.presenceMode === "online",
+              productId: last.productId,
+              order: last.id
+            }
+          : null,
+      frequent: products.filter((p) => frequent.some((f) => f.productId === p.id)),
+      deals: products.filter((p) =>
+        favorites.some(
+          (f) =>
+            f.kind === "product" &&
+            f.target === p.id &&
+            (f.priceFen ?? 0) > Math.round(Number(p.price) * 100)
+        )
+      ).length
+    });
+  }
+  @Get("returned") async returned(@Req() r: Mini, @Query("id") id: string) {
+    const order = await this.db.bizOrder.findFirst({
+      where: { id: clean(id), userId: r.miniAuth.sub, refundStatus: "approved" }
+    });
+    if (!order?.couponId) return ok("");
+    const c = await this.db.clubCoupon.findUnique({ where: { id: order.couponId } });
+    return ok(
+      !c || c.orderId === order.id
+        ? "未返还，请核对券有效期"
+        : c.orderId
+          ? "已返还并再次使用"
+          : c.expiresAt <= new Date()
+            ? "优惠券已过期"
+            : "已返还至会员与福利"
+    );
+  }
+  @Get("timing") async policy() {
+    return ok(await settings(this.db));
+  }
+  @Get("notes") async notes(@Req() r: Mini, @Query("id") id: string) {
+    return ok(await conversation(this.db, clean(id), r.miniAuth.sub));
+  }
+  @Post("notes") async send(@Req() r: Mini, @Body() b: Input) {
+    return ok(await conversation(this.db, clean(b.id), r.miniAuth.sub, text(b.text)));
+  }
+  @Post("urge") async urge(@Req() r: Mini, @Body() b: Input) {
+    const now = new Date(),
+      limit = new Date(now.getTime() - 60000);
+    const result = await this.db.bizOrder.updateMany({
+      where: {
+        id: clean(b.id),
+        userId: r.miniAuth.sub,
+        status: "pendingTake",
+        needsChoice: false,
+        refundStatus: { in: ["none", "rejected"] },
+        OR: [{ nudgedAt: null }, { nudgedAt: { lt: limit } }]
+      },
+      data: { nudgedAt: now }
+    });
+    if (!result.count) throw new ConflictException("请间隔一分钟再催单，或刷新订单状态");
+    return ok(true);
+  }
+  @Get("partner") async partner(@Req() r: Mini, @Query("id") id: string) {
+    const row = await this.db.bizOrder.findFirst({
+      where: { id: clean(id), userId: r.miniAuth.sub }
+    });
+    if (!row?.assignedWorkerId) return ok(null);
+    const w = await this.db.workerAccount.findFirst({
+      where: { userId: row.assignedWorkerId, status: "active", joinStatus: "approved" },
+      select: { id: true }
+    });
+    return ok(w?.id ?? null);
+  }
   @Get("alerts") alert() {
     return ok(this.alerts.template());
   }
   @Post("alerts") async subscribe(@Req() r: Mini, @Body() b: Input) {
-    return ok(await this.alerts.register(r.miniAuth.sub, clean(b.id), clean(b.templateId)));
+    return ok(
+      await this.alerts.register(
+        r.miniAuth.sub,
+        clean(b.id),
+        clean(b.templateId),
+        clean(b.milestone) || "next"
+      )
+    );
   }
 }
 
@@ -334,6 +695,31 @@ export class ClubAdminController {
     @Body() b: Input
   ) {
     return reply(this.db, r.adminAuth.sub, true, b);
+  }
+
+  @Get("timing") @RequireAdminPermissions("order.write") async policy() {
+    return ok(await settings(this.db));
+  }
+  @Post("timing") @RequireAdminPermissions("order.write") async configure(
+    @Req() r: Staff,
+    @Body() b: Input
+  ) {
+    const data = { operator: r.adminAuth.sub, rules: timing(b) };
+    await this.db.clubConfig.upsert({
+      where: { id: "dispatch" },
+      create: { id: "dispatch", ...data },
+      update: data
+    });
+    return ok(data.rules);
+  }
+  @Get("notes") @RequireAdminPermissions("order.read") async messages(@Query("id") id: string) {
+    return ok(
+      await this.db.serviceNote.findMany({
+        where: { orderId: clean(id) },
+        take: 200,
+        orderBy: { createdAt: "desc" }
+      })
+    );
   }
   @Get("config") @RequireAdminPermissions("order.write") async read() {
     return ok(await config(this.db));

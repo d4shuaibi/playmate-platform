@@ -484,6 +484,12 @@ function normalizeSpecs(input?: Record<string, string>) {
     "服务地图",
     "服务人数",
     "预计时长",
+    "计时分钟",
+    "掉线处理",
+    "暂停规则",
+    "超时处理",
+    "装备损失",
+    "老板失误处理",
     "保底目标",
     "物资归属",
     "保底未达处理",
@@ -494,6 +500,12 @@ function normalizeSpecs(input?: Record<string, string>) {
     const value = input[key] ?? "";
     if (typeof value !== "string" || value.length > 300)
       throw new BadRequestException(key + "限300字");
+    if (
+      key === "计时分钟" &&
+      value.trim() &&
+      (!/^[1-9]\d{0,3}$/.test(value.trim()) || Number(value) > 1440)
+    )
+      throw new BadRequestException("计时分钟应为1到1440的整数，任务单请留空");
     if (value.trim()) specs[key] = value.trim();
   }
   return specs;

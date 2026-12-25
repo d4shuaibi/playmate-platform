@@ -74,6 +74,21 @@ export type Order = {
   refundStatus: RefundStatus;
   /** 接单打手用户 ID（JWT sub）；空串表示未分配 */
   preferredWorkerName?: string;
+  remind?: number;
+  timer?: {
+    duration: number;
+    elapsed: number;
+    pause: number;
+    paused: boolean;
+    request: string | null;
+    reason: string | null;
+    running: boolean;
+    at: number;
+  };
+  complaintConfirmed?: boolean | null;
+  specSnapshot?: unknown;
+  appointment?: string;
+  nudgedAt?: string;
   assignedWorkerId: string;
   /** 打手接单时间展示文案；未接单为空串 */
   assignedAt: string;

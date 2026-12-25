@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 
-export type WorkerPresenceMode = "online" | "rest";
+export type WorkerPresenceMode = "online" | "rest" | "away";
 
 @Injectable()
 export class WorkerPresenceService {

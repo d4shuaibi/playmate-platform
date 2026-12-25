@@ -1,3 +1,5 @@
+import { clock, notify } from "./ops";
+import { settings, activity } from "./service-center";
 import { reserve, release, settleClub, reverseClub } from "./club";
 import { FilesService } from "../files/files.service";
 import { workerCode } from "../worker/public-profile";
@@ -208,6 +210,11 @@ const mapRowToOrder = (row: BizOrder & { user?: CreatorUser }): Order => {
     id: row.id,
     gameId: row.gameId,
     region: row.region,
+    timer: clock(row),
+    complaintConfirmed: row.complaintConfirmed,
+    specSnapshot: row.specSnapshot,
+    appointment: row.appointment?.toISOString(),
+    nudgedAt: row.nudgedAt?.toISOString(),
     note: row.note,
     rules: row.rules,
     workerName: row.workerName,
@@ -269,7 +276,20 @@ const deriveWorkerStage = (order: Order): WorkerOrderStage => {
   return "done";
 };
 
-const incomeSumForWorkerOnDay = (orders: Order[], workerId: string, dayPrefix: string): number => {
+const incomeSumForWorkerOnDay = (
+  orders: Pick<
+    Order,
+    | "status"
+    | "assignedWorkerId"
+    | "completedAt"
+    | "refundStatus"
+    | "paidAmount"
+    | "workerFeePct"
+    | "discountFen"
+  >[],
+  workerId: string,
+  dayPrefix: string
+): number => {
   let sum = 0;
   for (const o of orders) {
     if (o.assignedWorkerId !== workerId) continue;
@@ -285,35 +305,6 @@ const incomeSumForWorkerOnDay = (orders: Order[], workerId: string, dayPrefix: s
     sum += Math.round(orderShare(o) * 100);
   }
   return sum / 100;
-};
-
-const matchesWorkerBucket = (
-  order: Order,
-  workerId: string,
-  bucket: WorkerOrderBucket
-): boolean => {
-  if (order.assignedWorkerId !== workerId) return false;
-  if (bucket === "processing") return order.status === "serving" || order.status === "pendingDone";
-  if (bucket === "completed") return order.status === "done";
-  return order.status === "serving" || order.status === "pendingDone" || order.status === "done";
-};
-
-const workerAssignedOrders = (orders: Order[], workerId: string): Order[] =>
-  orders.filter((o) => o.assignedWorkerId === workerId);
-
-const buildWorkerTabCounts = (orders: Order[], workerId: string): WorkerOrderTabCounts => {
-  const mine = workerAssignedOrders(orders, workerId);
-  let processing = 0;
-  let completed = 0;
-  for (const o of mine) {
-    if (o.status === "serving" || o.status === "pendingDone") processing += 1;
-    else if (o.status === "done") completed += 1;
-  }
-  return {
-    processing,
-    completed,
-    all: mine.filter((o) => ["serving", "pendingDone", "done"].includes(o.status)).length
-  };
 };
 
 const orderStatusesMatchingLabelKeyword = (keyword: string): BizOrderStatus[] => {
@@ -348,6 +339,7 @@ export class OrderService {
 
     const statusesFromChinese = orderStatusesMatchingLabelKeyword(keywordRaw);
 
+    const policy = await settings(this.prisma);
     const whereParts: Prisma.BizOrderWhereInput[] = [];
     if (filters.queue === "unassigned")
       whereParts.push({
@@ -362,7 +354,7 @@ export class OrderService {
       whereParts.push({
         status: "pendingTake",
         refundStatus: { not: "pending" },
-        waitSince: { lte: new Date(Date.now() - 180000) }
+        waitSince: { lte: new Date(Date.now() - policy.staff * 60000) }
       });
     if (filters.queue === "refunds") whereParts.push({ refundStatus: "pending" });
     if (filters.queue === "complaints")
@@ -385,7 +377,10 @@ export class OrderService {
       this.prisma.bizOrder.count({ where }),
       this.prisma.bizOrder.findMany({
         where,
-        orderBy: { createdAt: "desc" },
+        orderBy:
+          filters.queue === "waiting" || filters.queue === "unassigned"
+            ? [{ waitSince: "asc" }, { id: "asc" }]
+            : [{ createdAt: "desc" }, { id: "desc" }],
         skip: (page - 1) * pageSize,
         take: pageSize,
         include: { user: { select: { nickname: true, phone: true } } }
@@ -397,6 +392,7 @@ export class OrderService {
       message: "ok",
       data: {
         items: rows.map((row) => ({
+          staffAfter: policy.staff,
           ...mapRowToOrder(row),
           ...privateDetails(row),
           ...refundAdmin(row),
@@ -451,10 +447,10 @@ export class OrderService {
   /** 打手工作台：汇总 + 待接单池（pendingTake 且已指派给本人） */
   public async getWorkerWorkbench(
     workerId: string,
-    presenceMode: "online" | "rest"
+    presenceMode: "online" | "rest" | "away"
   ): Promise<
     ApiEnvelope<{
-      presence: "online" | "rest";
+      presence: "online" | "rest" | "away";
       summary: {
         todayIncome: number;
         incomeTrendPercent: number | null;
@@ -474,18 +470,46 @@ export class OrderService {
         // 仅展示客服指派给本人、待开始执行的订单（不再有公共抢单池）
         assignedWorkerId: workerId
       },
-      orderBy: { createdAt: "desc" }
+      orderBy: [{ nudgedAt: "desc" }, { waitSince: "asc" }]
     });
-    const pendingPool = pendingPoolRows.map(mapRowToOrder);
+    const policy = await settings(this.prisma);
+    const pendingPool = pendingPoolRows.map((row) => ({
+      ...mapRowToOrder(row),
+      remind: policy.remind
+    }));
 
-    const workerOrdersFull = await this.prisma.bizOrder.findMany({
-      where: { assignedWorkerId: workerId },
-      orderBy: { createdAt: "desc" }
-    });
-    const workerMapped = workerOrdersFull.map(mapRowToOrder);
-
-    const today = chinaDay(Date.now());
-    const yesterday = chinaDay(Date.now() - 86400000);
+    const today = chinaDay(Date.now()),
+      yesterday = chinaDay(Date.now() - 86400000);
+    const [summaryRows, recent] = await Promise.all([
+      this.prisma.bizOrder.groupBy({
+        by: ["status"],
+        where: { assignedWorkerId: workerId },
+        _count: { _all: true }
+      }),
+      this.prisma.bizOrder.findMany({
+        where: {
+          assignedWorkerId: workerId,
+          status: "done",
+          completedAt: { gte: new Date(yesterday + "T00:00:00+08:00").toISOString() }
+        },
+        select: {
+          assignedWorkerId: true,
+          status: true,
+          completedAt: true,
+          refundStatus: true,
+          paidAmount: true,
+          workerFeePct: true,
+          discountFen: true
+        }
+      })
+    ]);
+    const totalFor = (status: BizOrderStatus) =>
+      summaryRows.find((x) => x.status === status)?._count._all ?? 0;
+    const workerMapped = recent.map((r) => ({
+      ...r,
+      assignedWorkerId: workerId,
+      paidAmount: Number(r.paidAmount)
+    }));
     const todayIncome = incomeSumForWorkerOnDay(workerMapped, workerId, today);
     const yesterdayIncome = incomeSumForWorkerOnDay(workerMapped, workerId, yesterday);
 
@@ -496,19 +520,14 @@ export class OrderService {
         Math.round(((todayIncome - yesterdayIncome) / yesterdayIncome) * 1000) / 10;
     }
 
-    const mineDone = workerMapped.filter((o) => o.status === "done");
-    const mineCancelled = workerMapped.filter((o) => o.status === "cancelled");
-    const denom = mineDone.length + mineCancelled.length;
-    const successRatePercent =
-      denom === 0 ? 100 : Math.round((mineDone.length / denom) * 1000) / 10;
-
-    const completedOrdersToday = mineDone.filter(
+    const done = totalFor("done"),
+      denom = done + totalFor("cancelled");
+    const successRatePercent = denom ? Math.round((done / denom) * 1000) / 10 : 0;
+    const completedOrdersToday = workerMapped.filter(
       (o) => o.completedAt && chinaDay(Date.parse(o.completedAt)) === today
     ).length;
 
-    const myProcessingCount = workerMapped.filter(
-      (o) => o.status === "serving" || o.status === "pendingDone"
-    ).length;
+    const myProcessingCount = totalFor("serving") + totalFor("pendingDone");
 
     return {
       code: 0,
@@ -537,25 +556,34 @@ export class OrderService {
     const pageSize = Math.max(1, Math.min(100, Math.floor(filters.pageSize ?? 20)));
     const page = Math.max(1, Math.floor(filters.page ?? 1));
 
-    const workerRows = await this.prisma.bizOrder.findMany({
-      where: { assignedWorkerId: workerId },
-      orderBy: { createdAt: "desc" }
+    const processing: BizOrderStatus[] = ["serving", "pendingDone"];
+    const all: BizOrderStatus[] = [...processing, "done"];
+    const query = this.prisma.bizOrder.groupBy({
+      by: ["status"],
+      where: { assignedWorkerId: workerId, status: { in: all } },
+      _count: { _all: true }
     });
-    const allMine = workerRows.map(mapRowToOrder);
-    const filtered = allMine.filter((item) => matchesWorkerBucket(item, workerId, bucket));
-    const counts = buildWorkerTabCounts(allMine, workerId);
-
-    const start = (page - 1) * pageSize;
-    const items = filtered.slice(start, start + pageSize);
-
+    const [groups, rows] = await this.prisma.$transaction([
+      query,
+      this.prisma.bizOrder.findMany({
+        where: {
+          assignedWorkerId: workerId,
+          status: { in: bucket === "all" ? all : bucket === "processing" ? processing : ["done"] }
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * pageSize,
+        take: pageSize
+      })
+    ]);
+    const counts = { all: 0, processing: 0, completed: 0 };
+    for (const g of groups) {
+      counts.all += g._count._all;
+      counts[g.status === "done" ? "completed" : "processing"] += g._count._all;
+    }
     return {
       code: 0,
       message: "ok",
-      data: {
-        items,
-        total: filtered.length,
-        counts
-      }
+      data: { items: rows.map(mapRowToOrder), total: counts[bucket], counts }
     };
   }
 
@@ -575,7 +603,11 @@ export class OrderService {
     return {
       code: 0,
       message: "ok",
-      data: { ...found, workerStage: deriveWorkerStage(found) }
+      data: {
+        ...found,
+        remind: (await settings(this.prisma)).remind,
+        workerStage: deriveWorkerStage(found)
+      }
     };
   }
 
@@ -634,6 +666,8 @@ export class OrderService {
       return { code: 400, message: "订单不在服务中", data: null };
     }
 
+    if (row.pausedAt || row.pauseBy)
+      return { code: 409, message: "请先恢复计时或处理暂停申请", data: null };
     const deliveryNote = clean(input?.note),
       images = input?.images;
     if (
@@ -790,7 +824,7 @@ export class OrderService {
       row.userId !== userId ||
       row.status !== "pendingTake" ||
       row.updatedAt.toISOString() !== input?.revision ||
-      (!row.needsChoice && waitSeconds(row) < 300)
+      (!row.needsChoice && waitSeconds(row) < (await settings(this.prisma)).replace * 60)
     )
       return { code: 409, message: "订单状态已变化或未到重选时间，请刷新", data: null };
     const manual = input.mode === "manual";
@@ -943,6 +977,10 @@ ORDER BY w.id LIMIT 21`;
       _count: { _all: true, rating: true },
       _avg: { rating: true }
     });
+    const state = await activity(
+      this.prisma,
+      page.map((w) => w.userId)
+    );
     const byWorker = new Map(stats.map((s) => [s.assignedWorkerId, s]));
     return {
       code: 0,
@@ -956,6 +994,7 @@ ORDER BY w.id LIMIT 21`;
             grade,
             avatarUrl,
             bio,
+            ...state(userId),
             workerCode: serial ? workerCode(serial) : "",
             completed: s?._count._all ?? 0,
             rating: s?._avg.rating ?? null,
@@ -1009,7 +1048,15 @@ ORDER BY w.id LIMIT 21`;
 
     if (input.quantity !== undefined && input.quantity !== 1)
       return { code: 400, message: "每次只能购买一份服务", data: null };
+    const appointment = input.appointment ? new Date(clean(input.appointment)) : null;
     const couponId = clean(input.couponId);
+    if (
+      appointment &&
+      (!Number.isFinite(appointment.getTime()) ||
+        appointment.getTime() < Date.now() + 300000 ||
+        appointment.getTime() > Date.now() + 30 * 86400000)
+    )
+      return { code: 400, message: "预约时间须在5分钟至30天内", data: null };
     const choice = clean(input.preferredWorkerId);
     if (
       input.preferredWorkerId != null &&
@@ -1036,6 +1083,7 @@ ORDER BY w.id LIMIT 21`;
         old.gameId !== gameId ||
         old.region !== region ||
         old.note !== note ||
+        old.appointment?.getTime() !== appointment?.getTime() ||
         (old.status === "pendingPay" &&
           old.allowReplacement !== (!choice || input.allowReplacement === true)) ||
         (old.preferredWorkerId ?? "") !== choice ||
@@ -1099,8 +1147,11 @@ ORDER BY w.id LIMIT 21`;
         preferredWorkerName: selected?.name,
         gameId,
         region,
+        appointment,
         note,
         rules: product.rules,
+        specSnapshot: product.serviceSpecs ?? {},
+        durationMin: Number(product.serviceSpecs?.["计时分钟"] || 0),
         orderNo: createOrderNo(),
         status: BizOrderStatus.pendingPay,
         packageTag,
@@ -1335,6 +1386,7 @@ ORDER BY w.id LIMIT 21`;
       });
       if (!result.count) throw new ConflictException("退款状态已变更");
       await reverseClub(db, order);
+      await notify(db, order, "退款已完成", "refund");
     });
   }
 
@@ -1381,6 +1433,7 @@ ORDER BY w.id LIMIT 21`;
         data: { refundStatus: "rejected", buyerReadState: null }
       });
       if (!change.count) throw new ConflictException("退款状态已变更");
+      await notify(db, row, "退款申请已驳回", "refund");
       return change;
     });
     if (!rejected.count) return { code: 409, message: "已发起退款，不能驳回", data: null };
@@ -1432,7 +1485,8 @@ ORDER BY w.id LIMIT 21`;
         | "allowReplacement"
       >
     >,
-    evidence?: Prisma.OrderEvidenceCreateManyInput[]
+    evidence?: Prisma.OrderEvidenceCreateManyInput[],
+    declined = false
   ): Promise<BizOrder> {
     if (row.refundStatus === "pending" || row.refundStatus === "approved")
       throw new ConflictException("退款处理中或已退款");
@@ -1460,7 +1514,17 @@ ORDER BY w.id LIMIT 21`;
       if (data.refundStatus === "pending" && row.status === "done" && workerId)
         await changeRefund(db, workerId, row.id, "held");
       const patch = {
+        ...(data.assignedWorkerId !== undefined ? { nudgedAt: null } : {}),
         ...snapshot,
+        ...(row.status === "serving" && data.status === "pendingTake"
+          ? {
+              carriedMs: Math.min(2147483647, clock(row).elapsed),
+              pausedMs: 0,
+              pausedAt: null,
+              pauseBy: null,
+              pauseReason: null
+            }
+          : {}),
         ...data,
         updatedAt: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1))
       };
@@ -1475,6 +1539,36 @@ ORDER BY w.id LIMIT 21`;
         data: patch
       });
       if (count !== 1) throw new ConflictException("订单已变更，请刷新");
+      if (
+        row.status === "pendingTake" &&
+        row.assignedWorkerId &&
+        (declined || data.status === "serving")
+      )
+        await db.workerAccount.update({
+          where: { userId: row.assignedWorkerId },
+          data: declined ? { declinedJobs: { increment: 1 } } : { acceptedJobs: { increment: 1 } }
+        });
+      const changed = { ...row, ...patch };
+      if (data.refundStatus === "pending") await notify(db, changed, "退款申请已提交", "refund");
+      else if (
+        data.status ||
+        data.assignedWorkerId !== undefined ||
+        data.disputeReason ||
+        data.disputeResult
+      )
+        await notify(
+          db,
+          changed,
+          data.disputeResult
+            ? "异议已处理"
+            : data.disputeReason
+              ? "已提交验收异议"
+              : changed.status === "pendingTake"
+                ? changed.assignedWorkerId
+                  ? "订单已派单"
+                  : "等待重新派单"
+                : STATUS_LABEL_MAP[changed.status]
+        );
       if (data.status === "cancelled" && row.couponId) await release(db, row.id);
       if (data.status === "done") await settleClub(db, { ...row, ...patch });
       if (evidence) await db.orderEvidence.createMany({ data: evidence });
@@ -1494,14 +1588,19 @@ ORDER BY w.id LIMIT 21`;
       text.length > 200
     )
       return { code: 400, message: "请检查派单状态及拒单原因", data: null };
-    await this.transition(row, {
-      assignedWorkerId: null,
-      needsChoice: !row.allowReplacement,
-      buyerReadState: null,
-      workerName: "",
-      assignedAt: "",
-      dispatchLog: logDispatch(row, workerId + " 拒单 " + text)
-    });
+    await this.transition(
+      row,
+      {
+        assignedWorkerId: null,
+        needsChoice: !row.allowReplacement,
+        buyerReadState: null,
+        workerName: "",
+        assignedAt: "",
+        dispatchLog: logDispatch(row, workerId + " 拒单 " + text)
+      },
+      undefined,
+      true
+    );
     return { code: 0, message: "ok", data: { success: true } };
   }
   public async feedback(userId: string, id: string, body: Record<string, unknown>) {
@@ -1532,9 +1631,25 @@ ORDER BY w.id LIMIT 21`;
     const resolution = clean(result);
     if (!resolution || resolution.length > 500)
       return { code: 400, message: "请填写处理结果", data: null };
-    const changed = await this.prisma.bizOrder.updateMany({
-      where: { id, complaint: { not: null }, resolution: null },
-      data: { resolution }
+    const changed = await this.prisma.$transaction(async (db) => {
+      const result = await db.bizOrder.updateMany({
+        where: { id, complaint: { not: null }, resolution: null },
+        data: { resolution }
+      });
+      if (result.count) {
+        const row = await db.bizOrder.findUniqueOrThrow({ where: { id } });
+        if (row.userId)
+          await db.opsEvent.create({
+            data: {
+              side: "user",
+              category: "order",
+              userId: row.userId,
+              title: "投诉已有处理结果",
+              target: id
+            }
+          });
+      }
+      return result;
     });
     if (!changed.count) return { code: 409, message: "没有待处理投诉", data: null };
     return this.getOrder(id);
@@ -1754,7 +1869,7 @@ ORDER BY w.id LIMIT 21`;
         return true;
       }
       if (row.status !== "pendingPay") return false;
-      await db.bizOrder.update({
+      const paid = await db.bizOrder.update({
         where: { id },
         data: {
           status: "pendingTake",
@@ -1766,6 +1881,7 @@ ORDER BY w.id LIMIT 21`;
           wxTransactionId: tx
         }
       });
+      await notify(db, paid, paid.assignedWorkerId ? "支付完成，已派单" : "支付完成，等待安排");
       return true;
     });
   }
@@ -1854,9 +1970,32 @@ ORDER BY w.id LIMIT 21`;
   }
 
   /** 分配给指定打手的订单（用于收益结算聚合） */
-  public async findOrdersAssignedToWorker(workerId: string): Promise<Order[]> {
+  public async findOrdersAssignedToWorker(
+    workerId: string,
+    month?: string,
+    id?: string,
+    onlySettled = false
+  ): Promise<Order[]> {
+    const start =
+      month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)
+        ? new Date(month + "-01T00:00:00+08:00")
+        : undefined;
+    const end = start ? new Date(+start + 63 * 86400000) : undefined;
     const rows = await this.prisma.bizOrder.findMany({
-      where: { assignedWorkerId: workerId },
+      where: {
+        id,
+        assignedWorkerId: workerId,
+        refundStatus: { in: ["none", "rejected"] },
+        OR: [
+          {
+            status: "done",
+            ...(start ? { completedAt: { gte: start.toISOString(), lt: end!.toISOString() } } : {})
+          },
+          ...(onlySettled
+            ? []
+            : [{ status: { in: [BizOrderStatus.pendingDone, BizOrderStatus.serving] } }])
+        ]
+      },
       orderBy: { createdAt: "desc" }
     });
     return rows.map(mapRowToOrder);

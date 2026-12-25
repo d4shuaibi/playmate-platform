@@ -247,6 +247,10 @@ export const OrderManagementPage = () => {
       render: (_, row) => (
         <div>
           <p className="text-sm font-medium">{row.serviceTitle}</p>
+          {row.appointment && <Tag>预约 {new Date(row.appointment).toLocaleString()}</Tag>}
+          {row.status === "pendingTake" && row.nudgedAt && row.refundStatus !== "pending" && (
+            <Tag color="red">老板催单 {new Date(row.nudgedAt).toLocaleTimeString()}</Tag>
+          )}
           {row.gamePlatform && (
             <small>
               {row.gamePlatform === "pc" ? "端游" : "手游"} · {row.gameName} · {row.categoryName}
@@ -286,7 +290,7 @@ export const OrderManagementPage = () => {
           return <Tag color="red">验收异议</Tag>;
         if (status === "pendingTake" && row.needsChoice)
           return <Tag color="purple">待老板重选</Tag>;
-        if (status === "pendingTake" && (row.waitSeconds ?? 0) >= 180)
+        if (status === "pendingTake" && (row.waitSeconds ?? 0) >= (row.staffAfter ?? 3) * 60)
           return (
             <Tag color="orange">
               {row.assignedWorkerId ? "待接单" : "待分配"} · 已等
@@ -428,7 +432,7 @@ export const OrderManagementPage = () => {
               options={[
                 { label: "全部", value: "all" },
                 { label: "待处理验收异议", value: "disputes" },
-                { label: "等待超 3 分钟", value: "waiting" },
+                { label: "超时待介入", value: "waiting" },
                 { label: "待客服分配", value: "unassigned" },
                 { label: "退款跟进", value: "refunds" },
                 { label: "待处理投诉", value: "complaints" },
@@ -520,7 +524,11 @@ export const OrderManagementPage = () => {
                 label:
                   [w.workerNickname, w.workerCode, w.realName].filter(Boolean).join(" · ") +
                   " · " +
-                  (w.presenceMode === "online" ? "在线" : "休整") +
+                  (w.presenceMode === "away"
+                    ? "暂离"
+                    : w.presenceMode === "online"
+                      ? "在线"
+                      : "休整") +
                   " · " +
                   w.active +
                   " 单 · " +

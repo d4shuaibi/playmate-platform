@@ -117,6 +117,7 @@ test("收藏、工单、邀请与优惠结单退款闭环", async (t) => {
   assert.equal("realName" in item, false);
   assert.equal(ok(await mini.workers(buyer, { id: worker })).items[0].album.length, 1);
   const input = {
+    appointment: new Date(Date.now() + 3600000).toISOString(),
     productId: id,
     price: 100,
     gameId: "QA",
@@ -135,6 +136,17 @@ test("收藏、工单、邀请与优惠结单退款闭环", async (t) => {
   ok(await orders.cancelOrderAdmin(cancel.id));
   const order = ok(await orders.createMiniOrder(boss, input)),
     oid = order.id;
+  assert.equal(order.appointment, input.appointment);
+  const { PublicServiceController } = require("../dist/modules/order/club.controller");
+  const visitors = new PublicServiceController(db, { verifyAccessToken: () => ({ sub: worker }) });
+  assert.equal(ok(await visitors.product(id)).free, 1);
+  assert.equal(
+    ok(await visitors.product(id, { headers: { authorization: "Bearer self" } })).free,
+    0
+  );
+  const guest = ok(await visitors.list({ id: worker })).items[0];
+  assert.ok(guest && !guest.userId && !guest.phone && !guest.realName);
+  assert.equal(ok(await mini.home(buyer)).online, 1);
   assert.equal(order.amount, 90);
   assert.equal(order.discountFen, 1000);
   await assert.rejects(mini.create(inviter, { orderId: oid, subject: "问题", text: "冒用" }));
@@ -161,7 +173,14 @@ test("收藏、工单、邀请与优惠结单退款闭环", async (t) => {
   await alerts.run();
   assert.equal(calls.length, 1);
   assert.equal(calls[0].touser, boss);
+  await assert.rejects(mini.urge(inviter, { id: oid }));
+  ok(await mini.urge(buyer, { id: oid }));
+  await assert.rejects(mini.urge(buyer, { id: oid }));
+  await alerts.register(boss, oid, "mock", "pendingDone");
   ok(await orders.startWorkerOrder(worker, oid));
+  assert.equal(ok(await visitors.product(id)).free, 0);
+  await alerts.run();
+  assert.equal(calls.length, 1);
   ok(
     await orders.workerConfirmComplete(worker, oid, {
       note: "完成",
@@ -170,7 +189,12 @@ test("收藏、工单、邀请与优惠结单退款闭环", async (t) => {
       ]
     })
   );
+  await db.orderAlert.update({ where: { orderId: oid }, data: { nextAt: new Date(0) } });
+  await alerts.run();
+  assert.equal(calls.length, 2);
   ok(await orders.confirmCloseOrderMini(boss, oid));
+  assert.equal(ok(await visitors.list({ id: worker })).items[0].acceptance, 100);
+  assert.equal(ok(await mini.home(buyer)).partner.id, worker);
   const credit = await db.workerCredit.findUnique({ where: { orderId: oid } });
   assert.equal(Number(credit.gross), 10000);
   assert.equal(Number(credit.fee), 2000);
@@ -190,6 +214,7 @@ test("收藏、工单、邀请与优惠结单退款闭环", async (t) => {
   await db.bizOrder.update({ where: { id: oid }, data: { refundNo: oid } });
   await orders.finishRefund(oid, oid, randomUUID());
   await orders.finishRefund(oid, oid, randomUUID());
+  assert.match(ok(await mini.returned(buyer, oid)), /已返还/);
   assert.equal((await wallet()).points, -100);
   assert.equal((await wallet()).spend, 0);
   assert.equal((await wallet(inviter)).points, 0);

@@ -11,6 +11,8 @@ export const defaults = {
   days: 0,
   welcome: 0,
   welcomeMinimum: 0,
+  silverBonus: 0,
+  goldBonus: 0,
   pointsPerYuan: 0,
   exchangePoints: 0,
   exchangeFen: 0,
@@ -33,7 +35,10 @@ export function rules(raw: unknown) {
   cfg.enabled = r.enabled === true;
   if (
     cfg.days > 3650 ||
-    cfg.pointsPerYuan > 100 ||
+    cfg.pointsPerYuan + Math.max(cfg.silverBonus, cfg.goldBonus) > 100 ||
+    (cfg.silverBonus && !cfg.silver) ||
+    (cfg.goldBonus && !cfg.gold) ||
+    (cfg.gold && cfg.silverBonus > cfg.goldBonus) ||
     cfg.campaign.length > 32 ||
     (cfg.gold && cfg.gold <= cfg.silver)
   )
@@ -105,6 +110,15 @@ export async function action(
       expiresAt: new Date(Date.now() + 86400000 * r.days)
     }
   });
+  await db.opsEvent.create({
+    data: {
+      userId,
+      side: "user",
+      category: "coupon",
+      title: coupon.label + "已到账",
+      target: coupon.id
+    }
+  });
   if (redeem) {
     const used = await db.clubMember.updateMany({
       where: { userId, points: { gte: r.exchangePoints } },
@@ -162,12 +176,18 @@ export async function settleClub(db: Db, row: BizOrder) {
   }
   const m = await member(db, userId);
   const fen = row.paidAmount.times(100).toNumber();
-  await db.clubMember.update({ where: { userId }, data: { spendFen: { increment: fen } } });
+  const current = await db.clubMember.update({
+    where: { userId },
+    data: { spendFen: { increment: fen } }
+  });
+  const before = Number(current.spendFen) - fen;
+  const bonus =
+    r.gold && before >= r.gold ? r.goldBonus : r.silver && before >= r.silver ? r.silverBonus : 0;
   await db.bizOrder.update({
     where: { id: row.id },
     data: { clubSettledAt: new Date(), updatedAt: row.updatedAt }
   });
-  await move(db, userId, "消费", row.id, Math.floor(fen / 100) * r.pointsPerYuan);
+  await move(db, userId, "消费", row.id, Math.floor(fen / 100) * (r.pointsPerYuan + bonus));
   const first = await db.clubMember.updateMany({
     where: { userId, firstOrder: null },
     data: { firstOrder: row.id }

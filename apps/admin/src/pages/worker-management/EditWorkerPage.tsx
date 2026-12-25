@@ -17,6 +17,10 @@ import {
 type EditWorkerFormValues = {
   idNo: string;
   workerNickname: string;
+  maps?: string;
+  skills?: string;
+  voice?: string;
+  experience?: string;
   bio: string;
   albumFiles: UploadFile[];
   avatarFiles: UploadFile[];
@@ -65,6 +69,10 @@ export const EditWorkerPage = () => {
         form.setFieldsValue({
           idNo: worker.idNo ?? "",
           workerNickname: worker.workerNickname ?? "",
+          maps: worker.maps,
+          skills: worker.skills,
+          voice: worker.voice,
+          experience: worker.experience,
           bio: worker.bio ?? "",
           albumFiles: (worker.album ?? []).map((url, i) =>
             buildDoneUploadFileFromUrl({ uid: "album-" + i, url, name: "相册" + (i + 1) })
@@ -164,6 +172,10 @@ export const EditWorkerPage = () => {
         await requestUpdateWorker(accessToken, id.trim(), {
           album,
           workerNickname: values.workerNickname?.trim() || undefined,
+          maps: values.maps?.trim() ?? "",
+          skills: values.skills?.trim() ?? "",
+          voice: values.voice?.trim() ?? "",
+          experience: values.experience?.trim() ?? "",
           bio: values.bio?.trim() ?? "",
           workerAvatar,
           idNo: values.idNo.trim(),
@@ -207,6 +219,18 @@ export const EditWorkerPage = () => {
               <div className="space-y-6">
                 <Form.Item label="打手昵称（公开）" name="workerNickname">
                   <Input placeholder="2～12 字，留空保留原名" />
+                </Form.Item>
+                <Form.Item label="擅长地图" name="maps">
+                  <Input maxLength={60} />
+                </Form.Item>
+                <Form.Item label="服务特长" name="skills">
+                  <Input maxLength={60} />
+                </Form.Item>
+                <Form.Item label="语音沟通（可开麦／听指挥等）" name="voice">
+                  <Input maxLength={60} />
+                </Form.Item>
+                <Form.Item label="游戏时长及段位（自述）" name="experience">
+                  <Input maxLength={60} />
                 </Form.Item>
                 <Form.Item label="打手简介（公开）" name="bio">
                   <Input.TextArea rows={2} maxLength={100} showCount />

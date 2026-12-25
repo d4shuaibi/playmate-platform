@@ -6,6 +6,7 @@ export type Product = {
   price: number;
   platform: string;
   gameName: string;
+  reduced?: boolean;
   soldOut?: boolean;
   imageUrl?: string;
 };
@@ -15,6 +16,22 @@ export type Worker = {
   name: string;
   grade: string;
   avatarUrl: string | null;
+  quality?: {
+    recent: number;
+    good: number | null;
+    repeat: number | null;
+    hours: string;
+    issues: number;
+  };
+  certifications?: string[];
+  acceptance?: number | null;
+  busy?: string;
+  away?: boolean;
+  average?: number | null;
+  maps?: string;
+  experience?: string;
+  voice?: string;
+  skills?: string;
   online: boolean;
   favorite: boolean;
   bio: string;
@@ -34,6 +51,7 @@ export type Coupon = {
   expiresAt: string;
 };
 export type Wallet = {
+  past?: { label: string; state: string; amount: number }[];
   level: string;
   points: number;
   spend: number;
@@ -55,6 +73,8 @@ export type Wallet = {
     exchangeFen: number;
     invitePoints: number;
     inviteMinimum: number;
+    silverBonus: number;
+    goldBonus: number;
     pointsPerYuan: number;
     silver: number;
     gold: number;
@@ -78,3 +98,22 @@ export const go = (url: string) => void Taro.navigateTo({ url }).catch(warn);
 export const yuan = (n: number) => "¥" + (n / 100).toFixed(2);
 export const favorite = (kind: string, id: string, on: boolean) =>
   club<boolean>("favorite", { kind, id, on });
+
+export async function browse<T>(path: string) {
+  return (await request<T>("/api/mini/public/" + path)).data;
+}
+export function bestCoupon(cards: Coupon[], price: number) {
+  return cards
+    .filter((c) => c.minimum <= price && price > c.amount && Date.parse(c.expiresAt) > Date.now())
+    .sort((a, b) => b.amount - a.amount || Date.parse(a.expiresAt) - Date.parse(b.expiresAt))[0];
+}
+
+export type ReturnHome = {
+  active: { id: string; serviceTitle: string; status: string; refundStatus: string }[];
+  online: number;
+  deals: number;
+  expiring: number;
+  welfare: boolean;
+  partner?: { name: string; id: string; online: boolean; order: string; productId?: string };
+  frequent: Product[];
+};

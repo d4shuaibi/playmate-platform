@@ -23,6 +23,21 @@ export type OrderDeliveryItem = {
 export type Order = {
   gameId: string;
   region: string;
+  timer?: {
+    duration: number;
+    elapsed: number;
+    pause: number;
+    paused: boolean;
+    request: string | null;
+    reason: string | null;
+    running: boolean;
+    at: number;
+  };
+  complaintConfirmed?: boolean | null;
+  specSnapshot?: unknown;
+  appointment?: string;
+  nudgedAt?: string;
+  staffAfter?: number;
   note: string;
   rules?: string | null;
   workerName: string;

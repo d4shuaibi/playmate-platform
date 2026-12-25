@@ -34,6 +34,10 @@ export type Worker = {
   phone: string;
   idNo?: string;
   workerCode?: string;
+  maps?: string;
+  skills?: string;
+  voice?: string;
+  experience?: string;
   album?: string[];
   address?: string;
   idCardFrontUrl?: string;

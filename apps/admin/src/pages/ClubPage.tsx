@@ -1,3 +1,4 @@
+import { Funds, Quality } from "./Operations";
 import { useCallback } from "react";
 import {
   Button,
@@ -24,6 +25,8 @@ const fields = [
   ["days", "券有效天数"],
   ["welcome", "新人券面额"],
   ["welcomeMinimum", "新人券使用门槛"],
+  ["silverBonus", "银牌每实付 1 元额外积分"],
+  ["goldBonus", "金牌每实付 1 元额外积分"],
   ["pointsPerYuan", "每实付 1 元赠送积分"],
   ["exchangePoints", "兑换所需积分"],
   ["exchangeFen", "兑换券面额"],
@@ -37,6 +40,40 @@ const money = fields
   .map(([k]) => k);
 type Rules = Record<string, number | string | boolean>;
 const report = (e: unknown) => message.error(e instanceof Error ? e.message : "请求失败");
+function Timing() {
+  const [form] = Form.useForm<Rules>();
+  useEffect(() => {
+    void clubRequest<Rules>("timing")
+      .then((data) => form.setFieldsValue(data))
+      .catch(report);
+  }, [form]);
+  return (
+    <Card title="派单等待时间">
+      <Form
+        form={form}
+        layout="vertical"
+        onFinish={(data: Rules) =>
+          void clubRequest("timing", data)
+            .then(() => message.success("等待时间已更新"))
+            .catch(report)
+        }
+      >
+        {[
+          ["remind", "工作台提醒打手"],
+          ["staff", "客服超时队列"],
+          ["replace", "老板可重选"]
+        ].map(([name, label]) => (
+          <Form.Item key={name} name={name} label={label + "（分钟）"} rules={[{ required: true }]}>
+            <InputNumber min={1} max={120} precision={0} />
+          </Form.Item>
+        ))}
+        <Button type="primary" htmlType="submit">
+          保存时间
+        </Button>
+      </Form>
+    </Card>
+  );
+}
 function Settings() {
   const [form] = Form.useForm<Rules>();
   const [busy, set] = useState(false),
@@ -270,8 +307,11 @@ export function ClubPage() {
     <Tabs
       items={[
         { key: "tickets", label: "客服工单", children: <Tickets /> },
+        { key: "quality", label: "打手认证与质量", children: <Quality /> },
         ...(manage
           ? [
+              { key: "funds", label: "资金与对账", children: <Funds /> },
+              { key: "timing", label: "派单提醒", children: <Timing /> },
               { key: "settings", label: "福利与会员", children: <Settings /> },
               { key: "ranking", label: "经营排行榜", children: <Rankings /> }
             ]

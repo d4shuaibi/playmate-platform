@@ -60,7 +60,9 @@ export class WorkerWorkbenchMiniController {
     const next =
       body?.mode === "online"
         ? ("online" satisfies WorkerPresenceMode)
-        : ("rest" satisfies WorkerPresenceMode);
+        : body?.mode === "away"
+          ? ("away" as const)
+          : ("rest" satisfies WorkerPresenceMode);
     const saved = await this.presenceService.setMode(workerId, next);
     return { code: 0, message: "ok", data: { mode: saved } };
   }

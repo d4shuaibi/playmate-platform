@@ -1,5 +1,9 @@
 import { BadRequestException, ConflictException } from "@nestjs/common";
 export type ProfileInput = {
+  maps?: string;
+  skills?: string;
+  voice?: string;
+  experience?: string;
   album?: string[];
   workerNickname?: string;
   workerAvatar?: string;
@@ -44,7 +48,22 @@ export function publicFields(input: ProfileInput, required = false) {
       ))
   )
     throw new BadRequestException("最多上传9张公开图片");
-  return { album, workerNickname: name, workerAvatar: avatar, bio: intro };
+  const field = (v?: string) => {
+    if (v === undefined) return;
+    if (typeof v !== "string" || v.length > 60 || /\d{11}/.test(v))
+      throw new BadRequestException("能力信息限60字，不能包含手机号");
+    return v.trim();
+  };
+  return {
+    maps: field(input.maps),
+    skills: field(input.skills),
+    voice: field(input.voice),
+    experience: field(input.experience),
+    album,
+    workerNickname: name,
+    workerAvatar: avatar,
+    bio: intro
+  };
 }
 export function handleProfileConflict(error: unknown): never {
   if ((error as { code?: string })?.code === "P2002")

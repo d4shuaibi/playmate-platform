@@ -31,6 +31,20 @@ export type MiniOrder = {
   unread?: boolean;
   gameId: string;
   region: string;
+  timer?: {
+    duration: number;
+    elapsed: number;
+    pause: number;
+    paused: boolean;
+    request: string | null;
+    reason: string | null;
+    running: boolean;
+    at: number;
+  };
+  specSnapshot?: unknown;
+  appointment?: string;
+  remind?: number;
+  nudgedAt?: string;
   note: string;
   rules?: string | null;
   workerName: string;
@@ -182,6 +196,8 @@ export const fetchMiniOrderDetail = async (orderId: string): Promise<MiniOrder> 
 
 /** 创建订单（待付款），返回完整订单 */
 export type AvailableWorker = {
+  busy?: string;
+  average?: number | null;
   workerCode: string;
   bio: string | null;
   completed: number;
@@ -212,6 +228,7 @@ export const createMiniOrder = async (body: {
   productId: string;
   gameId: string;
   region: string;
+  appointment?: string;
   note: string;
   accepted: boolean;
   price: number;

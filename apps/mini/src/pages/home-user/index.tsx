@@ -1,3 +1,5 @@
+import { InboxBadge } from "../../components/InboxBadge";
+import { club, go, type ReturnHome } from "../../services/club";
 import {
   CatalogScope,
   useCatalogScope,
@@ -164,6 +166,7 @@ const UserHomePage = () => {
   const [guidePanelOpen, setGuidePanelOpen] = useState(false);
   const [customerPanelOpen, setCustomerPanelOpen] = useState(false);
 
+  const [home, personalize] = useState<ReturnHome>();
   const [retry, reload] = useState(0);
   const [loadState, load] = useState(peekMiniProducts() ? "ready" : "loading");
 
@@ -172,6 +175,14 @@ const UserHomePage = () => {
   const play = shown && !guidePanelOpen && !noticePanelOpen;
   useDidShow(() => {
     setShown(true);
+    const token = getToken();
+    if (role === "user" && token)
+      void club<ReturnHome>("home")
+        .then((data) => {
+          if (token === getToken()) personalize(data);
+        })
+        .catch(() => personalize(undefined));
+    else personalize(undefined);
     if (role === "user" && (!peekMiniProducts() || snapshot.current !== peekMiniProducts()))
       reload((n) => n + 1);
   });
@@ -322,8 +333,13 @@ const UserHomePage = () => {
             <Text className="userHome__brandName">澜动电竞</Text>
           </View>
           <View className="userHome__brandRight">
-            <View className="userHome__iconBtn" aria-label="通知" onClick={() => openNoticePanel()}>
+            <View
+              className="userHome__iconBtn"
+              aria-label="通知"
+              onClick={() => (getToken() ? go("/pages/inbox/index") : openNoticePanel())}
+            >
               <AppIconFont className="userHome__iconText" name="notice" />
+              <InboxBadge />
             </View>
           </View>
         </View>
@@ -405,6 +421,86 @@ const UserHomePage = () => {
           <Text>找打手</Text>
           <Text style={{ fontSize: "13px" }}>看评价 · 选服务 ›</Text>
         </View>
+        {home &&
+        (home.active.length > 0 ||
+          home.partner ||
+          home.online > 0 ||
+          home.deals > 0 ||
+          home.expiring > 0 ||
+          home.frequent.length > 0) ? (
+          <View className="flow-card" style={{ margin: "12px 16px" }}>
+            <View className="flow-title">我的服务</View>
+            {home.active.map((o) => (
+              <View
+                className="flow-links"
+                key={o.id}
+                onClick={() =>
+                  go("/pages/order-detail/index?id=" + encodeURIComponent(o.id) + "&from=orders")
+                }
+              >
+                {o.serviceTitle}
+                <Text>
+                  {o.refundStatus === "pending"
+                    ? "退款中"
+                    : o.status === "pendingPay"
+                      ? "待付款"
+                      : o.status === "pendingDone"
+                        ? "待验收"
+                        : o.status === "serving"
+                          ? "服务中"
+                          : "待接单"}{" "}
+                  ›
+                </Text>
+              </View>
+            ))}
+            {home.partner && (
+              <View className="flow-links">
+                <Text onClick={() => go("/pages/workers/index?id=" + home.partner?.id)}>
+                  上次合作 · {home.partner.name} {home.partner.online ? "在线" : "休息中"}
+                </Text>
+                {home.partner.productId && (
+                  <Text
+                    onClick={() =>
+                      go(
+                        "/pages/checkout/index?id=" +
+                          home.partner?.productId +
+                          "&again=" +
+                          home.partner?.order
+                      )
+                    }
+                  >
+                    再次下单 ›
+                  </Text>
+                )}
+              </View>
+            )}
+            {home.frequent.map((p) => (
+              <View
+                key={p.id}
+                className="flow-links"
+                onClick={() => go("/pages/goods-detail/index?id=" + encodeURIComponent(p.id))}
+              >
+                常买 · {p.name}
+                <Text>¥{Number(p.price).toFixed(2)} ›</Text>
+              </View>
+            ))}
+            {home.online > 0 && (
+              <View onClick={() => go("/pages/workers/index?mode=favorites")}>
+                收藏打手 {home.online} 人在线 ›
+              </View>
+            )}
+            {home.deals > 0 && (
+              <View onClick={() => go("/pages/club/index?mode=products")}>
+                {home.deals} 件收藏商品降价 ›
+              </View>
+            )}
+            {home.expiring > 0 && (
+              <View onClick={() => go("/pages/club/index")}>
+                {home.expiring} 张券将在 3 天内过期 ›
+              </View>
+            )}
+          </View>
+        ) : null}
         <View className="userHome__sectionHeader">
           <Text className="userHome__sectionTitle">精英服务</Text>
           <View

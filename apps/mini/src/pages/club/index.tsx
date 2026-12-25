@@ -14,13 +14,13 @@ import {
 import { miniImageSrc } from "../../services/mini-me";
 
 export default function Hub() {
-  const { mode = "wallet", orderId = "" } = useRouter().params;
+  const { topic = "", mode = "wallet", orderId = "" } = useRouter().params;
   const [wallet, set] = useState<Wallet>(),
     [products, list] = useState<Product[]>([]),
     [tickets, threads] = useState<Ticket[]>([]),
     [offset, page] = useState(0),
     [error, fail] = useState(""),
-    [reply, write] = useState(""),
+    [reply, write] = useState(topic ? topic + "：" : ""),
     [target, choose] = useState(""),
     [code, input] = useState(""),
     [loading, busy] = useState(true);
@@ -103,13 +103,16 @@ export default function Hub() {
       </View>
     );
   const cfg = wallet?.cfg;
+  const goal = [cfg?.silver || 0, cfg?.gold || 0]
+    .filter((v) => v > (wallet?.spend ?? 0))
+    .sort((a, b) => a - b)[0];
   return (
     <View className="flow-page">
       <View className="flow-links">
         <View className="flow-title">{title}</View>
         <Text onClick={() => void load(offset)}>刷新</Text>
       </View>
-      {loading && <View>加载中…</View>}
+      {loading && <View className="flow-skeleton" aria-label="加载中" />}
       {mode === "products" && (
         <>
           {!products.length && !loading && <View className="flow-copy">暂无已收藏的在售商品</View>}
@@ -129,6 +132,7 @@ export default function Hub() {
                 <View style={{ flex: 1 }}>
                   {p.name}
                   <View className="flow-copy">
+                    {p.reduced ? "已降价 · " : ""}
                     {p.soldOut ? "已售罄" : "¥" + p.price.toFixed(2)}
                   </View>
                 </View>
@@ -234,8 +238,28 @@ export default function Hub() {
             </View>
             {cfg.enabled ? (
               <View className="flow-copy">
+                {goal > 0 && (
+                  <View>
+                    <View style={{ height: "7px", background: "#42414d", borderRadius: "8px" }}>
+                      <View
+                        style={{
+                          height: "7px",
+                          borderRadius: "8px",
+                          background: "#b79bef",
+                          width: Math.max(0, Math.min(100, (wallet.spend / goal) * 100)) + "%"
+                        }}
+                      />
+                    </View>
+                    再消费 {yuan(goal - wallet.spend)} 升至{goal === cfg.gold ? "金牌" : "银牌"}
+                  </View>
+                )}
                 {cfg.silver > 0 && "银牌 " + yuan(cfg.silver) + " · "}
                 {cfg.gold > 0 && "金牌 " + yuan(cfg.gold)}
+                {cfg.silverBonus > 0 && <View>银牌权益 · 每满 1 元额外 {cfg.silverBonus} 分</View>}
+                {cfg.goldBonus > 0 && <View>金牌权益 · 每满 1 元额外 {cfg.goldBonus} 分</View>}
+                {(cfg.goldBonus > 0 || cfg.silverBonus > 0) && (
+                  <View>按结单前等级计算，仅享当前档位加成。</View>
+                )}
                 {cfg.pointsPerYuan > 0 && (
                   <View>每笔结单实付每满 1 元积 {cfg.pointsPerYuan} 分，退款将冲回相关奖励。</View>
                 )}
@@ -295,11 +319,19 @@ export default function Hub() {
             {wallet.coupons.map((c) => (
               <View key={c.id} className="flow-copy">
                 {c.label} · 满 {yuan(c.minimum)} 减 {yuan(c.amount)}
-                <View>有效至 {new Date(c.expiresAt).toLocaleString()}</View>
+                <View>
+                  {Date.parse(c.expiresAt) - Date.now() < 259200000 ? "即将过期 · " : ""}有效至{" "}
+                  {new Date(c.expiresAt).toLocaleString()}
+                </View>
               </View>
             ))}
           </View>
           <View className="flow-card">
+            {wallet.past?.map((c, i) => (
+              <View key={i} className="flow-copy">
+                {c.label} · {yuan(c.amount)} · {c.state}
+              </View>
+            ))}
             <View className="flow-title">近期积分记录</View>
             {wallet.history.map((h, i) => (
               <View key={i} className="flow-links">

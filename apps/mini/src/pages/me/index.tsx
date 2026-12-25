@@ -1,3 +1,4 @@
+import { club, type ReturnHome } from "../../services/club";
 import { View, Text, Image, Button, Form, Input } from "@tarojs/components";
 import type { BaseEventOrig } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
@@ -66,6 +67,7 @@ const NICKNAME_LIMIT = 24;
 const nicknameLength = (value: string) => value.trim().length;
 const MePage = () => {
   const role = useTabBarSync();
+  const [welfare, showClub] = useState(false);
   const [loggedIn, setLoggedIn] = useState(() => Boolean(getToken()));
   const [loginOpen, setLoginOpen] = useState(false);
   const [meData, setMeData] = useState<MiniMePayload | null>(() =>
@@ -100,6 +102,14 @@ const MePage = () => {
   }, []);
 
   useDidShow(() => {
+    const token = getToken();
+    if (token && role === "user")
+      void club<ReturnHome>("home")
+        .then((data) => {
+          if (token === getToken()) showClub(data.welfare);
+        })
+        .catch(() => showClub(false));
+    else showClub(false);
     setAvatarFailure(null);
     const nextLoggedIn = Boolean(getToken());
     setLoggedIn((prev) => (prev === nextLoggedIn ? prev : nextLoggedIn));
@@ -481,18 +491,31 @@ const MePage = () => {
               ["我的收藏 · 打手", "workers/index?mode=favorites"],
               ["收藏商品", "club/index?mode=products"],
               ["最近合作", "workers/index?mode=recent"],
-              ["会员与福利", "club/index"],
+              ...(welfare ? [["会员与福利", "club/index"]] : []),
+              ["消息中心", "inbox/index"],
               ["客服工单", "club/index?mode=tickets"]
             ].map(([title, path]) => (
-              <View
-                key={path}
-                className="mePage__menuRow"
-                onClick={() => void Taro.navigateTo({ url: "/pages/" + path })}
-              >
-                <Text className="mePage__menuLabel">{title}</Text>
-                <Text className="mePage__menuArrow">›</Text>
+              <View key={path}>
+                <View className="flow-title">
+                  {path.includes("favorites")
+                    ? "收藏与合作"
+                    : path === "club/index"
+                      ? "我的权益"
+                      : path.includes("tickets")
+                        ? "订单支持"
+                        : ""}
+                </View>
+                <View
+                  key={path}
+                  className="mePage__menuRow"
+                  onClick={() => void Taro.navigateTo({ url: "/pages/" + path })}
+                >
+                  <Text className="mePage__menuLabel">{title}</Text>
+                  <Text className="mePage__menuArrow">›</Text>
+                </View>
               </View>
             ))}
+          <View className="flow-title">更多服务</View>
           {STATIC_MENUS.map((menu) => (
             <View key={menu.key} className="mePage__menuRow" onClick={() => handleMenuClick(menu)}>
               <View className="mePage__menuLeft">

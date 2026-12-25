@@ -1,7 +1,9 @@
+import { club, warn } from "../../services/club";
 import { View, Text, Image, Textarea } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { useEffect, useState, useRef } from "react";
 import {
+  fetchMiniOrderDetail,
   fetchProof,
   updateFulfillment,
   type MiniOrder,
@@ -76,6 +78,12 @@ export function Fulfillment({
   order: MiniOrder;
   onUpdate: (o: MiniOrder) => void;
 }) {
+  const [policy, configure] = useState({ remind: 1, staff: 3, replace: 5 });
+  useEffect(() => {
+    void club<typeof policy>("timing")
+      .then(configure)
+      .catch(() => undefined);
+  }, []);
   const [reason, change] = useState("");
   const [seconds, tick] = useState(order.waitSeconds ?? 0);
   const [editing, edit] = useState(false);
@@ -144,15 +152,28 @@ export function Fulfillment({
           <View className="flow-copy">
             {order.needsChoice
               ? "原选打手无法接单。您可以重选、转客服或申请退款。"
-              : seconds >= 600
-                ? "等待超过 10 分钟，可在页底申请退款。"
-                : seconds >= 300
-                  ? "已等待 5 分钟，可更换打手或由客服协调。"
-                  : seconds >= 180
-                    ? "已进入超时提醒，满 5 分钟可重选。"
-                    : "等待满 5 分钟可重选打手。"}
+              : seconds >= policy.replace * 60
+                ? "可重选打手、转客服或申请退款。"
+                : (seconds >= policy.staff * 60 ? "已进入客服超时队列。" : "") +
+                  "等待满 " +
+                  policy.replace +
+                  " 分钟可重选。"}
           </View>
-          {(order.needsChoice || seconds >= 300) && (
+          {!order.needsChoice && (
+            <Text
+              onClick={() =>
+                void club("urge", { id: order.id })
+                  .then(async () => {
+                    void Taro.showToast({ title: "已催单" });
+                    onUpdate(await fetchMiniOrderDetail(order.id));
+                  })
+                  .catch(warn)
+              }
+            >
+              催一下 ›
+            </Text>
+          )}
+          {(order.needsChoice || seconds >= policy.replace * 60) && (
             <View className="flow-links">
               <Text
                 onClick={() =>
@@ -184,7 +205,10 @@ export function Fulfillment({
           {order.startedAt && order.submittedAt && (
             <View>
               服务时长 ·{" "}
-              {Math.ceil((Date.parse(order.submittedAt) - Date.parse(order.startedAt)) / 60000)}{" "}
+              {Math.ceil(
+                (order.timer?.elapsed ??
+                  Date.parse(order.submittedAt) - Date.parse(order.startedAt)) / 60000
+              )}{" "}
               分钟
             </View>
           )}

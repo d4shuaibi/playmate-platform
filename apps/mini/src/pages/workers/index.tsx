@@ -1,3 +1,4 @@
+import { browse } from "../../services/club";
 import { View, Text, Input, Image } from "@tarojs/components";
 import Taro, { useRouter, useDidShow } from "@tarojs/taro";
 import { useState, useRef } from "react";
@@ -29,7 +30,7 @@ function Face({ w }: { w: Worker }) {
         </Text>
       </View>
       <Text style={{ color: w.online ? "#68e0ae" : "#acabbc" }}>
-        {w.online ? "● 在线" : "休息中"}
+        {w.away ? "暂离" : w.online ? w.busy || "● 空闲" : "离线"}
       </Text>
     </View>
   );
@@ -49,15 +50,25 @@ export default function Workers() {
     [more, showMore] = useState(false),
     [error, fail] = useState(""),
     [loading, busy] = useState(true);
+  const [map, setMap] = useState(""),
+    [platform, platformOf] = useState(""),
+    [service, setService] = useState("");
   const seq = useRef(0);
   async function load(nextMode = mode, append = false, query = keyword) {
     const n = ++seq.current;
     busy(true);
     fail("");
     try {
-      const result = await club<Roster>(
+      if (!getToken() && ["favorites", "recent"].includes(nextMode)) throw Error("请先登录");
+      const result = await (getToken() ? club<Roster> : browse<Roster>)(
         "workers?id=" +
           encodeURIComponent(id) +
+          "&platform=" +
+          platform +
+          "&map=" +
+          encodeURIComponent(map) +
+          "&service=" +
+          encodeURIComponent(service) +
           "&mode=" +
           nextMode +
           "&keyword=" +
@@ -78,11 +89,7 @@ export default function Workers() {
     }
   }
   useDidShow(() => {
-    if (getToken()) void load();
-    else {
-      busy(false);
-      fail("请先登录");
-    }
+    void load();
   });
   const w = items[0];
   return (
@@ -106,6 +113,34 @@ export default function Workers() {
               </Text>
             ))}
           </View>
+          {mode !== "recent" && (
+            <View className="flow-card">
+              <View className="flow-links">
+                {[
+                  ["", "全部平台"],
+                  ["pc", "端游"],
+                  ["mobile", "手游"]
+                ].map(([k, l]) => (
+                  <Text key={l} onClick={() => platformOf(k)}>
+                    {platform === k ? "● " : ""}
+                    {l}
+                  </Text>
+                ))}
+              </View>
+              <Input
+                className="flow-field"
+                placeholder="擅长地图，如航天"
+                value={map}
+                onInput={(e) => setMap(e.detail.value)}
+              />
+              <Input
+                className="flow-field"
+                placeholder="服务关键词，如护航"
+                value={service}
+                onInput={(e) => setService(e.detail.value)}
+              />
+            </View>
+          )}
           {mode !== "recent" && (
             <View className="roster-head">
               <Input
@@ -131,6 +166,31 @@ export default function Workers() {
           }}
         >
           <Face w={a} />
+          {a.quality && (
+            <View className="flow-copy">
+              <View>
+                近30天完成 {a.quality.recent} 单 · 好评{" "}
+                {a.quality.good == null ? "暂无评分" : a.quality.good + "%"}
+              </View>
+              <View>
+                累计服务 {a.quality.hours} 小时 · 回头客{" "}
+                {a.quality.repeat == null ? "暂无" : a.quality.repeat + "%"} · 核实投诉{" "}
+                {a.quality.issues} 件
+              </View>
+            </View>
+          )}
+          {!!a.certifications?.length && (
+            <View style={{ color: "#73eac2" }}>平台认证 · {a.certifications.join(" / ")}</View>
+          )}
+          {a.acceptance != null && (
+            <View className="flow-copy">接单率 {a.acceptance}% · 仅统计已响应派单</View>
+          )}
+          {[a.maps, a.skills, a.voice, a.experience].some(Boolean) && (
+            <View className="flow-copy">
+              个人自述 · {[a.maps, a.skills, a.voice, a.experience].filter(Boolean).join(" · ")}
+            </View>
+          )}
+          {a.average != null && <View>近期平均等待 {a.average} 分钟</View>}
           <View className="flow-links">
             <Text style={{ color: "#f8cf83" }}>
               {a.rating ? "★ " + a.rating.toFixed(1) + " · " + a.reviews + " 条评价" : "暂无评分"}
@@ -155,9 +215,11 @@ export default function Workers() {
           <View
             className="flow-action"
             onClick={() =>
-              void favorite("worker", w.id, !w.favorite)
-                .then((on) => set([{ ...w, favorite: on }]))
-                .catch(warn)
+              !getToken()
+                ? void Taro.switchTab({ url: "/pages/me/index" })
+                : void favorite("worker", w.id, !w.favorite)
+                    .then((on) => set([{ ...w, favorite: on }]))
+                    .catch(warn)
             }
           >
             {w.favorite ? "★ 已收藏 · 取消" : "☆ 收藏打手"}
@@ -201,7 +263,14 @@ export default function Workers() {
                   <Text
                     className="roster-pick"
                     onClick={() =>
-                      go("/pages/checkout/index?id=" + encodeURIComponent(p.id) + "&worker=" + w.id)
+                      !getToken()
+                        ? void Taro.switchTab({ url: "/pages/me/index" })
+                        : go(
+                            "/pages/checkout/index?id=" +
+                              encodeURIComponent(p.id) +
+                              "&worker=" +
+                              w.id
+                          )
                     }
                   >
                     选他下单
@@ -223,7 +292,7 @@ export default function Workers() {
         </>
       )}
       {loading ? (
-        <View>加载中…</View>
+        <View className="flow-skeleton" aria-label="加载中" />
       ) : error ? (
         <View
           className="flow-action"

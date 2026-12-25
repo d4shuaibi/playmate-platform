@@ -1,3 +1,41 @@
+import { CheckComplaint, TimingLog } from "../Operations";
+import { clubRequest } from "../../services/order/api";
+import { useState as useNotes } from "react";
+function History({ id }: { id: string }) {
+  const [notes, setNotes] = useNotes<string[]>([]);
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() =>
+          void clubRequest<{ createdAt: string; body: string; author: string; workerId: string }[]>(
+            "notes?id=" + encodeURIComponent(id)
+          )
+            .then((rows) =>
+              setNotes(
+                rows.length
+                  ? rows.map(
+                      (m) =>
+                        new Date(m.createdAt).toLocaleString() +
+                        " " +
+                        (m.author === m.workerId ? "打手" : "老板") +
+                        " · " +
+                        m.body
+                    )
+                  : ["暂无留言"]
+              )
+            )
+            .catch(() => setNotes(["读取失败，请重试"]))
+        }
+      >
+        查看服务留言
+      </button>
+      {notes.map((n, i) => (
+        <p key={i}>{n}</p>
+      ))}
+    </div>
+  );
+}
 import { orderEvidence, settleDispute } from "../../services/order/api";
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import {
@@ -185,6 +223,22 @@ export const OrderDetailPage = () => {
                     {detail.serviceTitle}
                   </Typography.Title>
                   <Typography.Text className="text-slate-500">{detail.orderNo}</Typography.Text>
+                  {detail.appointment && (
+                    <div>预约 {new Date(detail.appointment).toLocaleString()}</div>
+                  )}
+                  {!!detail.timer?.duration && (
+                    <>
+                      <div>
+                        约定 {detail.timer.duration} 分钟 · 有效{" "}
+                        {Math.floor(detail.timer.elapsed / 60000)} 分钟 ·{" "}
+                        {detail.timer.paused
+                          ? "暂停中"
+                          : "累计暂停 " + Math.floor(detail.timer.pause / 1000) + " 秒"}
+                      </div>
+                      <TimingLog key={detail.id} id={detail.id} />
+                    </>
+                  )}
+                  <History key={detail.id} id={detail.id} />
                 </div>
                 <Space>
                   {detail.refundStatus !== "none" ? (
@@ -391,6 +445,13 @@ export const OrderDetailPage = () => {
                     {detail.complaint && (
                       <Descriptions.Item label="投诉">
                         {detail.complaint}
+                        {session?.profile.permissions.includes("order.write") && (
+                          <CheckComplaint
+                            key={detail.id}
+                            id={detail.id}
+                            result={detail.complaintConfirmed}
+                          />
+                        )}
                         <div>
                           {detail.resolution || (
                             <>

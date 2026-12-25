@@ -46,6 +46,10 @@ export type Worker = {
   /** 身份证号 / 现居住地址 / 身份证正反面照片（管理端可修改，留底用） */
   idNo?: string;
   workerCode?: string;
+  maps?: string;
+  skills?: string;
+  voice?: string;
+  experience?: string;
   album?: string[];
   address?: string;
   idCardFrontUrl?: string;

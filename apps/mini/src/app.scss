@@ -61,6 +61,7 @@ page {
   font-weight: bold;
 }
 .flow-links {
+  flex-wrap: wrap;
   display: flex;
   gap: 14px;
   align-items: center;
@@ -146,4 +147,11 @@ page {
 .roleHome {
   background: #0b0c10;
   min-height: 100vh;
+}
+
+.flow-skeleton {
+  height: 110px;
+  margin: 16px;
+  background: linear-gradient(110deg, #1c1d25, #31313f, #1c1d25);
+  border-radius: 16px;
 }

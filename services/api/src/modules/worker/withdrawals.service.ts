@@ -154,12 +154,17 @@ export class WithdrawalsService {
       throw error;
     }
   }
-  async list() {
+  async list(compact = false) {
+    const query = compact
+      ? this.prisma.$queryRaw<
+          (Omit<WorkerWithdrawal, "lines"> & { lineCount: bigint })[]
+        >`SELECT id,userId,amount,status,reason,createdAt,reviewedAt,reviewedBy,scheduledDay,paidAt,paidBy,recovery,JSON_LENGTH(w.lines) lineCount FROM WorkerWithdrawal w ORDER BY createdAt DESC`
+      : this.prisma.workerWithdrawal.findMany({ orderBy: { createdAt: "desc" } });
     const [workers, requests, holds] = await this.prisma.$transaction([
       this.prisma.workerAccount.findMany({
         select: { userId: true, realName: true, grade: true, status: true }
       }),
-      this.prisma.workerWithdrawal.findMany({ orderBy: { createdAt: "desc" } }),
+      query,
       this.prisma.workerCredit.findMany({
         where: { state: "held" },
         select: { userId: true },
@@ -171,7 +176,9 @@ export class WithdrawalsService {
       workers,
       today: chinaDay(Date.now()),
       requests: requests.map((r) => ({
-        ...record(r),
+        ...("lineCount" in r
+          ? { ...record({ ...r, lines: [] }), lineCount: Number(r.lineCount) }
+          : record(r)),
         reviewedBy: r.reviewedBy,
         paidBy: r.paidBy,
         paused: paused.has(r.userId)

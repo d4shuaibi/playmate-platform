@@ -57,11 +57,14 @@ export class OrderAlerts {
       return null;
     }
   }
-  async register(userId: string, id: string, templateId: string) {
+  async register(userId: string, id: string, templateId: string, milestone = "next") {
     const row = await this.db.bizOrder.findFirst({ where: { id, userId } });
     if (!row || !templateId || templateId !== this.template())
       throw new ConflictException("订单或消息模板不可用");
+    if (!["next", "serving", "pendingDone", "refund"].includes(milestone))
+      throw new ConflictException("请选择提醒节点");
     const data = {
+      milestone,
       userId,
       templateId,
       baseline: snapshot(row),
@@ -115,7 +118,17 @@ export class OrderAlerts {
           });
           continue;
         }
-        if (snapshot(o) === a.baseline) {
+        const exceptional =
+          o.needsChoice ||
+          o.status === "cancelled" ||
+          o.refundStatus === "approved" ||
+          (o.refundStatus === "rejected" && a.milestone === "refund");
+        const reached =
+          a.milestone === "next" ||
+          exceptional ||
+          (a.milestone === "serving" && !!o.startedAt) ||
+          (a.milestone === "pendingDone" && !!o.submittedAt);
+        if (!reached || snapshot(o) === a.baseline) {
           await this.db.orderAlert.updateMany({
             where: { orderId: a.orderId, state: "waiting", baseline: a.baseline },
             data: { observedAt: o.updatedAt, nextAt: new Date(Date.now() + 15000) }

@@ -79,6 +79,7 @@ test("结单、单抵、并发提现、周一凭证及跨期退款", async (t) =
   };
   const wallet = () => fin.wallet(w);
   await assert.rejects(fc.list({ adminAuth: { role: "customer_service" } }));
+  await assert.rejects(fc.lines({ adminAuth: { role: "customer_service" } }, "missing"));
   await fin.register(w, 27000, w, boss);
   await assert.rejects(fin.register(w, 3001, boss, boss));
   const first = await make();
@@ -159,6 +160,13 @@ test("结单、单抵、并发提现、周一凭证及跨期退款", async (t) =
   const { FilesService } = require("../dist/modules/files/files.service");
   const { FilesController } = require("../dist/modules/files/files.controller");
   const files = new FilesController(new FilesService(db), null);
+  const compact = await fc.list({ adminAuth: { role: "admin" } }, "1");
+  const short = compact.data.requests.find((x) => x.id === r.id);
+  assert.equal(short.lines.length, 0);
+  assert.equal(
+    short.lineCount,
+    (await fc.lines({ adminAuth: { role: "admin" } }, r.id)).data.length
+  );
   const doc = await db.privateDocument.create({
     data: { ownerId: w, mimeType: "image/png", content: img.buffer }
   });

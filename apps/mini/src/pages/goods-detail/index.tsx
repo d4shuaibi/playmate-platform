@@ -1,3 +1,4 @@
+import { browse, go, type Review } from "../../services/club";
 import { catalogPath } from "../../utils/catalog-label";
 import { View, Text, ScrollView, Swiper, SwiperItem, Image } from "@tarojs/components";
 import Taro from "@tarojs/taro";
@@ -12,6 +13,19 @@ import { club, favorite, warn, type Product } from "../../services/club";
 const GoodsDetailPage = () => {
   const router = useMemo(() => Taro.getCurrentInstance().router, []);
   const productId = String(router?.params?.id ?? "");
+  const [info, show] = useState<{
+      reviews: Review[];
+      total: number;
+      good: number;
+      free: number;
+      workers: { id: string; name: string }[];
+    }>(),
+    [expanded, expand] = useState(false);
+  useEffect(() => {
+    void browse<NonNullable<typeof info>>("product?id=" + encodeURIComponent(productId))
+      .then(show)
+      .catch(() => undefined);
+  }, [productId]);
   const [currentSwiperIndex, setCurrentSwiperIndex] = useState(0);
   const [isFavorite, setIsFavorite] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -108,7 +122,20 @@ const GoodsDetailPage = () => {
   if (loading || !detail) {
     return (
       <View className="goodsDetail">
-        <View className="goodsDetail__footer" />
+        {loading ? (
+          <View className="flow-skeleton" />
+        ) : (
+          <View
+            className="flow-action"
+            onClick={() =>
+              void Taro.redirectTo({
+                url: "/pages/goods-detail/index?id=" + encodeURIComponent(productId)
+              })
+            }
+          >
+            商品加载失败，重试
+          </View>
+        )}
       </View>
     );
   }
@@ -197,6 +224,40 @@ const GoodsDetailPage = () => {
             </View>
           </View>
 
+          {info && (
+            <View className="flow-card">
+              <View className="flow-title">
+                {info.free ? "空闲打手 " + info.free + " 人" : "暂无空闲打手，需等待安排"}
+              </View>
+              <View className="flow-copy">付款后确认接单 · 服务异常可联系平台 · 交付后验收</View>
+              {info.workers.map((w) => (
+                <View
+                  className="flow-links"
+                  key={w.id}
+                  onClick={() => go("/pages/workers/index?id=" + encodeURIComponent(w.id))}
+                >
+                  {w.name}
+                  <Text>查看主页 ›</Text>
+                </View>
+              ))}
+              <View className="flow-title">
+                真实评价 · {info.total}
+                {info.total > 0
+                  ? " 好评率 " + Math.round((info.good / info.total) * 100) + "%（4星及以上）"
+                  : ""}
+              </View>
+              {info.reviews.slice(0, expanded ? 50 : 2).map((r, i) => (
+                <View className="flow-copy" key={i}>
+                  {"★".repeat(r.rating)} {r.review}
+                </View>
+              ))}
+              {info.reviews.length > 2 && (
+                <Text onClick={() => expand(!expanded)}>
+                  {expanded ? "收起" : "展开最近 " + info.reviews.length + " 条"}
+                </Text>
+              )}
+            </View>
+          )}
           {Object.keys(detail.serviceSpecs ?? {}).length > 0 && (
             <View className="goodsDetail__card">
               <Text className="goodsDetail__sectionTitle">服务规格与保障</Text>
