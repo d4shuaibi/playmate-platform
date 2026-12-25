@@ -123,6 +123,7 @@ test("收藏、工单、邀请与优惠结单退款闭环", async (t) => {
     gameId: "QA",
     region: "微信",
     accepted: true,
+    autoHours: 24,
     preferredWorkerId: worker,
     rules: ok(await catalog.getProduct(id)).rules,
     couponId: c.id,
@@ -137,6 +138,7 @@ test("收藏、工单、邀请与优惠结单退款闭环", async (t) => {
   const order = ok(await orders.createMiniOrder(boss, input)),
     oid = order.id;
   assert.equal(order.appointment, input.appointment);
+  assert.equal(order.autoHours, 24);
   const { PublicServiceController } = require("../dist/modules/order/club.controller");
   const visitors = new PublicServiceController(db, { verifyAccessToken: () => ({ sub: worker }) });
   assert.equal(ok(await visitors.product(id)).free, 1);
@@ -178,6 +180,8 @@ test("收藏、工单、邀请与优惠结单退款闭环", async (t) => {
   await assert.rejects(mini.urge(buyer, { id: oid }));
   await alerts.register(boss, oid, "mock", "pendingDone");
   ok(await orders.startWorkerOrder(worker, oid));
+  await orders.begin(worker, oid, false);
+  await orders.begin(boss, oid, true);
   assert.equal(ok(await visitors.product(id)).free, 0);
   await alerts.run();
   assert.equal(calls.length, 1);

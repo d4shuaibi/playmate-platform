@@ -241,6 +241,7 @@ export const OrderDetailPage = () => {
                   <History key={detail.id} id={detail.id} />
                 </div>
                 <Space>
+                  {detail.refundReason && <Tag>退款原因 · {detail.refundReason}</Tag>}
                   {detail.refundStatus !== "none" ? (
                     <Tag color={refundStatusColorMap[detail.refundStatus]}>
                       {detail.refundProcessing
@@ -254,7 +255,9 @@ export const OrderDetailPage = () => {
                         ? "待老板重选"
                         : detail.status === "pendingTake" && !detail.assignedWorkerId
                           ? "待分配"
-                          : statusLabelMap[detail.status]}
+                          : detail.status === "serving" && !detail.startedAt
+                            ? "待开始"
+                            : statusLabelMap[detail.status]}
                     </Tag>
                   )}
                   {session?.profile.permissions.includes("order.write") &&

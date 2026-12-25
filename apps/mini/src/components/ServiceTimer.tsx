@@ -76,7 +76,7 @@ export function ServiceTimer({
           <View className="flow-copy">
             约定 {t.duration} 分钟 · 累计暂停 {duration(t.pause)} · 到时仅提醒
           </View>
-          {order.status === "serving" && order.refundStatus !== "pending" && (
+          {order.status === "serving" && order.startedAt && order.refundStatus !== "pending" && (
             <>
               {t.reason && (
                 <View className="flow-copy">

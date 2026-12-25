@@ -46,6 +46,19 @@ export type Order = {
   waitSeconds?: number;
   proofCount?: number;
   deliveryNote?: string;
+  acceptedAt?: string;
+  startRequestedAt?: string;
+  refundReason?: string | null;
+  autoHours?: number;
+  reminderStep?: number;
+  earnings?: {
+    gross: number;
+    fee: number;
+    deposit: number;
+    net: number;
+    rate: number;
+    held: number;
+  };
   startedAt?: string;
   submittedAt?: string;
   disputeReason?: string;

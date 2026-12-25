@@ -150,6 +150,9 @@ async function run() {
   denied(await orders.startWorkerOrder(b, oid));
   ok(await orders.rejectRefundAdmin(oid));
   ok(await orders.startWorkerOrder(b, oid));
+  denied(await orders.workerConfirmComplete(b, oid));
+  await orders.begin(b, oid, false);
+  await orders.begin(boss, oid, true);
   const review = { kind: "review", rating: 5, text: "完成" },
     complaint = { kind: "complaint", text: "反馈" };
   denied(await orders.feedback(boss, oid, review));

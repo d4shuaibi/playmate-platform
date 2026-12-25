@@ -23,6 +23,8 @@ type Summary = Record<
   | "refunding"
   | "reserve"
   | "offset"
+  | "returned"
+  | "depositHeld"
   | "cash"
   | "waiting"
   | "approved"
@@ -48,7 +50,9 @@ const metrics = [
   ["unfinished", "未完成及异常到账"],
   ["refunding", "退款处理中"],
   ["reserve", "建议退款准备金"],
-  ["cash", "实缴押金"],
+  ["cash", "累计实缴押金"],
+  ["returned", "已退押金"],
+  ["depositHeld", "在账押金"],
   ["offset", "单抵押金"],
   ["unclaimed", "未提收益（追偿前）"],
   ["waiting", "待审核提现"],

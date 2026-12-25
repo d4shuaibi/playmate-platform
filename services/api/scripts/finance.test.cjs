@@ -63,6 +63,8 @@ test("结单、单抵、并发提现、周一凭证及跨期退款", async (t) =
     });
     for (const result of [
       await orders.startWorkerOrder(w, oid),
+      await orders.begin(w, oid, false),
+      await orders.begin(boss, oid, true),
       await orders.workerConfirmComplete(w, oid, {
         note: "完成",
         images: [
@@ -113,12 +115,19 @@ test("结单、单抵、并发提现、周一凭证及跨期退款", async (t) =
   assert.equal(attempts.filter((x) => x.status === "fulfilled").length, 1);
   await fin.process(attempts.find((x) => x.value).value.id, boss, "reject", "核对");
   const submit = async () => fin.submit(w, (await wallet()).version);
-  const r = await submit();
+  let r = await submit();
   assert.equal(r.amount, 13500);
   await orders.requestRefundMini(boss, first);
   assert.equal((await wallet()).held, 1);
+  assert.equal((await wallet()).blocked, false);
+  assert.equal((await wallet()).amount, 8500);
+  assert.equal((await wallet()).requests.find((x) => x.id === r.id).status, "void");
+  const released = await submit();
+  assert.equal(released.amount, 8500);
+  await fin.process(released.id, boss, "reject", "恢复原测试");
   await assert.rejects(fin.process(r.id, boss, "approve"));
   await orders.rejectRefundAdmin(first);
+  r = await submit();
   const approved = await fin.process(r.id, boss, "approve");
   assert.equal(nextMonday(new Date("2026-01-04T16:00:00Z")), "2026-01-12");
   const img = {

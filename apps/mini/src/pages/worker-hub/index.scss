@@ -1,0 +1,15 @@
+.workerHub {
+  height: 100vh;
+  overflow-y: auto;
+  padding-bottom: calc(48px + env(safe-area-inset-bottom));
+  line-height: 1.7;
+  image {
+    width: 66px;
+    height: 66px;
+    border-radius: 10px;
+  }
+  .flow-active {
+    color: #cbb8ff;
+    font-weight: 700;
+  }
+}

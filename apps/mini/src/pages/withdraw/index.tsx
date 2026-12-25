@@ -41,6 +41,8 @@ type Wallet = {
   amount: number;
   recovering: boolean;
   blocked: boolean;
+  frozen?: boolean;
+  exitState?: string;
   held: number;
   debt: number;
   recovery: number;
@@ -73,7 +75,7 @@ function Breakdown({ rows }: { rows: Line[] }) {
             {row.orderNo} · {gradeName(row.grade)}档
           </View>
           <View className="wdNote">
-            实付 {money(row.gross)} 平台抽成 {row.feePct}% −{money(row.fee)}
+            结算基数 {money(row.gross)} 平台抽成 {row.feePct}% −{money(row.fee)}
           </View>
           <View className="wdNote">
             打手所得 {money(row.gross - row.fee)} 抵押金 −{money(row.deposit)}
@@ -163,13 +165,17 @@ export default function Withdraw() {
         <View className="wdNote">
           {wallet.disabled
             ? "打手已禁用，历史收益仍可核对，请联系平台。"
-            : wallet.held
-              ? "有退款处理中，暂缓申请与发放。"
-              : wallet.recovering
-                ? "上笔提现正在抵扣退款，发放或驳回后可再次申请。"
-                : "审核通过后的下一个周一由财务发放。若今天通过，排期为 " +
-                  wallet.expectedDay +
-                  "。"}
+            : wallet.frozen
+              ? "账户提现暂停，请查看消息"
+              : wallet.exitState === "payable"
+                ? "财务正在退押"
+                : wallet.held
+                  ? "仅争议订单冻结，未发放的关联申请已作废，其余可重新申请。"
+                  : wallet.recovering
+                    ? "上笔提现正在抵扣退款，发放或驳回后可再次申请。"
+                    : "审核通过后的下一个周一由财务发放。若今天通过，排期为 " +
+                      wallet.expectedDay +
+                      "。"}
         </View>
       </View>
       <View className="wdBox">
@@ -195,7 +201,9 @@ export default function Withdraw() {
           <Text>本次核对</Text>
           <Text>{lines.length} 笔</Text>
         </View>
-        <View className="wdNote">按接单时档位计算。实付减平台抽成、押金抵扣后为单笔可提金额。</View>
+        <View className="wdNote">
+          按接单时档位计算。结算基数减平台抽成、押金抵扣后为单笔可提金额。
+        </View>
         {!lines.length && <View className="wdNote">暂无新的已结单收益</View>}
         <Breakdown rows={lines} />
         {wallet.debt > 0 && (
@@ -245,7 +253,7 @@ export default function Withdraw() {
               {r.paidAt
                 ? " · " + localDay(r.paidAt) + " 发放"
                 : r.status === "approved"
-                  ? " · " + (wallet.held ? "退款暂缓" : r.scheduledDay + " 排期")
+                  ? " · " + (wallet.frozen ? "暂缓发放" : r.scheduledDay + " 排期")
                   : ""}{" "}
               {r.reason}
             </View>

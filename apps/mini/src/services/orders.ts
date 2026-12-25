@@ -53,6 +53,19 @@ export type MiniOrder = {
   waitSeconds?: number;
   proofCount?: number;
   deliveryNote?: string;
+  acceptedAt?: string;
+  startRequestedAt?: string;
+  refundReason?: string | null;
+  autoHours?: number;
+  reminderStep?: number;
+  earnings?: {
+    gross: number;
+    fee: number;
+    deposit: number;
+    net: number;
+    rate: number;
+    held: number;
+  };
   startedAt?: string;
   submittedAt?: string;
   disputeReason?: string;
@@ -230,6 +243,7 @@ export const createMiniOrder = async (body: {
   region: string;
   appointment?: string;
   note: string;
+  autoHours?: number;
   accepted: boolean;
   price: number;
   rules: string;
@@ -242,10 +256,13 @@ export const createMiniOrder = async (body: {
 };
 
 /** 申请退款 */
-export const requestMiniOrderRefund = async (orderId: string): Promise<{ success: true }> => {
+export const requestMiniOrderRefund = async (
+  orderId: string,
+  reason: string
+): Promise<{ success: true }> => {
   const res = await request<{ success: true }>(
     `${apiPaths.miniOrders}/${encodeURIComponent(orderId)}/refund`,
-    { method: "POST" }
+    { method: "POST", body: { reason } }
   );
   return res.data;
 };

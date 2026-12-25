@@ -7,6 +7,7 @@ function setup(status, assignedWorkerId) {
     userId: "buyer",
     assignedWorkerId,
     status,
+    startedAt: status === "serving" ? new Date() : null,
     createdAt: new Date(),
     updatedAt: new Date(),
     amount: 10,
@@ -49,12 +50,20 @@ for (const [status, method] of [
     const other = setup(status, "other").service;
     assert.equal(
       (
-        await other[method](status === "pendingDone" ? "buyer" : "other", "order", {
-          note: "完成",
-          images: [
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lFoAAAAASUVORK5CYII="
-          ]
-        })
+        await other[method](
+          status === "pendingDone" ? "buyer" : "other",
+          "order",
+          status === "pendingDone"
+            ? false
+            : status === "pendingTake"
+              ? undefined
+              : {
+                  note: "完成",
+                  images: [
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lFoAAAAASUVORK5CYII="
+                  ]
+                }
+        )
       ).code,
       0
     );

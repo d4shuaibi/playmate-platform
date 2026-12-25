@@ -45,7 +45,8 @@ type Payout = {
 type Wallet = {
   grade: string;
   disabled: boolean;
-  deposit: { paid: number; earned: number; held: number; target: number };
+  exitState?: string;
+  deposit: { refunded?: number; paid: number; earned: number; held: number; target: number };
   receipts: { amount: number; createdAt: string; reference?: string; operatorId?: string }[];
   version: string;
   lines: Line[];
@@ -279,7 +280,7 @@ export function FinancePage() {
             tab === "workers"
               ? "打手账户"
               : tab === "all"
-                ? "申请记录（含退款暂缓）"
+                ? "申请记录（含账户暂缓）"
                 : filtered.length +
                   " 笔 · " +
                   new Set(filtered.map((r) => r.userId)).size +
@@ -334,7 +335,7 @@ export function FinancePage() {
                   render: (_, r) => (
                     <Tag color={r.status === "paid" ? "green" : "blue"}>
                       {states[r.status]}
-                      {r.paused && ["pending", "approved"].includes(r.status) ? " · 退款暂缓" : ""}
+                      {r.paused && ["pending", "approved"].includes(r.status) ? " · 账户暂缓" : ""}
                     </Tag>
                   )
                 },
@@ -442,7 +443,7 @@ export function FinancePage() {
               ) : (
                 <Alert
                   message={
-                    current.paused ? "退款处理中，请暂停发放" : "排期当日或之后的周一可上传凭证"
+                    current.paused ? "账户暂停提现，请核对" : "排期当日或之后的周一可上传凭证"
                   }
                 />
               ))}
@@ -469,7 +470,10 @@ export function FinancePage() {
           <Space direction="vertical" style={{ width: "100%" }}>
             <span>用户 ID {person.userId}</span>
             <b>
-              押金 {money(wallet.deposit.held)} / ¥300 实缴 {money(wallet.deposit.paid)} 单抵{" "}
+              {wallet.exitState === "paid"
+                ? "已退押 " + money(wallet.deposit.refunded || 0) + " · "
+                : ""}
+              在账押金 {money(wallet.deposit.held)} / ¥300 实缴 {money(wallet.deposit.paid)} 单抵{" "}
               {money(wallet.deposit.earned)}
             </b>
             {wallet.receipts.map((r) => (
@@ -477,7 +481,7 @@ export function FinancePage() {
                 {localDay(r.createdAt)} {money(r.amount)} 流水号 {r.reference} 登记人 {r.operatorId}
               </div>
             ))}
-            {wallet.deposit.held < 30000 && (
+            {!wallet.exitState && wallet.deposit.held < 30000 && (
               <Space wrap>
                 <InputNumber
                   precision={2}

@@ -11,56 +11,69 @@ function windowFor(day: string) {
 export async function funds(db: PrismaService) {
   const today = windowFor(chinaDay(Date.now()));
   const query = db.workerWithdrawal.groupBy({ by: ["status"], _sum: { amount: true } });
-  const [received, open, pending, credits, cash, payouts, balance, alerts, last, broken, unpaid] =
-    await db.$transaction([
-      db.bizOrder.aggregate({ where: { paidAt: today }, _sum: { paidAmount: true } }),
-      db.bizOrder.aggregate({
-        where: {
-          paidAmount: { gt: 0 },
-          refundStatus: { in: ["none", "rejected"] },
-          OR: [
-            { status: { in: ["pendingTake", "serving", "pendingDone"] } },
-            { paymentAlert: { not: null } }
-          ]
-        },
-        _sum: { paidAmount: true }
-      }),
-      db.bizOrder.aggregate({ where: { refundStatus: "pending" }, _sum: { paidAmount: true } }),
-      db.workerCredit.aggregate({ where: { state: { not: "reversed" } }, _sum: { deposit: true } }),
-      db.workerDeposit.aggregate({ _sum: { amount: true } }),
-      query,
-      db.operationsAudit.findFirst({
-        where: { kind: "balance" },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }]
-      }),
-      db.bizOrder.findMany({
-        where: {
-          OR: [
-            { paymentAlert: { not: null }, refundStatus: { not: "approved" } },
-            { refundStatus: "pending", refundError: { not: null } }
-          ]
-        },
-        select: {
-          id: true,
-          orderNo: true,
-          paymentAlert: true,
-          refundError: true,
-          refundPhase: true
-        },
-        take: 100,
-        orderBy: { updatedAt: "desc" }
-      }),
-      db.operationsAudit.findFirst({ where: { kind: "bill" }, orderBy: { createdAt: "desc" } }),
-      db.$queryRaw<
-        { id: string; reason: string }[]
-      >`SELECT c.orderId id,'分账金额或状态不符' reason FROM WorkerCredit c LEFT JOIN biz_orders o ON o.id=c.orderId WHERE o.id IS NULL OR c.gross<>c.net+c.fee+c.deposit OR c.gross<>ROUND(o.paidAmount*100)+o.discountFen OR c.fee<>FLOOR((c.gross*c.feePct+50)/100) OR (o.refundStatus='approved')<>(c.state='reversed') OR (o.refundStatus='pending')<>(c.state='held')
+  const [
+    received,
+    open,
+    pending,
+    credits,
+    cash,
+    payouts,
+    balance,
+    alerts,
+    last,
+    broken,
+    unpaid,
+    returned
+  ] = await db.$transaction([
+    db.bizOrder.aggregate({ where: { paidAt: today }, _sum: { paidAmount: true } }),
+    db.bizOrder.aggregate({
+      where: {
+        paidAmount: { gt: 0 },
+        refundStatus: { in: ["none", "rejected"] },
+        OR: [
+          { status: { in: ["pendingTake", "serving", "pendingDone"] } },
+          { paymentAlert: { not: null } }
+        ]
+      },
+      _sum: { paidAmount: true }
+    }),
+    db.bizOrder.aggregate({ where: { refundStatus: "pending" }, _sum: { paidAmount: true } }),
+    db.workerCredit.aggregate({ where: { state: { not: "reversed" } }, _sum: { deposit: true } }),
+    db.workerDeposit.aggregate({ _sum: { amount: true } }),
+    query,
+    db.operationsAudit.findFirst({
+      where: { kind: "balance" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }]
+    }),
+    db.bizOrder.findMany({
+      where: {
+        OR: [
+          { paymentAlert: { not: null }, refundStatus: { not: "approved" } },
+          { refundStatus: "pending", refundError: { not: null } }
+        ]
+      },
+      select: {
+        id: true,
+        orderNo: true,
+        paymentAlert: true,
+        refundError: true,
+        refundPhase: true
+      },
+      take: 100,
+      orderBy: { updatedAt: "desc" }
+    }),
+    db.operationsAudit.findFirst({ where: { kind: "bill" }, orderBy: { createdAt: "desc" } }),
+    db.$queryRaw<
+      { id: string; reason: string }[]
+    >`SELECT c.orderId id,'分账金额或状态不符' reason FROM WorkerCredit c LEFT JOIN biz_orders o ON o.id=c.orderId WHERE o.id IS NULL OR c.gross<>c.net+c.fee+c.deposit OR c.gross<>ROUND(o.paidAmount*100)+o.discountFen OR c.fee<>FLOOR((c.gross*c.feePct+50)/100) OR (o.refundStatus='approved')<>(c.state='reversed') OR (o.refundStatus='pending')<>(c.state='held')
 UNION ALL SELECT o.id,'已结单但缺少收益记录' FROM biz_orders o LEFT JOIN WorkerCredit c ON c.orderId=o.id WHERE o.status='done' AND o.paidAmount>0 AND c.id IS NULL
 UNION ALL SELECT w.id,'提现明细或凭证不符' FROM WorkerWithdrawal w LEFT JOIN (SELECT withdrawalId,SUM(net) n FROM WorkerCredit WHERE withdrawalId IS NOT NULL GROUP BY withdrawalId) a ON w.id=a.withdrawalId LEFT JOIN WorkerPayoutProof p ON p.withdrawalId=w.id WHERE w.status IN ('pending','approved','paid') AND (COALESCE(a.n,0)<>w.amount+w.recovery OR (w.status='paid' AND p.withdrawalId IS NULL)) LIMIT 100`,
-      db.workerCredit.aggregate({
-        where: { withdrawalId: null, state: "valid" },
-        _sum: { net: true }
-      })
-    ]);
+    db.workerCredit.aggregate({
+      where: { withdrawalId: null, state: "valid" },
+      _sum: { net: true }
+    }),
+    db.workerAccount.aggregate({ _sum: { refundedDeposit: true } })
+  ]);
   const unfinished = open._sum.paidAmount?.times(100).toNumber() ?? 0,
     refunding = pending._sum.paidAmount?.times(100).toNumber() ?? 0;
   const reserve = unfinished + refunding;
@@ -76,6 +89,11 @@ UNION ALL SELECT w.id,'提现明细或凭证不符' FROM WorkerWithdrawal w LEFT
     asOf: balance?.createdAt,
     offset: Number(credits._sum.deposit ?? 0),
     cash: cash._sum.amount ?? 0,
+    returned: Number(returned._sum.refundedDeposit ?? 0),
+    depositHeld:
+      Number(credits._sum.deposit ?? 0) +
+      (cash._sum.amount ?? 0) -
+      Number(returned._sum.refundedDeposit ?? 0),
     waiting: amount("pending"),
     approved: amount("approved"),
     paid: amount("paid"),

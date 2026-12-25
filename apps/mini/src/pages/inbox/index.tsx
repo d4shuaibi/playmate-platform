@@ -13,6 +13,7 @@ type Item = {
   createdAt: string;
 };
 const names: Record<string, string> = {
+  assignment: "派单",
   order: "订单",
   timer: "服务计时",
   coupon: "优惠券",
@@ -58,20 +59,24 @@ export default function Inbox() {
         await club("read", { side, ids });
         await load();
       }
-      if (!open) return;
+      if (!open || rows[0]?.category === "exit") return;
       const e = rows[0],
         id = encodeURIComponent(e.target);
       go(
-        e.category === "notice"
-          ? "/pages/announcements/index?id=" + id
-          : e.category === "coupon"
-            ? "/pages/club/index"
-            : e.category === "ticket"
-              ? "/pages/club/index?mode=tickets&orderId=" + id
-              : "/pages/" +
-                (side === "worker" ? "worker-order-detail" : "order-detail") +
-                "/index?id=" +
-                id
+        e.category === "case"
+          ? "/pages/worker-hub/index?mode=cases"
+          : e.category === "payout"
+            ? "/pages/withdraw/index"
+            : e.category === "notice"
+              ? "/pages/announcements/index?id=" + id
+              : e.category === "coupon"
+                ? "/pages/club/index"
+                : e.category === "ticket"
+                  ? "/pages/club/index?mode=tickets&orderId=" + id
+                  : "/pages/" +
+                    (side === "worker" ? "worker-order-detail" : "order-detail") +
+                    "/index?id=" +
+                    id
       );
     } catch (e) {
       warn(e);
@@ -99,7 +104,7 @@ export default function Inbox() {
         <View className="flow-card" key={e.id} onClick={() => void read([e], true)}>
           <View className="flow-links" style={{ color: e.readAt ? "#b1abba" : "#73eac2" }}>
             {e.readAt ? "" : "● "}
-            {names[e.category]}
+            {names[e.category] ?? (e.category === "case" ? "审核" : "财务")}
             <Text>{new Date(e.createdAt).toLocaleString()}</Text>
           </View>
           <View>{e.title} ›</View>

@@ -109,10 +109,18 @@ export class WorkerWorkbenchMiniController {
     return this.orderService.decline(uid, id, body?.reason);
   }
   @Post("orders/:id/start")
-  async start(@Req() req: RequestWithMini, @Param("id") id: string) {
+  async start(
+    @Body() b: { acceptedRules?: boolean; revision?: string },
+    @Req() req: RequestWithMini,
+    @Param("id") id: string
+  ) {
     const workerId = req.miniAuth?.sub;
     if (!workerId) throw new UnauthorizedException();
-    return this.orderService.startWorkerOrder(workerId, id);
+    return this.orderService.startWorkerOrder(
+      workerId,
+      id,
+      b?.acceptedRules ? (b.revision ?? "") : ""
+    );
   }
 
   /**

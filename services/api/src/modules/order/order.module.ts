@@ -1,3 +1,5 @@
+import { FollowUp } from "./follow-up";
+import { WorkerHub, HubAdmin } from "./worker-hub";
 import { InboxController, OpsController } from "./operations.controller";
 import {
   PublicServiceController,
@@ -20,6 +22,8 @@ import { WechatPayService } from "./wechat-pay.service";
 @Module({
   imports: [AuthModule, ProductModule, FilesModule],
   controllers: [
+    WorkerHub,
+    HubAdmin,
     InboxController,
     OpsController,
     PublicServiceController,
@@ -30,7 +34,7 @@ import { WechatPayService } from "./wechat-pay.service";
     MiniMeController,
     WechatPayNotifyController
   ],
-  providers: [OrderAlerts, OrderService, MiniMeService, WechatPayService],
+  providers: [FollowUp, OrderAlerts, OrderService, MiniMeService, WechatPayService],
   exports: [OrderService]
 })
 export class OrderModule {}

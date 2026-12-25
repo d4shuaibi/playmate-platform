@@ -1,3 +1,4 @@
+import { WorkerDesk } from "./WorkerDesk";
 import { Funds, Quality } from "./Operations";
 import { useCallback } from "react";
 import {
@@ -307,6 +308,7 @@ export function ClubPage() {
     <Tabs
       items={[
         { key: "tickets", label: "客服工单", children: <Tickets /> },
+        { key: "desk", label: "打手服务台", children: <WorkerDesk /> },
         { key: "quality", label: "打手认证与质量", children: <Quality /> },
         ...(manage
           ? [

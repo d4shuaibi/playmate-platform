@@ -1,3 +1,4 @@
+import { go as openHub } from "../../services/club";
 import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
 import { View, Text, ScrollView } from "@tarojs/components";
 import Taro from "@tarojs/taro";
@@ -198,6 +199,9 @@ const IncomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
             </View>
           ) : null}
 
+          <View className="flow-action" onClick={() => openHub("/pages/worker-hub/index")}>
+            月度账单与发放记录 ›
+          </View>
           <View className="incomeWorker__historyBtnWrap">
             <View className="incomeWorker__historyBtn" onClick={handleViewAllHistory}>
               <Text className="incomeWorker__historyBtnText">

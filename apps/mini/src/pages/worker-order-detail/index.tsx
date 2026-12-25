@@ -1,3 +1,4 @@
+import { club, go, warn } from "../../services/club";
 import { ServiceTimer } from "../../components/ServiceTimer";
 import { ServiceRoom } from "../../components/ServiceRoom";
 import { useVisibleRefresh } from "../../hooks/useVisibleRefresh";
@@ -34,7 +35,7 @@ type WorkerStatusPresentation = {
 const STAGE_PRESENTATION: Record<WorkerOrderStage, WorkerStatusPresentation> = {
   pool: {
     title: "待开始",
-    description: "订单已指派给你，点击开始执行后进入执行阶段。",
+    description: "请核对约定和收益，接单后需另行申请开工。",
     sessionText: "等待确认"
   },
   serving: {
@@ -109,6 +110,7 @@ const WorkerOrderDetailPage = () => {
   const router = useRouter();
   const orderId = String(router.params?.id ?? "").trim();
 
+  const [checked, check] = useState("");
   const [detail, setDetail] = useState<WorkerOrderDetail | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -162,10 +164,13 @@ const WorkerOrderDetailPage = () => {
   const handleStartOrder = async () => {
     if (!detail || detail.workerStage !== "pool") return;
     try {
-      const next = await startWorkerOrder(detail.id);
+      if (checked !== detail.revision)
+        return void Taro.showToast({ title: "请先确认服务规则", icon: "none" });
+      const next = await startWorkerOrder(detail.id, checked);
       generation.current++;
       setDetail(next);
-      void Taro.showToast({ title: "已开始执行", icon: "success" });
+      void loadDetail(true);
+      void Taro.showToast({ title: "接单成功", icon: "success" });
     } catch (error: unknown) {
       void Taro.showToast({
         title: error instanceof Error ? error.message : "接单失败",
@@ -235,6 +240,7 @@ const WorkerOrderDetailPage = () => {
         })
       );
       const next = await completeWorkerOrder(detail.id, note.trim(), images);
+      next.earnings = detail.earnings;
       generation.current++;
       setDetail(next);
       void Taro.showToast({ title: "已提交完成", icon: "success" });
@@ -275,7 +281,16 @@ const WorkerOrderDetailPage = () => {
   }
 
   const stage = detail.workerStage;
-  const statusInfo = STAGE_PRESENTATION[stage];
+  const statusInfo =
+    stage === "serving" && !detail.startedAt
+      ? {
+          sessionText: "准备中",
+          title: "已接单 · 待开始",
+          description: "申请后由老板或后台确认，确认前不计时。"
+        }
+      : STAGE_PRESENTATION[stage];
+  const e = detail.earnings,
+    m = (n: number) => "¥" + (n / 100).toFixed(2);
   const progressSteps = buildProgressSteps(stage);
   const lineWidth = lineWidthForStage(stage);
 
@@ -291,6 +306,22 @@ const WorkerOrderDetailPage = () => {
         </View>
       );
     }
+    if (stage === "serving" && !detail.startedAt)
+      return (
+        <View
+          className="workerOrderDetail__primaryBtn"
+          onClick={() => {
+            if (!detail.startRequestedAt)
+              void club("begin", { id: detail.id })
+                .then(() => loadDetail(true))
+                .catch(warn);
+          }}
+        >
+          <Text className="workerOrderDetail__primaryBtnText">
+            {detail.startRequestedAt ? "等待确认开始" : "申请开始服务"}
+          </Text>
+        </View>
+      );
     if (stage === "serving") {
       return (
         <View className="workerOrderDetail__primaryBtn" onClick={() => void handleConfirmDone()}>
@@ -362,14 +393,77 @@ const WorkerOrderDetailPage = () => {
               <Text className="workerOrderDetail__heroSubtitle">{detail.packageTag}</Text>
             </View>
             <View className="workerOrderDetail__incomeBlock">
-              <Text className="workerOrderDetail__incomeLabel">预计收益</Text>
-              <Text className="workerOrderDetail__incomeValue">{formatMoney(detail.amount)}</Text>
+              <Text className="workerOrderDetail__incomeLabel">抽成后所得</Text>
+              <Text className="workerOrderDetail__incomeValue">
+                {e ? formatMoney((e.gross - e.fee) / 100) : "—"}
+              </Text>
             </View>
           </View>
           <Text className="workerOrderDetail__heroStatus">{statusInfo.title}</Text>
           <Text className="workerOrderDetail__heroDesc">{statusInfo.description}</Text>
         </View>
 
+        <View className="flow-card">
+          {e && (
+            <View className="flow-copy">
+              结算基数 {m(e.gross)} · 平台 {e.rate}% −{m(e.fee)}
+              <View>
+                抵押金 {m(e.deposit)} · {stage === "done" ? "结算净额" : "预计可提"} {m(e.net)}
+              </View>
+              {stage !== "done" && <View>当前押金 {m(e.held)} / ¥300，按实际结单顺序抵扣</View>}
+            </View>
+          )}
+          <View className="flow-title">服务约定</View>
+          {detail.appointment && (
+            <View className="flow-copy">
+              预约时间 · {new Date(detail.appointment).toLocaleString()}
+            </View>
+          )}
+          {stage === "pending_done" && detail.submittedAt && (
+            <View className="flow-copy">
+              {(detail.reminderStep || 0) >= 3
+                ? "已转客服跟进"
+                : (detail.reminderStep || 0) > 0
+                  ? "已提醒老板验收"
+                  : "等待验收"}
+              {detail.autoHours && !detail.disputeReason && !detail.complaint
+                ? " · 无争议预计 " +
+                  new Date(
+                    Date.parse(detail.submittedAt) + detail.autoHours * 3600000
+                  ).toLocaleString() +
+                  " 自动验收"
+                : ""}
+            </View>
+          )}
+          {Object.entries((detail.specSnapshot || {}) as Record<string, string>).map(([k, v]) => (
+            <View className="flow-copy" key={k}>
+              {k} · {v}
+            </View>
+          ))}
+          <View className="flow-copy">
+            {detail.rules || "按订单任务目标履约"} ·{" "}
+            {detail.autoHours ? "交付后无争议 " + detail.autoHours + " 小时自动验收" : "由老板验收"}
+          </View>
+          {stage === "pool" && (
+            <View
+              className="flow-action"
+              onClick={() => check(checked === detail.revision ? "" : detail.revision)}
+            >
+              {checked === detail.revision ? "✓ 已确认" : "○ 我已核对服务约定和收益"}
+            </View>
+          )}
+          {detail.refundReason && (
+            <View className="flow-copy">退款原因 · {detail.refundReason}</View>
+          )}
+          <View
+            className="flow-links"
+            onClick={() =>
+              go("/pages/worker-hub/index?mode=incident&id=" + encodeURIComponent(detail.id))
+            }
+          >
+            履约异常 / 退款申诉 ›
+          </View>
+        </View>
         <ServiceTimer key={detail.id} order={detail} worker refresh={() => loadDetail(true)} />
         <ServiceRoom key={detail.id + detail.assignedWorkerId} order={detail} worker />
         <View className="workerOrderDetail__section">
@@ -400,7 +494,7 @@ const WorkerOrderDetailPage = () => {
               老板已等待超过 {detail.remind ?? 1} 分钟，请及时接单或拒单。
             </View>
           )}
-          {stage === "serving" && detail.refundStatus !== "pending" && (
+          {stage === "serving" && detail.startedAt && detail.refundStatus !== "pending" && (
             <View className="flow-card">
               <View className="flow-title">交付凭证</View>
               <View className="flow-copy">
@@ -493,7 +587,11 @@ const WorkerOrderDetailPage = () => {
           <View className="workerOrderDetail__kvRow">
             <Text className="workerOrderDetail__kvKey">老板端状态</Text>
             <Text className="workerOrderDetail__kvValue">
-              {BOSS_STATUS_LABEL[detail.status] ?? detail.status}
+              {detail.refundStatus === "pending"
+                ? "退款处理中"
+                : detail.status === "serving" && !detail.startedAt
+                  ? "待开始"
+                  : (BOSS_STATUS_LABEL[detail.status] ?? detail.status)}
             </Text>
           </View>
         </View>

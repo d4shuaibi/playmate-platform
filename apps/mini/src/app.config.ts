@@ -11,6 +11,7 @@ export default defineAppConfig({
     "pages/orders/index",
     "pages/order-detail/index",
     "pages/worker-orders/index",
+    "pages/worker-hub/index",
     "pages/worker-order-detail/index",
     "pages/income/index",
     "pages/withdraw/index",

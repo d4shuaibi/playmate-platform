@@ -19,8 +19,14 @@ export async function lockWorker(db: DB, userId: string) {
   // 版本与账目在同一事务中提交或回滚。原子 UPDATE 同时获得打手行锁。
   await db.$executeRaw`UPDATE WorkerAccount SET ledgerRevision=ledgerRevision+1 WHERE userId=${userId}`;
   const [worker] = await db.$queryRaw<
-    Array<{ grade: string; status: string; joinStatus: string }>
-  >`SELECT grade,status,joinStatus FROM WorkerAccount WHERE userId=${userId} FOR UPDATE`;
+    Array<{
+      withdrawFrozen: boolean;
+      exitState: string;
+      grade: string;
+      status: string;
+      joinStatus: string;
+    }>
+  >`SELECT withdrawFrozen,exitState,grade,status,joinStatus FROM WorkerAccount WHERE userId=${userId} FOR UPDATE`;
   if (!worker) throw new ConflictException("打手账号不存在");
   return worker;
 }
@@ -71,20 +77,31 @@ export async function changeRefund(
     where: { orderId },
     data: { state, reversedAt: state === "reversed" ? new Date() : null }
   });
-  if (state === "reversed" && credit.withdrawalId) {
+  if (state !== "valid" && credit.withdrawalId) {
     // 已确认的提现明细不可被静默改额。整笔失效，其他订单释放供重新确认。
     const id = credit.withdrawalId;
     const original = await db.workerWithdrawal.findUniqueOrThrow({ where: { id } });
     const affected = await db.workerWithdrawal.findMany({
       where: {
         userId,
-        ...(original.status === "paid" && Number(credit.net) > 0 ? {} : { id }),
+        ...(state === "reversed" && original.status === "paid" && Number(credit.net) > 0
+          ? {}
+          : { id }),
         status: { in: ["pending", "approved"] }
       },
       select: { id: true }
     });
     const ids = affected.map((r) => r.id);
     if (ids.length) {
+      await db.opsEvent.create({
+        data: {
+          userId,
+          side: "worker",
+          category: "payout",
+          target: id,
+          title: "退款影响提现，原申请已作废，请核对其余可提现订单"
+        }
+      });
       await db.workerWithdrawal.updateMany({
         where: { id: { in: ids } },
         data: { status: "void", reason: "订单退款导致结算变更，请重新核对并申请" }

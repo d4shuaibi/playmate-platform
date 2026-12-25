@@ -39,10 +39,17 @@ function record(r: WorkerWithdrawal) {
     reviewedAt: r.reviewedAt
   };
 }
-async function account(db: DB, userId: string) {
+export async function account(db: DB, userId: string) {
   const worker = await db.workerAccount.findUnique({
     where: { userId },
-    select: { status: true, joinStatus: true, grade: true }
+    select: {
+      refundedDeposit: true,
+      withdrawFrozen: true,
+      exitState: true,
+      status: true,
+      joinStatus: true,
+      grade: true
+    }
   });
   if (!worker) throw new NotFoundException("暂无打手账户");
   const credits = await db.workerCredit.findMany({
@@ -77,16 +84,26 @@ async function account(db: DB, userId: string) {
     (r) => Number(r.recovery) > 0 && ["pending", "approved"].includes(r.status)
   );
   const blocked =
-    recovering || held.length > 0 || worker.status !== "active" || worker.joinStatus !== "approved";
+    recovering ||
+    worker.withdrawFrozen ||
+    worker.exitState === "payable" ||
+    worker.status !== "active" ||
+    worker.joinStatus !== "approved";
   // 明细变化即要求重新确认，即使新旧金额相同。
   const version = createHash("sha256")
     .update(JSON.stringify({ lines, deposit, debt, amount }))
     .digest("hex");
   return {
+    frozen: worker.withdrawFrozen,
+    exitState: worker.exitState,
     recovering,
     grade: worker.grade,
     disabled: worker.status !== "active",
-    deposit,
+    deposit: {
+      ...deposit,
+      refunded: worker.refundedDeposit,
+      held: Math.max(0, deposit.held - worker.refundedDeposit)
+    },
     receipts,
     amount,
     recovery,
@@ -140,7 +157,8 @@ export class WithdrawalsService {
       throw new BadRequestException("请填写实缴金额和唯一收款流水号");
     try {
       return await this.prisma.$transaction(async (db) => {
-        await lockWorker(db, userId);
+        const worker = await lockWorker(db, userId);
+        if (worker.exitState) throw new ConflictException("退押期间或已退出不可补录押金");
         const { held } = await deposits(db, userId);
         if (held + amount > depositTarget)
           throw new ConflictException("登记后押金超过300元，请刷新核对");
@@ -160,18 +178,15 @@ export class WithdrawalsService {
           (Omit<WorkerWithdrawal, "lines"> & { lineCount: bigint })[]
         >`SELECT id,userId,amount,status,reason,createdAt,reviewedAt,reviewedBy,scheduledDay,paidAt,paidBy,recovery,JSON_LENGTH(w.lines) lineCount FROM WorkerWithdrawal w ORDER BY createdAt DESC`
       : this.prisma.workerWithdrawal.findMany({ orderBy: { createdAt: "desc" } });
-    const [workers, requests, holds] = await this.prisma.$transaction([
+    const [workers, requests] = await this.prisma.$transaction([
       this.prisma.workerAccount.findMany({
-        select: { userId: true, realName: true, grade: true, status: true }
+        select: { userId: true, realName: true, withdrawFrozen: true, grade: true, status: true }
       }),
-      query,
-      this.prisma.workerCredit.findMany({
-        where: { state: "held" },
-        select: { userId: true },
-        distinct: ["userId"]
-      })
+      query
     ]);
-    const paused = new Set(holds.map((h) => h.userId));
+    const paused = new Set(
+      workers.filter((w) => w.withdrawFrozen || w.status !== "active").map((w) => w.userId)
+    );
     return {
       workers,
       today: chinaDay(Date.now()),
@@ -190,7 +205,7 @@ export class WithdrawalsService {
     if (!request) throw new NotFoundException("申请不存在");
     const userId = request.userId;
     return this.prisma.$transaction(async (db) => {
-      await lockWorker(db, userId);
+      const locked = await lockWorker(db, userId);
       const current = await db.workerWithdrawal.findUnique({ where: { id } });
       const now = new Date();
       if (!current || current.status !== (action === "paid" ? "approved" : "pending"))
@@ -201,7 +216,9 @@ export class WithdrawalsService {
         action !== "reject" &&
         (net !== Number(current.amount) + Number(current.recovery) ||
           lines.some((c) => c.state !== "valid") ||
-          (await db.workerCredit.count({ where: { userId, state: "held" } })))
+          locked.withdrawFrozen ||
+          locked.exitState === "payable" ||
+          locked.status !== "active")
       )
         throw new ConflictException("存在退款或金额异常，请核对");
       const where = { id, status: current.status };
@@ -216,6 +233,9 @@ export class WithdrawalsService {
           throw new BadRequestException("请在排期当周或后续周一上传发放凭证");
         await db.workerPayoutProof.create({
           data: { withdrawalId: id, content: new Uint8Array(proof) }
+        });
+        await db.opsEvent.create({
+          data: { userId, side: "worker", title: "提现已发放", category: "payout", target: id }
         });
         return record(
           await db.workerWithdrawal.update({
@@ -234,6 +254,15 @@ export class WithdrawalsService {
           data: { withdrawalId: null }
         });
       }
+      await db.opsEvent.create({
+        data: {
+          userId,
+          side: "worker",
+          title: action === "approve" ? "提现已通过" : "提现未通过",
+          category: "payout",
+          target: id
+        }
+      });
       return record(
         await db.workerWithdrawal.update({
           where,

@@ -152,10 +152,14 @@ export class MiniOrderController {
    * POST /api/mini/orders/:id/refund
    */
   @Post(":id/refund")
-  async refund(@Req() req: RequestWithMini, @Param("id") id: string) {
+  async refund(
+    @Body() b: { reason?: string },
+    @Req() req: RequestWithMini,
+    @Param("id") id: string
+  ) {
     const userId = req.miniAuth?.sub;
     if (!userId) throw new UnauthorizedException();
-    return this.orderService.requestRefundMini(userId, id);
+    return this.orderService.requestRefundMini(userId, id, b?.reason);
   }
 
   /**

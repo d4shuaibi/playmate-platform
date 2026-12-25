@@ -133,6 +133,7 @@ async function roster(db: PrismaService, uid: string, q: Input) {
           }
         : {}),
       status: "active",
+      exitState: "",
       joinStatus: "approved",
       userId: { not: uid, ...(mode === "recent" ? { in: recentIds } : {}) },
       id: id || (mode === "favorites" ? { in: ids } : undefined),
@@ -243,6 +244,7 @@ async function roster(db: PrismaService, uid: string, q: Input) {
         maps: p?.maps,
         skills: p?.skills,
         voice: p?.voice,
+        serviceHours: p?.serviceHours,
         experience: p?.experience,
         bio: p?.bio,
         grade: w.grade,
@@ -500,13 +502,20 @@ export class ClubMiniController {
     if (!(await this.db.bizOrder.count({ where: { userId, id: orderId } })))
       throw new ForbiddenException();
     const subject = text(b.subject).slice(0, 30);
-    await this.db.serviceTicket.create({
-      data: {
-        userId,
-        orderId,
-        subject,
-        messages: { create: { author: userId, staff: false, text: text(b.text) } }
-      }
+    await this.db.$transaction(async (tx) => {
+      const current = await tx.bizOrder.findUniqueOrThrow({ where: { id: orderId } });
+      await tx.bizOrder.update({
+        where: { id: orderId, updatedAt: current.updatedAt },
+        data: { updatedAt: new Date(Math.max(Date.now(), +current.updatedAt + 1)) }
+      });
+      await tx.serviceTicket.create({
+        data: {
+          userId,
+          orderId,
+          subject,
+          messages: { create: { author: userId, staff: false, text: text(b.text) } }
+        }
+      });
     });
     return ok(true);
   }

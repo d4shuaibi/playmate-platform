@@ -82,10 +82,17 @@ const mapToCard = (order: MiniOrder): WorkerOrderCard => {
   return {
     id: order.id,
     statusKey: order.status,
-    statusLabel: workerRowStatusLabel(order.status),
+    statusLabel:
+      order.refundStatus === "pending"
+        ? "退款处理中"
+        : order.status === "serving" && !order.startedAt
+          ? "待开始"
+          : workerRowStatusLabel(order.status),
     serviceTitle: orderTitle(order),
     targetText: order.deliveries[0]?.text ?? order.packageTag,
-    amountText: formatMoney(order.amount),
+    amountText: order.earnings
+      ? formatMoney((order.earnings.gross - order.earnings.fee) / 100)
+      : "—",
     dueText: formatDueLine(order),
     actionLabel: "查看详情",
     isCompleted
@@ -232,7 +239,7 @@ const WorkerOrdersPage = ({ hideBar = false }: { hideBar?: boolean }) => {
                       <Text className="ordersWorker__target">{order.targetText}</Text>
                     </View>
                     <View className="ordersWorker__amountBox">
-                      <Text className="ordersWorker__blockLabel">收益金额</Text>
+                      <Text className="ordersWorker__blockLabel">抽成后所得</Text>
                       <Text
                         className={`ordersWorker__amount ${order.isCompleted ? "ordersWorker__amount--completed" : ""}`}
                       >

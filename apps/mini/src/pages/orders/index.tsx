@@ -130,7 +130,9 @@ const mapOrderToCard = (order: MiniOrder): OrderCard => {
           ? "异议处理中"
           : statusKey === "pendingTake" && !order.assignedWorkerId
             ? "待分配"
-            : STATUS_LABEL[statusKey]),
+            : statusKey === "serving" && !order.startedAt
+              ? "待开始"
+              : STATUS_LABEL[statusKey]),
     title: orderTitle(order),
     createdAtText: `下单时间：${order.createdAt}`,
     amountText: formatMoney(order.amount),

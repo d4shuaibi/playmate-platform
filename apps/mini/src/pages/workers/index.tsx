@@ -185,9 +185,12 @@ export default function Workers() {
           {a.acceptance != null && (
             <View className="flow-copy">接单率 {a.acceptance}% · 仅统计已响应派单</View>
           )}
-          {[a.maps, a.skills, a.voice, a.experience].some(Boolean) && (
+          {[a.serviceHours, a.maps, a.skills, a.voice, a.experience].some(Boolean) && (
             <View className="flow-copy">
-              个人自述 · {[a.maps, a.skills, a.voice, a.experience].filter(Boolean).join(" · ")}
+              个人自述 ·{" "}
+              {[a.serviceHours, a.maps, a.skills, a.voice, a.experience]
+                .filter(Boolean)
+                .join(" · ")}
             </View>
           )}
           {a.average != null && <View>近期平均等待 {a.average} 分钟</View>}

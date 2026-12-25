@@ -182,7 +182,9 @@ export const request = async <TData>(
   if (
     response.statusCode === 403 &&
     response.data?.code === 40301 &&
-    (path.startsWith("/api/worker/") || path === "/api/mini/earnings")
+    (path.startsWith("/api/worker/") ||
+      /^\/api\/mini\/club\/worker-(hub|focus|case|push)/.test(path) ||
+      path === "/api/mini/earnings")
   ) {
     const message = response.data.message || "当前账号暂无打手权限";
     if (token && getToken() === token) {

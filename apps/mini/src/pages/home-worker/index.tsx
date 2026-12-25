@@ -1,3 +1,4 @@
+import { club, go } from "../../services/club";
 import { InboxBadge } from "../../components/InboxBadge";
 import { useVisibleRefresh } from "../../hooks/useVisibleRefresh";
 import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
@@ -39,7 +40,9 @@ const mapPendingCard = (order: MiniOrder): PendingCardModel => ({
     (order.waitSeconds ?? 0) >= (order.remind ?? 1) * 60
       ? "已等待 " + Math.floor((order.waitSeconds ?? 0) / 60) + " 分钟，请尽快处理"
       : `下单 ${order.createdAt}`,
-  amountText: `¥${order.amount.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  amountText: order.earnings
+    ? "预计所得 ¥" + ((order.earnings.gross - order.earnings.fee) / 100).toFixed(2)
+    : "核对收益"
 });
 
 /** 收益较昨日文案 */
@@ -51,6 +54,18 @@ const formatTrendText = (pct: number | null): string => {
 
 const WorkerHomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
   const role = getRole();
+  const [focus, setFocus] = useState<{
+    amount: number;
+    blocked: boolean;
+    work: {
+      id: string;
+      serviceTitle: string;
+      appointment?: string;
+      status: string;
+      startedAt?: string;
+      refundStatus: string;
+    }[];
+  }>();
   const [presence, setPresence] = useState<WorkerPresenceMode>("rest");
   const [summary, setSummary] = useState<WorkerWorkbenchSummary | null>(null);
   const [pendingOrders, setPendingOrders] = useState<MiniOrder[]>([]);
@@ -60,6 +75,9 @@ const WorkerHomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
     try {
       if (!silent) setLoading(true);
       const data = await fetchWorkerWorkbench();
+      void club<NonNullable<typeof focus>>("worker-focus")
+        .then(setFocus)
+        .catch(() => setFocus(undefined));
       setPresence(data.presence);
       setSummary(data.summary);
       setPendingOrders(data.pendingOrders ?? []);
@@ -133,6 +151,48 @@ const WorkerHomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
       </View>
 
       <ScrollView scrollY enhanced showScrollbar={false} className="workerCommand__scroll">
+        <View className="flow-card">
+          <View className="flow-links">
+            <Text onClick={() => go("/pages/worker-hub/index")}>打手中心 ›</Text>
+            <Text onClick={() => go("/pages/worker-hub/index?mode=push")}>消息订阅 ›</Text>
+            <Text onClick={() => go("/pages/withdraw/index")}>
+              {focus
+                ? focus.blocked
+                  ? "提现暂停"
+                  : "可提 ¥" + (focus.amount / 100).toFixed(2)
+                : "核对余额"}{" "}
+              ›
+            </Text>
+          </View>
+          {focus && (
+            <View className="flow-copy">
+              待接 {pendingOrders.length} · 服务中{" "}
+              {focus.work.filter((x) => x.startedAt && x.status === "serving").length} · 待验收{" "}
+              {focus.work.filter((x) => x.status === "pendingDone").length} · 预约{" "}
+              {focus.work.filter((x) => x.appointment && !x.startedAt).length}
+            </View>
+          )}
+          {focus?.work
+            .filter((x) => x.status !== "pendingTake" || x.appointment)
+            .slice(0, 4)
+            .map((x) => (
+              <View className="flow-links" key={x.id} onClick={() => void handleStartOrder(x.id)}>
+                <Text>{x.serviceTitle}</Text>
+                <Text>
+                  {x.refundStatus === "pending"
+                    ? "退款中"
+                    : x.status === "pendingDone"
+                      ? "待验收"
+                      : x.startedAt
+                        ? "服务中"
+                        : x.appointment
+                          ? new Date(x.appointment).toLocaleString()
+                          : "待开始"}{" "}
+                  ›
+                </Text>
+              </View>
+            ))}
+        </View>
         <View className="workerCommand__content">
           <View className="workerCommand__heroHeader workerCommand__statsCard">
             <View>

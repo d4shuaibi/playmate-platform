@@ -87,10 +87,13 @@ export const fetchWorkerOrderDetail = async (orderId: string): Promise<WorkerOrd
 };
 
 /** 接单并开始执行（pendingTake → serving） */
-export const startWorkerOrder = async (orderId: string): Promise<WorkerOrderDetail> => {
+export const startWorkerOrder = async (
+  orderId: string,
+  revision: string
+): Promise<WorkerOrderDetail> => {
   const res = await request<WorkerOrderDetail>(
     `${apiPaths.workerOrders}/${encodeURIComponent(orderId)}/start`,
-    { method: "POST" }
+    { method: "POST", body: { acceptedRules: true, revision } }
   );
   return res.data;
 };

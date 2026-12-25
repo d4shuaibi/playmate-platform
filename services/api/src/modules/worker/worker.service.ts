@@ -602,7 +602,7 @@ WHERE w.userId=${userId} AND o.status='pendingTake' AND (w.status='disabled' OR 
 
     await this.prisma.$transaction([
       this.prisma.workerAccount.update({
-        where: { id: input.id },
+        where: { id: input.id, exitState: "" },
         data: {
           status: op,
           ...(input.status === "disabled" ? { presenceMode: "rest" } : {}),

@@ -190,41 +190,49 @@ const OrderDetailPage = () => {
   const runtimeStatus = detail?.status ?? "pendingPay";
   const refundPending = detail?.refundStatus === "pending";
   const statusInfo =
-    detail?.refundStatus === "approved"
+    detail?.status === "serving" && !detail.startedAt && !refundPending
       ? {
-          statusText: "已退款",
-          sessionText: "售后",
-          statusDesc: "退款已原路退回，请查看支付账单。"
+          sessionText: "准备中",
+          statusText: "待开始",
+          statusDesc: detail.startRequestedAt
+            ? "打手已就绪，请确认后开始服务"
+            : "打手已接单，等待申请开始"
         }
-      : refundPending
+      : detail?.refundStatus === "approved"
         ? {
-            statusText: detail?.refundProcessing ? "退款处理中" : "退款待处理",
+            statusText: "已退款",
             sessionText: "售后",
-            statusDesc: detail?.refundProcessing
-              ? "客服已发起退款，等待微信确认退款结果。"
-              : "退款申请已提交，请等待客服审核。"
+            statusDesc: "退款已原路退回，请查看支付账单。"
           }
-        : detail?.needsChoice && runtimeStatus === "pendingTake"
+        : refundPending
           ? {
-              statusText: "待重新选择",
-              sessionText: "自选打手",
-              statusDesc: "原选打手无法接单，请确认下一步。"
+              statusText: detail?.refundProcessing ? "退款处理中" : "退款待处理",
+              sessionText: "售后",
+              statusDesc: detail?.refundProcessing
+                ? "客服已发起退款，等待微信确认退款结果。"
+                : "退款申请已提交，请等待客服审核。"
             }
-          : detail?.disputeReason && !detail.disputeResult && runtimeStatus === "pendingDone"
+          : detail?.needsChoice && runtimeStatus === "pendingTake"
             ? {
-                statusText: "验收异议处理中",
-                sessionText: "客服处理中",
-                statusDesc: "订单已暂停结算，处理后再由您验收。"
+                statusText: "待重新选择",
+                sessionText: "自选打手",
+                statusDesc: "原选打手无法接单，请确认下一步。"
               }
-            : runtimeStatus === "pendingTake" && !detail?.assignedWorkerId
+            : detail?.disputeReason && !detail.disputeResult && runtimeStatus === "pendingDone"
               ? {
-                  statusText: "待分配",
-                  sessionText: "客服派单",
-                  statusDesc: detail?.preferredWorkerName
-                    ? "原选打手未接单，已转客服安排。"
-                    : "支付成功，客服正在为您安排打手。"
+                  statusText: "验收异议处理中",
+                  sessionText: "客服处理中",
+                  statusDesc: "订单已暂停结算，处理后再由您验收。"
                 }
-              : STATUS_PRESENTATION[runtimeStatus];
+              : runtimeStatus === "pendingTake" && !detail?.assignedWorkerId
+                ? {
+                    statusText: "待分配",
+                    sessionText: "客服派单",
+                    statusDesc: detail?.preferredWorkerName
+                      ? "原选打手未接单，已转客服安排。"
+                      : "支付成功，客服正在为您安排打手。"
+                  }
+                : STATUS_PRESENTATION[runtimeStatus];
   const progressSteps: ProgressStep[] =
     detail?.progress?.map((step) => ({
       key: step.key,
@@ -260,16 +268,27 @@ const OrderDetailPage = () => {
   const handleApplyRefund = async () => {
     if (!detail || !canRequestRefund(detail)) return;
     try {
+      const reasons = [
+        "不再需要",
+        "等待时间太长",
+        "打手无法履约",
+        "服务与约定不符",
+        "其他（联系客服补充）"
+      ];
+      const selected = await Taro.showActionSheet({ itemList: reasons }).catch(() => null);
+      if (!selected) return;
+      const reason = reasons[selected.tapIndex];
       if (
         !(
           await Taro.showModal({
             title: "申请退款？",
-            content: "将申请原路退回实付 " + formatMoney(detail.paidAmount) + "，审核期间暂停服务。"
+            content:
+              reason + "，原路退回实付 " + formatMoney(detail.paidAmount) + "，审核期间暂停服务。"
           })
         ).confirm
       )
         return;
-      await requestMiniOrderRefund(detail.id);
+      await requestMiniOrderRefund(detail.id, reason);
       void Taro.showToast({ title: "已提交退款申请", icon: "success" });
       await loadDetail();
     } catch (error: unknown) {
@@ -486,6 +505,39 @@ const OrderDetailPage = () => {
 
         <View className="flow-card">
           {stale && <View onClick={() => void loadDetail()}>状态更新失败，点击重试</View>}
+          {detail.status === "serving" &&
+            !detail.startedAt &&
+            detail.startRequestedAt &&
+            !refundPending && (
+              <View
+                className="flow-action"
+                onClick={async () => {
+                  if (
+                    (
+                      await Taro.showModal({
+                        title: "确认开始服务？",
+                        content: "确认后将开始记录服务时间。"
+                      })
+                    ).confirm
+                  )
+                    void club("begin", { id: detail.id, confirm: true })
+                      .then(() => loadDetail())
+                      .catch(warn);
+                }}
+              >
+                确认开始服务
+              </View>
+            )}
+          {detail.status === "pendingDone" && !!detail.autoHours && detail.submittedAt && (
+            <View className="flow-card">
+              {detail.disputeReason || detail.complaint
+                ? "请手动核对并验收"
+                : "无争议自动验收时间 " +
+                  new Date(
+                    Date.parse(detail.submittedAt) + detail.autoHours * 3600000
+                  ).toLocaleString()}
+            </View>
+          )}
           <ServiceTimer key={detail.id} order={detail} refresh={loadDetail} />
           <ServiceRoom key={detail.id + detail.assignedWorkerId} order={detail} />
           <Fulfillment order={detail} onUpdate={setDetail} />

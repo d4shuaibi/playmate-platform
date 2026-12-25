@@ -30,6 +30,7 @@ export type Worker = {
   average?: number | null;
   maps?: string;
   experience?: string;
+  serviceHours?: string;
   voice?: string;
   skills?: string;
   online: boolean;

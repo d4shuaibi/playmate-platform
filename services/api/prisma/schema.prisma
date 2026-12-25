@@ -234,6 +234,11 @@ model WorkerJoinApplication {
 
 /// 已通过审核的打手账号（工作台接单用 JWT sub = userId；与 WorkerProfile 不同）
 model WorkerAccount {
+ withdrawFrozen Boolean @default(false)
+ exitState String @default("")
+ refundedDeposit Int @default(0)
+ pushAt DateTime?
+ pushStatus String?
  certifications Json?
  acceptedJobs Int @default(0)
  declinedJobs Int @default(0)
@@ -266,6 +271,7 @@ model WorkerAccount {
 }
 
 model WorkerPublicProfile {
+ serviceHours String?
  skills String?
  maps String?
  voice String?
@@ -339,6 +345,12 @@ model OrderEvidence {
 }
 
 model BizOrder {
+ acceptedAt DateTime?
+ startRequestedAt DateTime?
+ refundReason String? @db.Text
+ autoHours Int @default(0)
+ reminderStep Int @default(0)
+ @@index([status,submittedAt,reminderStep])
  specSnapshot Json?
  durationMin Int @default(0)
  pauseBy String?
@@ -644,4 +656,27 @@ model OperationsAudit {
  detail Json
  createdAt DateTime @default(now())
  @@index([kind,target,createdAt])
+}
+
+model WorkerCase {
+ id String @id @default(cuid())
+ userId String
+ orderId String?
+ kind String
+ activeKey String? @unique
+ payload Json
+ status String @default("pending")
+ result String? @db.Text
+ actor String?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@index([userId,createdAt])
+ @@index([status,kind,createdAt])
+ @@index([orderId,status])
+}
+model WorkerCaseProof {
+ id String @id @default(cuid())
+ caseId String
+ picture Bytes @db.MediumBlob
+ @@index([caseId])
 }

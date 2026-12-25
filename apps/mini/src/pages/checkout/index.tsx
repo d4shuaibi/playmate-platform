@@ -19,6 +19,12 @@ import { createMiniOrder, type AvailableWorker } from "../../services/orders";
 import { redirectToPage } from "../../utils/tab-nav";
 export default function Checkout() {
   const { id = "", worker: chosen = "", again = "" } = useRouter().params;
+  const [hours, setHours] = useState<number>();
+  useEffect(() => {
+    void club<{ hours: number }>("worker-policy")
+      .then((p) => setHours(p.hours))
+      .catch(() => setHours(0));
+  }, []);
   const [coupons, cards] = useState<Coupon[]>([]),
     [coupon, setCoupon] = useState<Coupon>(),
     [loadingChoice, pending] = useState(!!chosen || !!again);
@@ -197,6 +203,7 @@ export default function Checkout() {
     if (walletBusy) return warn(Error("正在核对可用优惠"));
     if (scheduled && (!day || !hour)) return warn(Error("请选择预约日期和时间"));
     if (choiceError) return warn(Error("请重新选人或明确选择客服派单"));
+    if (hours === undefined) return hint("正在获取验收规则");
     if (!gameId.trim() || !region.trim() || !accepted)
       return void Taro.showToast({ title: "请填写游戏ID、区服并确认规则", icon: "none" });
     lock.current = true;
@@ -215,6 +222,7 @@ export default function Checkout() {
         gameId,
         region,
         note,
+        autoHours: hours,
         accepted
       });
       if (order.status === "pendingPay") {
@@ -444,11 +452,24 @@ export default function Checkout() {
             )}
             <View className="flow-title">下单须知</View>
             <View className="flow-copy">{p.rules}</View>
+            {!!hours && (
+              <View className="flow-copy">
+                打手提交说明和截图后，请在 {hours}{" "}
+                小时内验收。逾期无争议将自动验收结算。如有问题，请及时提交异议。
+              </View>
+            )}
             <View style={{ display: "flex", alignItems: "center" }}>
               <CheckboxGroup onChange={(e) => agree(e.detail.value.includes("ok"))}>
-                <Checkbox checked={accepted} value="ok" color="#7947dd" />
+                <Checkbox
+                  disabled={hours === undefined}
+                  checked={accepted}
+                  value="ok"
+                  color="#7947dd"
+                />
               </CheckboxGroup>
-              <Text onClick={() => agree(!accepted)}>我已满18周岁，已阅读并同意服务规则</Text>
+              <Text onClick={() => hours !== undefined && agree(!accepted)}>
+                我已满18周岁，同意服务规则{hours ? "及" + hours + "小时无争议自动验收" : ""}
+              </Text>
             </View>
           </View>
           <View className="flow-action" onClick={submit}>

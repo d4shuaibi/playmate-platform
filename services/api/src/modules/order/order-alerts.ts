@@ -16,7 +16,7 @@ const status = (o: BizOrder) =>
           : {
               pendingPay: "待付款",
               pendingTake: o.assignedWorkerId ? "待接单" : "待派单",
-              serving: "服务中",
+              serving: o.startedAt ? "服务中" : "待开始",
               pendingDone: "待验收",
               done: "已完成",
               cancelled: "已取消"
@@ -139,6 +139,87 @@ export class OrderAlerts {
       }
     } finally {
       this.busy = false;
+    }
+  }
+  workerTemplate() {
+    return useWechatOpenApiProxy() ||
+      (process.env.WECHAT_MINI_APPID && process.env.WECHAT_MINI_SECRET)
+      ? process.env.WECHAT_WORKER_TEMPLATE_ID?.trim() || ""
+      : "";
+  }
+  // 模板 75801 仅用于新派单。已经接单、转派、退款的订单不消耗授权。
+  async pushWorkers() {
+    const template_id = this.workerTemplate();
+    if (!template_id) return;
+    const rows = await this.db.workerAccount.findMany({
+      where: { status: "active", pushAt: { not: null } },
+      select: { userId: true, pushAt: true }
+    });
+    for (const { userId, pushAt } of rows) {
+      if (!pushAt) continue;
+      const events = await this.db.opsEvent.findMany({
+        where: { userId, side: "worker", createdAt: { gt: pushAt }, category: "assignment" },
+        select: { target: true },
+        orderBy: { createdAt: "asc" }
+      });
+      if (!events.length) continue;
+      const orders = await this.db.bizOrder.findMany({
+        where: {
+          id: { in: events.map((e) => e.target) },
+          assignedWorkerId: userId,
+          status: "pendingTake",
+          refundStatus: { in: ["none", "rejected"] },
+          paidAmount: { gt: 0 }
+        },
+        select: { id: true, orderNo: true, serviceTitle: true, createdAt: true, amount: true }
+      });
+      const order = events.map((e) => orders.find((item) => item.id === e.target)).find(Boolean);
+      if (!order) continue;
+      const user = await this.db.user.findUnique({ where: { id: userId } });
+      if (
+        !user?.wechatOpenId ||
+        !(
+          await this.db.workerAccount.updateMany({
+            where: { userId, pushAt, status: "active" },
+            data: { pushAt: null, pushStatus: "发送中" }
+          })
+        ).count
+      )
+        continue;
+      let result = "未送达，请重新授权";
+      try {
+        const url = wechatOpenApiUrl("/cgi-bin/message/subscribe/send");
+        if (!useWechatOpenApiProxy())
+          url.searchParams.set("access_token", await this.token.getAccessToken());
+        const res = await httpsJson<{ errcode: number }>(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            touser: user.wechatOpenId,
+            template_id,
+            page: "pages/worker-order-detail/index?id=" + encodeURIComponent(order.id),
+            data: {
+              thing1: { value: Array.from(order.serviceTitle).slice(0, 20).join("") },
+              thing6: { value: "新订单已派给您，请及时确认接单" },
+              amount2: { value: order.amount.toFixed(2) + "元" },
+              character_string5: { value: order.orderNo },
+              time4: {
+                value: new Date(+order.createdAt + 28800000)
+                  .toISOString()
+                  .slice(0, 16)
+                  .replace("T", " ")
+              }
+            }
+          })
+        });
+        if (res.errcode === 0) result = "已发送，请再次订阅";
+      } catch {
+        result = "发送异常，请重新授权";
+      }
+      await this.db.workerAccount.updateMany({
+        where: { userId, pushAt: null, pushStatus: "发送中" },
+        data: { pushStatus: result }
+      });
     }
   }
   private async send(a: OrderAlert, o: BizOrder, touser: string) {

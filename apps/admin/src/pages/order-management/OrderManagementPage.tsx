@@ -299,7 +299,11 @@ export const OrderManagementPage = () => {
           );
         return (
           <Tag color={statusColorMap[status]}>
-            {status === "pendingTake" && !row.assignedWorkerId ? "待分配" : statusLabelMap[status]}
+            {status === "pendingTake" && !row.assignedWorkerId
+              ? "待分配"
+              : status === "serving" && !row.startedAt
+                ? "待开始"
+                : statusLabelMap[status]}
           </Tag>
         );
       }

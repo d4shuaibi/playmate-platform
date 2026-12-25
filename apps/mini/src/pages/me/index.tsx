@@ -445,6 +445,14 @@ const MePage = () => {
           </View>
         ) : null}
 
+        {role === "worker" && (
+          <View
+            className="mePage__sectionCard"
+            onClick={() => void Taro.navigateTo({ url: "/pages/worker-hub/index" })}
+          >
+            打手中心 · 资料、晋级与申诉 ›
+          </View>
+        )}
         <View className="mePage__sectionCard">
           <View
             className="mePage__sectionHeader"
