@@ -1861,6 +1861,7 @@ ORDER BY w.id LIMIT 21`;
     const workers = await this.prisma.workerAccount.findMany({
       where: { status: "active", exitState: "", joinStatus: "approved" },
       select: {
+        grade: true,
         shift: true,
         userId: true,
         realName: true,

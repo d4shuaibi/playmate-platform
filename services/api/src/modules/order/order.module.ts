@@ -1,3 +1,4 @@
+import { DeskController } from "./desk";
 import { FollowUp } from "./follow-up";
 import { WorkerHub, HubAdmin } from "./worker-hub";
 import { InboxController, OpsController } from "./operations.controller";
@@ -22,6 +23,7 @@ import { WechatPayService } from "./wechat-pay.service";
 @Module({
   imports: [AuthModule, ProductModule, FilesModule],
   controllers: [
+    DeskController,
     WorkerHub,
     HubAdmin,
     InboxController,

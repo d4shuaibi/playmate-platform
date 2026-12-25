@@ -1,3 +1,4 @@
+import { DeskGuard } from "./desk";
 import { workStats } from "./shifts";
 import { saveShift, serviceChange, assess, resources, publish } from "./agreements";
 import { WorkerRoleGuard } from "../auth/worker-role.guard";
@@ -344,7 +345,7 @@ export class WorkerHub {
 }
 
 @Controller("club")
-@UseGuards(AdminAuthGuard, AdminPermissionGuard)
+@UseGuards(AdminAuthGuard, AdminPermissionGuard, DeskGuard)
 export class HubAdmin {
   constructor(
     private db: PrismaService,

@@ -1,10 +1,13 @@
+import { useDesk } from "../desk-context";
+import { Candidates } from "../Desk";
+import { requestOrderDetail } from "../../services/order/api";
 import { ReloadOutlined } from "@ant-design/icons";
 import {
   Button,
   Card,
   Form,
   Input,
-  Modal,
+  Drawer,
   Popconfirm,
   Select,
   Table,
@@ -56,8 +59,21 @@ export const OrderManagementPage = () => {
   const session = getAdminAuthSession();
   const accessToken = session?.accessToken ?? "";
   const navigate = useNavigate();
-  const [keyword, setKeyword] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const { board, refresh } = useDesk();
+  const [saved] = useState(
+    () =>
+      JSON.parse(sessionStorage.getItem("orderList") || "{}") as {
+        keyword?: string;
+        status?: StatusFilter;
+        page?: number;
+        size?: number;
+        scroll?: number;
+        id?: string;
+      }
+  );
+  const [size, resize] = useState(saved.size || 20);
+  const [keyword, setKeyword] = useState(saved.keyword || "");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(saved.status || "all");
   const [total, setTotal] = useState(0),
     [page, setPage] = useState(1);
   const [rows, setRows] = useState<Order[]>([]);
@@ -96,11 +112,16 @@ export const OrderManagementPage = () => {
           const data = await requestOrders(accessToken, {
             ...filters,
             page: nextPage,
-            pageSize: 10
+            pageSize: size
           });
           setPage(nextPage);
           setTotal(data.total);
           setRows(data.items);
+          if (saved.scroll) {
+            const top = saved.scroll;
+            saved.scroll = 0;
+            requestAnimationFrame(() => window.scrollTo(0, top));
+          }
         } catch (error) {
           message.error(error instanceof Error ? error.message : "加载订单列表失败");
         } finally {
@@ -108,7 +129,7 @@ export const OrderManagementPage = () => {
         }
       })();
     },
-    [accessToken]
+    [accessToken, size, saved]
   );
 
   const loadWorkers = useCallback(() => {
@@ -123,9 +144,41 @@ export const OrderManagementPage = () => {
   }, [accessToken]);
 
   useEffect(() => {
-    loadOrders();
+    loadOrders(
+      {
+        keyword: saved.keyword,
+        status:
+          saved.status &&
+          ["pendingTake", "pendingPay", "pendingDone", "serving", "done", "cancelled"].includes(
+            saved.status
+          )
+            ? (saved.status as OrderStatus)
+            : undefined,
+        queue:
+          saved.status &&
+          ![
+            "all",
+            "pendingTake",
+            "pendingPay",
+            "pendingDone",
+            "serving",
+            "done",
+            "cancelled"
+          ].includes(saved.status)
+            ? saved.status
+            : undefined
+      },
+      saved.page || 1
+    );
     loadWorkers();
-  }, [loadOrders, loadWorkers]);
+    const id = new URLSearchParams(location.search).get("dispatch");
+    if (id) {
+      history.replaceState(history.state, "", location.pathname);
+      void requestOrderDetail(accessToken, id)
+        .then(setAssignTarget)
+        .catch((e) => message.error(String(e)));
+    }
+  }, [loadOrders, loadWorkers, saved, accessToken]);
 
   useEffect(() => {
     if (loading || !accessToken || assignTarget) return;
@@ -133,7 +186,7 @@ export const OrderManagementPage = () => {
     const timer = setInterval(async () => {
       if (document.hidden) return;
       try {
-        const data = await requestOrders(accessToken, { ...currentQuery, page, pageSize: 10 });
+        const data = await requestOrders(accessToken, { ...currentQuery, page, pageSize: size });
         if (!stopped) {
           setRows(data.items);
           setTotal(data.total);
@@ -146,9 +199,9 @@ export const OrderManagementPage = () => {
       stopped = true;
       clearInterval(timer);
     };
-  }, [currentQuery, page, accessToken, loading, assignTarget]);
+  }, [currentQuery, page, accessToken, loading, assignTarget, size]);
   const handleRefresh = () => {
-    loadOrders(currentQuery);
+    loadOrders(currentQuery, page);
     loadWorkers();
     message.success("已刷新");
   };
@@ -159,12 +212,24 @@ export const OrderManagementPage = () => {
 
   const handleResetSearch = () => {
     setKeyword("");
+    sessionStorage.removeItem("orderList");
     setStatusFilter("all");
     loadOrders();
   };
 
   const handleViewDetail = (row: Order) => {
-    void navigate(`/order-management/detail/${encodeURIComponent(row.id)}`);
+    sessionStorage.orderList = JSON.stringify({
+      keyword,
+      status: statusFilter,
+      size,
+      page,
+      id: row.id,
+      scroll: scrollY
+    });
+    sessionStorage.deskIds = JSON.stringify(rows.map((x) => x.id));
+    void navigate("/order-management/detail/" + encodeURIComponent(row.id), {
+      state: { list: true }
+    });
   };
 
   const handleOpenAssign = (row: Order) => {
@@ -192,9 +257,10 @@ export const OrderManagementPage = () => {
           selectedWorkerId,
           assignTarget.revision
         );
+        refresh();
         message.success("指派成功");
         handleCloseAssign();
-        loadOrders(currentQuery);
+        loadOrders(currentQuery, page);
       } catch (error) {
         message.error(error instanceof Error ? error.message : "指派失败");
       } finally {
@@ -208,7 +274,7 @@ export const OrderManagementPage = () => {
       try {
         await requestUnassignOrder(accessToken, row.id, row.revision);
         message.success("已撤销指派");
-        loadOrders(currentQuery);
+        loadOrders(currentQuery, page);
       } catch (error) {
         message.error(error instanceof Error ? error.message : "撤销指派失败");
       }
@@ -220,7 +286,7 @@ export const OrderManagementPage = () => {
       try {
         await requestCancelOrder(accessToken, row.id);
         message.success("订单已取消");
-        loadOrders(currentQuery);
+        loadOrders(currentQuery, page);
       } catch (error) {
         message.error(error instanceof Error ? error.message : "取消订单失败");
       }
@@ -236,6 +302,7 @@ export const OrderManagementPage = () => {
       render: (_, row) => (
         <div>
           <p className="text-sm font-semibold">{row.orderNo}</p>
+          <Tag>{board?.rows.find((x) => x.id === row.id)?.task?.owner || "未认领"}</Tag>
           <p className="text-[10px] text-slate-500">{row.packageTag}</p>
         </div>
       )
@@ -466,32 +533,49 @@ export const OrderManagementPage = () => {
       <Card className="rounded-2xl border-0 shadow-sm" bodyStyle={{ padding: 0 }}>
         <Table
           rowKey="id"
+          rowClassName={(r) => (r.id === saved.id ? "bg-blue-50" : "")}
           loading={loading}
           columns={columns}
           dataSource={rows}
           pagination={{
             current: page,
             total,
-            pageSize: 10,
-            showSizeChanger: false,
-            onChange: (n) => loadOrders(currentQuery, n)
+            pageSize: size,
+            showSizeChanger: true,
+            pageSizeOptions: [20, 50, 100],
+            onChange: (n, z) => {
+              if (z !== size) {
+                Object.assign(saved, { status: statusFilter, keyword, page: 1, size: z });
+                resize(z);
+              } else loadOrders(currentQuery, n);
+            }
           }}
         />
       </Card>
 
-      <Modal
+      <Drawer
+        width={660}
         title={assignTarget?.assignedWorkerId?.trim() ? "改派订单" : "指派订单"}
         open={assignTarget != null}
-        onOk={handleConfirmAssign}
-        onCancel={handleCloseAssign}
-        okText="确认指派"
-        cancelText="取消"
-        confirmLoading={assigning}
-        okButtonProps={{ disabled: !selectedWorkerId }}
+        onClose={handleCloseAssign}
+        extra={
+          <Button
+            type="primary"
+            disabled={!selectedWorkerId}
+            loading={assigning}
+            onClick={handleConfirmAssign}
+          >
+            确认指派
+          </Button>
+        }
       >
         <div className="space-y-3">
           <p className="!mb-0 text-sm text-slate-500">
-            订单：
+            预约{" "}
+            {assignTarget?.appointment
+              ? new Date(assignTarget.appointment).toLocaleString()
+              : "即时服务"}{" "}
+            · 订单
             {assignTarget?.status === "serving" && (
               <strong>换人后原打手立即失去操作权限，新打手需重新确认。请先核实服务进度。</strong>
             )}
@@ -505,65 +589,16 @@ export const OrderManagementPage = () => {
               ].join(" · ")}
             {assignTarget?.serviceTitle}（{assignTarget?.orderNo}）
           </p>
-          <Select
-            showSearch
-            className="w-full"
-            placeholder="选择打手"
-            value={selectedWorkerId || undefined}
-            onChange={(value) => setSelectedWorkerId(value)}
-            optionFilterProp="label"
-            options={workers
-              .filter(
-                (w) =>
-                  w.services?.some(
-                    (c) =>
-                      c.productId === assignTarget?.productId &&
-                      c.gamePlatform === assignTarget?.gamePlatform &&
-                      c.gameName === assignTarget?.gameName
-                  ) &&
-                  w.userId !== assignTarget?.assignedWorkerId &&
-                  w.userId !== assignTarget?.userId
-              )
-              .map((w) => ({
-                label:
-                  [w.workerNickname, w.workerCode, w.realName].filter(Boolean).join(" · ") +
-                  " · " +
-                  (w.presenceMode === "away"
-                    ? "暂离"
-                    : w.presenceMode === "online"
-                      ? "在线"
-                      : "休整") +
-                  " · " +
-                  w.active +
-                  " 单 · " +
-                  w.userId.slice(-6) +
-                  (w.shift?.leave
-                    ? " · 请假"
-                    : w.shift?.finish
-                      ? " · 即将下线"
-                      : w.shift?.free
-                        ? " · " + w.shift.free + " 空闲"
-                        : "") +
-                  (w.shift?.noBooking ? " · 不预约" : "") +
-                  (w.slots || [])
-                    .map((t) => {
-                      const start = assignTarget?.appointment
-                          ? Date.parse(assignTarget.appointment)
-                          : Date.now(),
-                        end = start + ((assignTarget?.timer?.duration || 0) * 60000 || Infinity);
-                      return (
-                        " · " +
-                        (t.end ? new Date(t.end).toLocaleString() + "结束" : "结束待定") +
-                        (start < (t.end ?? Infinity) && t.start < end ? " ⚠可能冲突" : "")
-                      );
-                    })
-                    .join(""),
-                value: w.userId
-              }))}
-            notFoundContent="暂无匹配打手，请在打手管理中授权该商品"
-          />
+          {assignTarget && (
+            <Candidates
+              o={assignTarget}
+              workers={workers}
+              selected={selectedWorkerId}
+              select={setSelectedWorkerId}
+            />
+          )}
         </div>
-      </Modal>
+      </Drawer>
     </div>
   );
 };

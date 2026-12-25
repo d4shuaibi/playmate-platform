@@ -94,7 +94,7 @@ export const requestAuditWorkerApplication = async (
       body: JSON.stringify(input)
     }
   );
-  return unwrapEnvelope<{ success: true }>(res);
+  return unwrapEnvelope<{ success: true; workerId?: string }>(res);
 };
 
 export const requestWorkers = async (

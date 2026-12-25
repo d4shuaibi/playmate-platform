@@ -1,7 +1,9 @@
+import { useDesk } from "./desk-context";
 import { WorkerDesk } from "./WorkerDesk";
 import { Funds, Quality } from "./Operations";
 import { useCallback } from "react";
 import {
+  Popconfirm,
   Button,
   Card,
   Form,
@@ -141,6 +143,7 @@ function Settings() {
   );
 }
 type Ticket = {
+  updatedAt: string;
   id: string;
   orderId: string;
   state: string;
@@ -148,6 +151,7 @@ type Ticket = {
   messages: { staff: boolean; text: string; createdAt: string }[];
 };
 function Tickets() {
+  const { board, refresh } = useDesk();
   const [state, filter] = useState("open"),
     [rows, set] = useState<Ticket[]>([]),
     [offset, page] = useState(0),
@@ -169,7 +173,13 @@ function Tickets() {
   async function send(id: string, close: boolean) {
     loading(true);
     try {
-      await clubRequest("tickets", { id, text: draft[id], close });
+      await clubRequest("tickets", {
+        id,
+        text: draft[id],
+        close,
+        version: rows.find((t) => t.id === id)?.updatedAt
+      });
+      refresh();
       write((prev) => ({ ...prev, [id]: "" }));
       await load();
     } catch (e) {
@@ -208,7 +218,12 @@ function Tickets() {
       {rows.map((t) => (
         <Card
           key={t.id}
-          title={t.order?.serviceTitle}
+          title={
+            <>
+              {t.order?.serviceTitle}{" "}
+              <Tag>{board?.rows.find((x) => x.id === t.orderId)?.task?.owner || "未认领"}</Tag>
+            </>
+          }
           extra={
             <Link to={"/order-management/detail/" + t.orderId}>{t.order?.orderNo} · 查看订单</Link>
           }
@@ -223,6 +238,10 @@ function Tickets() {
             <>
               <Input.TextArea
                 maxLength={500}
+                onKeyDown={(e) => {
+                  if (!busy && draft[t.id]?.trim() && e.ctrlKey && e.key === "Enter")
+                    void send(t.id, false);
+                }}
                 placeholder="回复工单，退款或验收争议请在订单详情处理"
                 value={draft[t.id]}
                 onChange={(e) => write({ ...draft, [t.id]: e.target.value })}
@@ -235,12 +254,9 @@ function Tickets() {
                 >
                   回复
                 </Button>
-                <Button
-                  disabled={busy || !draft[t.id]?.trim()}
-                  onClick={() => void send(t.id, true)}
-                >
-                  回复并关闭
-                </Button>
+                <Popconfirm title="确认回复并关闭该工单？" onConfirm={() => void send(t.id, true)}>
+                  <Button disabled={busy || !draft[t.id]?.trim()}>回复并关闭</Button>
+                </Popconfirm>
               </Space>
             </>
           )}
@@ -306,6 +322,7 @@ export function ClubPage() {
   const manage = getAdminAuthSession()?.profile.permissions.includes("order.write");
   return (
     <Tabs
+      defaultActiveKey={new URLSearchParams(location.search).get("tab") || "tickets"}
       items={[
         { key: "tickets", label: "客服工单", children: <Tickets /> },
         { key: "desk", label: "打手服务台", children: <WorkerDesk /> },

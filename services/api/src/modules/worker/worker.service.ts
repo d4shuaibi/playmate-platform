@@ -407,7 +407,7 @@ export class WorkerService {
     id: string;
     action: "approve" | "reject";
     rejectReason?: string;
-  }): Promise<ApiEnvelope<{ success: true }>> {
+  }): Promise<ApiEnvelope<{ success: true; workerId?: string }>> {
     const found = await this.prisma.workerJoinApplication.findUnique({ where: { id: input.id } });
     if (!found) return { code: 404, message: "Application not found", data: null };
 
@@ -434,7 +434,7 @@ export class WorkerService {
         })
       )
         return { code: 409, message: "此身份证已入驻", data: null };
-      await this.prisma
+      const [, approved] = await this.prisma
         .$transaction([
           this.prisma.workerJoinApplication.update({
             where: { id: input.id, status: found.status },
@@ -486,7 +486,7 @@ export class WorkerService {
           })
         ])
         .catch(handleProfileConflict);
-      return { code: 0, message: "ok", data: { success: true } };
+      return { code: 0, message: "ok", data: { success: true, workerId: approved.id } };
     }
 
     const reason = (input.rejectReason ?? "").trim();

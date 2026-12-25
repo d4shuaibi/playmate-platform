@@ -1,3 +1,4 @@
+import { clubRequest } from "../../services/order/api";
 import { workerServices, saveServices } from "../../services/worker/api";
 import { ReloadOutlined } from "@ant-design/icons";
 import {
@@ -61,11 +62,18 @@ const workerStatusColorMap: Record<WorkerStatus, string> = {
 
 export const WorkerManagementPage = () => {
   const session = getAdminAuthSession();
-  const [target, configure] = useState<Worker | null>(null);
+  type Candidate = Pick<Worker, "id" | "workerCode" | "workerNickname">;
+  const [target, configure] = useState<Candidate | null>(null),
+    [fresh, newJoin] = useState(false),
+    [tags, setTags] = useState<string[]>([]),
+    [reason, explain] = useState("");
   const [options, setOptions] = useState<{ label: string; value: string }[]>([]);
   const [ids, selectIds] = useState<string[]>([]);
   const [busy, saving] = useState(false);
-  async function openServices(row: Worker) {
+  async function openServices(row: Candidate, first = false) {
+    newJoin(first);
+    setTags([]);
+    explain("");
     try {
       const data = await workerServices(accessToken, row.id);
       setOptions(data);
@@ -79,7 +87,19 @@ export const WorkerManagementPage = () => {
     if (!target || busy) return;
     saving(true);
     try {
+      if (fresh && tags.length && !reason.trim()) {
+        message.warning("请填写认证依据");
+        return;
+      }
       await saveServices(accessToken, target.id, ids);
+      if (fresh && tags.length) {
+        try {
+          await clubRequest("certify", { id: target.id, tags, reason });
+        } catch {
+          message.warning("商品授权已保存，认证未成功，请核对依据后重试");
+          return;
+        }
+      }
       configure(null);
       message.success("可接商品已更新");
     } catch {
@@ -245,7 +265,15 @@ export const WorkerManagementPage = () => {
         })
       );
       if (!confirmed) return;
-      await requestAuditWorkerApplication(accessToken, row.id, { action: "approve", grade });
+      const result = await requestAuditWorkerApplication(accessToken, row.id, {
+        action: "approve",
+        grade
+      });
+      if (result.workerId)
+        await openServices(
+          { id: result.workerId, workerNickname: row.workerNickname || row.realName },
+          true
+        );
       message.success("已通过");
       loadData();
     } catch (error) {
@@ -480,6 +508,37 @@ export const WorkerManagementPage = () => {
         okText="保存授权"
         cancelText="取消"
       >
+        {fresh && (
+          <>
+            <p>审核已通过，请确认可接商品。未授权前不能接新单。</p>
+            <Select
+              mode="tags"
+              style={{ width: "100%" }}
+              value={tags}
+              onChange={setTags}
+              placeholder="认证标签（可选）"
+              options={["技术考核通过", "沟通考核通过"].map((value) => ({ value }))}
+            />
+            {!!tags.length && (
+              <Input
+                value={reason}
+                onChange={(e) => explain(e.target.value)}
+                placeholder="认证依据"
+                maxLength={200}
+              />
+            )}
+          </>
+        )}
+        {["端游", "手游"].map((k) => (
+          <Button
+            key={k}
+            onClick={() =>
+              selectIds(options.filter((v) => v.label.includes(k)).map((v) => v.value))
+            }
+          >
+            选中全部{k}
+          </Button>
+        ))}
         <p>按游戏、平台和商品授权。清空后不可接新单，已开始的服务不受影响。</p>
         <Select
           style={{ width: "100%" }}

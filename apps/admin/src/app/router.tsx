@@ -1,3 +1,4 @@
+import { DeskPage } from "../pages/Desk";
 import { ClubPage } from "../pages/ClubPage";
 import { FinancePage } from "../pages/finance/FinancePage";
 import { OverviewPage } from "../pages/overview/OverviewPage";
@@ -139,6 +140,14 @@ export const AppRouter = () => {
               </RequireAdminPermission>
             }
           />
+          <Route
+            path="/desk"
+            element={
+              <RequireAdminPermission permission="order.read">
+                <DeskPage />
+              </RequireAdminPermission>
+            }
+          />{" "}
           <Route
             path="/club"
             element={

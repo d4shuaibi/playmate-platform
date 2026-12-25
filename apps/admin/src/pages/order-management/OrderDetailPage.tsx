@@ -1,3 +1,4 @@
+import { DeskDetail } from "../Desk";
 import { Select as Choice } from "antd";
 import { CheckComplaint, TimingLog } from "../Operations";
 import { clubRequest } from "../../services/order/api";
@@ -118,7 +119,12 @@ export const OrderDetailPage = () => {
   const [cancelSubmitting, setCancelSubmitting] = useState(false);
 
   const handleGoBack = () => {
-    void navigate("/order-management");
+    if (
+      (history.state as { usr?: { desk?: boolean; list?: boolean } })?.usr?.desk ||
+      (history.state as { usr?: { list?: boolean } })?.usr?.list
+    )
+      void navigate(-1);
+    else void navigate("/order-management");
   };
 
   const handleCancelOrder = async () => {
@@ -213,12 +219,14 @@ export const OrderDetailPage = () => {
           </Typography.Paragraph>
         </div>
         <Button icon={<ArrowLeftOutlined />} onClick={handleGoBack}>
-          返回订单管理
+          返回列表
         </Button>
       </div>
 
       <Card className="rounded-2xl border-0 shadow-sm" bodyStyle={{ padding: 24 }}>
         <Spin spinning={loading}>
+          {" "}
+          {detail && detail.id === id && <DeskDetail key={detail.id} o={detail} />}
           {detail ? (
             <div className="space-y-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
@@ -409,13 +417,16 @@ export const OrderDetailPage = () => {
                           </Button>
                         </Popconfirm>
                       )}
-                      <Button
+                      <Popconfirm
+                        title="确认驳回本次退款申请？"
+                        description="请确认已核对双方凭证，并已告知老板处理依据。"
                         disabled={detail.refundProcessing}
-                        onClick={() => void handleRefundDecision("reject")}
-                        loading={refundSubmitting}
+                        onConfirm={() => void handleRefundDecision("reject")}
                       >
-                        驳回
-                      </Button>
+                        <Button disabled={detail.refundProcessing} loading={refundSubmitting}>
+                          驳回
+                        </Button>
+                      </Popconfirm>
                     </Space>
                   </div>
                 </Card>

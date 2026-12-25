@@ -3,7 +3,22 @@ import { BizOrder, Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 export const ok = <T>(data: T) => ({ data, code: 0, message: "ok" });
 export const clean = (v: unknown) => (typeof v === "string" ? v.trim() : "");
-export function clock(row: BizOrder, now = Date.now()) {
+export function clock(
+  row: Pick<
+    BizOrder,
+    | "submittedAt"
+    | "refundedAt"
+    | "pausedMs"
+    | "pausedAt"
+    | "carriedMs"
+    | "startedAt"
+    | "durationMin"
+    | "pauseBy"
+    | "pauseReason"
+    | "status"
+  >,
+  now = Date.now()
+) {
   const end = row.submittedAt?.getTime() ?? row.refundedAt?.getTime() ?? now;
   const pause =
     (row.pausedMs ?? 0) + (row.pausedAt ? Math.max(0, end - row.pausedAt.getTime()) : 0);

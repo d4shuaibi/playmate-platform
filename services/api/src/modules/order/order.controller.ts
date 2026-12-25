@@ -1,3 +1,4 @@
+import { DeskGuard } from "./desk";
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { AdminAuthGuard } from "../auth/admin-auth.guard";
 import { AdminPermissionGuard } from "../auth/admin-permission.guard";
@@ -6,7 +7,7 @@ import { OrderStatus } from "./order.types";
 import { OrderService } from "./order.service";
 
 @Controller("orders")
-@UseGuards(AdminAuthGuard, AdminPermissionGuard)
+@UseGuards(AdminAuthGuard, AdminPermissionGuard, DeskGuard)
 export class OrderController {
   constructor(private readonly orderService: OrderService) {}
 

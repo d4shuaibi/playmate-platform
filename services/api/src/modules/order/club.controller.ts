@@ -1,3 +1,4 @@
+import { own } from "./desk";
 import { qualityStats } from "./ops";
 import { AuthTokenService } from "../auth/auth-token.service";
 import { settings, timing, conversation, activity } from "./service-center";
@@ -59,8 +60,22 @@ async function reply(db: PrismaService, author: string, staff: boolean, b: Input
   const id = clean(b.id),
     message = text(b.text);
   await db.$transaction(async (tx) => {
+    if (staff) {
+      const ticket = await tx.serviceTicket.findUniqueOrThrow({ where: { id } });
+      await own(tx, ticket.orderId, author);
+      if (b.version && b.version !== ticket.updatedAt.toISOString())
+        throw new ConflictException("工单有新消息，请刷新");
+      await tx.deskLog.create({
+        data: { actor: author, orderId: ticket.orderId, kind: "回复工单", text: id }
+      });
+    }
     const result = await tx.serviceTicket.updateMany({
-      where: { id, userId: staff ? undefined : author, state: { not: "closed" } },
+      where: {
+        id,
+        updatedAt: staff && b.version ? new Date(clean(b.version)) : undefined,
+        userId: staff ? undefined : author,
+        state: { not: "closed" }
+      },
       data: {
         state: staff ? (b.close === true ? "closed" : "answered") : "open",
         updatedAt: new Date()

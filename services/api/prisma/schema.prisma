@@ -346,6 +346,7 @@ model OrderEvidence {
 }
 
 model BizOrder {
+ @@index([updatedAt])
  startAlert Int @default(0)
  startNudge DateTime?
  missedAt DateTime?
@@ -597,6 +598,9 @@ model ClubFavorite {
  @@index([userId,createdAt])
 }
 model ServiceTicket {
+ @@index([updatedAt])
+ @@index([createdAt])
+ @@index([orderId])
  id String @id @default(cuid())
  userId String
  orderId String
@@ -686,4 +690,39 @@ model WorkerCaseProof {
  caseId String
  picture Bytes @db.MediumBlob
  @@index([caseId])
+}
+
+model DeskTask {
+ @@index([updatedAt])
+ id String @id
+ owner String?
+ recipient String?
+ stage String @default("跟进中")
+ nextAt DateTime?
+ revision Int @default(0)
+ updatedAt DateTime @updatedAt
+ @@index([owner,nextAt])
+ @@index([recipient])
+}
+model DeskLog {
+ id String @id @default(cuid())
+ orderId String
+ actor String
+ kind String
+ text String @db.Text
+ createdAt DateTime @default(now())
+ @@index([orderId,createdAt])
+ @@index([createdAt,actor])
+}
+model DeskStaff {
+ id String @id
+ seen DateTime?
+ duty Boolean @default(false)
+ shift String @default("")
+}
+model DeskRead {
+ actor String
+ event String
+ createdAt DateTime @default(now())
+ @@id([actor,event])
 }

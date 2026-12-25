@@ -1,5 +1,6 @@
 import type { ProductCategory } from "../../services/product-category/types";
-export function catalogTree(items: ProductCategory[]) {
+type CatalogNode = { value: string; label: string; children?: CatalogNode[]; disabled?: boolean };
+export function catalogTree(items: ProductCategory[]): CatalogNode[] {
   return (["pc", "mobile"] as const).flatMap((platform) => {
     const group = items.filter((c) => c.gamePlatform === platform);
     if (!group.length) return [];

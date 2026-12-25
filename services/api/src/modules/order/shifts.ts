@@ -27,7 +27,7 @@ export function canReceive(value: unknown, product?: string | null, at?: Date | 
     (!product || !s.products?.length || s.products.includes(product))
   );
 }
-export function windowOf(r: BizOrder) {
+export function windowOf(r: Parameters<typeof clock>[0] & Pick<BizOrder, "appointment">) {
   const start = r.startedAt ? Date.now() : +(r.appointment || new Date());
   const duration = r.durationMin ? Math.max(0, r.durationMin * 60000 - clock(r).elapsed) : null;
   return { start, end: duration === null || r.pausedAt ? null : start + duration };

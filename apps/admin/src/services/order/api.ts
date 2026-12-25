@@ -164,6 +164,7 @@ export async function resolveComplaint(token: string, id: string, result: string
 }
 
 export type DispatchWorker = {
+  grade: string;
   services: { productId: string; gameName: string; gamePlatform: string }[];
   userId: string;
   workerNickname?: string;
@@ -216,4 +217,21 @@ export async function clubRequest<T>(path: string, body?: object) {
       body: body ? JSON.stringify(body) : undefined
     })
   );
+}
+
+export async function deskStream(signal: AbortSignal, push: (s: string) => void) {
+  const res = await fetch(buildUrl("/club/desk-stream"), {
+    signal,
+    headers: buildAuthHeader(ensureAccessToken())
+  });
+  if (!res.ok || !res.body) return;
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  while (!signal.aborted) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    const lines = (buffer + value).split("\n");
+    buffer = lines.pop() || "";
+    for (const l of lines) if (l.startsWith("data:")) push(l.slice(5).trim());
+  }
 }
