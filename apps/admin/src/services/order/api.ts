@@ -170,6 +170,17 @@ export type DispatchWorker = {
   workerCode?: string;
   realName: string;
   presenceMode: string;
+  shift?: {
+    free?: string;
+    leave?: boolean;
+    noBooking?: boolean;
+    finish?: boolean;
+    days?: number[];
+    start?: number;
+    end?: number;
+    products?: string[];
+  };
+  slots?: { start: number; end: number | null }[];
   active: number;
 };
 export async function requestDispatchWorkers(token: string) {

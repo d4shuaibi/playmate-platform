@@ -53,6 +53,10 @@ export type MiniOrder = {
   waitSeconds?: number;
   proofCount?: number;
   deliveryNote?: string;
+  startNudge?: string;
+  startAlert?: number;
+  changeRequest?: { state: string; text: string; extra: number } | null;
+  assessment?: { reason: string; responsibility: string; suggest: string; minutes: number } | null;
   acceptedAt?: string;
   startRequestedAt?: string;
   refundReason?: string | null;

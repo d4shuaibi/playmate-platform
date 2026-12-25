@@ -234,6 +234,7 @@ model WorkerJoinApplication {
 
 /// 已通过审核的打手账号（工作台接单用 JWT sub = userId；与 WorkerProfile 不同）
 model WorkerAccount {
+ shift Json?
  withdrawFrozen Boolean @default(false)
  exitState String @default("")
  refundedDeposit Int @default(0)
@@ -345,6 +346,12 @@ model OrderEvidence {
 }
 
 model BizOrder {
+ startAlert Int @default(0)
+ startNudge DateTime?
+ missedAt DateTime?
+ changeRequest Json?
+ assessment Json?
+ @@index([status,startRequestedAt,startAlert])
  acceptedAt DateTime?
  startRequestedAt DateTime?
  refundReason String? @db.Text

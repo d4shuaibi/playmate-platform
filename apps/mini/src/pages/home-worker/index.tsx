@@ -1,331 +1,295 @@
-import { club, go } from "../../services/club";
-import { InboxBadge } from "../../components/InboxBadge";
-import { useVisibleRefresh } from "../../hooks/useVisibleRefresh";
-import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
-import { orderTitle } from "../../utils/catalog-label";
 import { View, Text, ScrollView } from "@tarojs/components";
 import Taro from "@tarojs/taro";
-import { useCallback, useState } from "react";
-import "./index.scss";
+import { useCallback, useRef, useState } from "react";
+import { useVisibleRefresh } from "../../hooks/useVisibleRefresh";
+import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
+import { InboxBadge } from "../../components/InboxBadge";
 import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
 import { getRole } from "../../utils/role";
-import { navigateToPage } from "../../utils/tab-nav";
-import type { MiniOrder } from "../../services/orders";
+import { club, go, warn } from "../../services/club";
 import {
   fetchWorkerWorkbench,
   patchWorkerPresence,
-  type WorkerPresenceMode,
-  type WorkerWorkbenchSummary
+  type WorkerWorkbenchData,
+  type WorkerPresenceMode
 } from "../../services/worker-workbench";
-
-type PendingCardModel = {
-  id: string;
-  title: string;
-  difficulty: string;
-  requirement: string;
-  remainTimeText: string;
-  amountText: string;
-};
-
-/** 待接单卡片映射 */
-const mapPendingCard = (order: MiniOrder): PendingCardModel => ({
-  id: order.id,
-  title: (order.nudgedAt ? "[已催单] " : "") + orderTitle(order),
-  difficulty: order.packageTag || "常规",
-  requirement: order.appointment
-    ? "预约 " + new Date(order.appointment).toLocaleString()
-    : (order.deliveries[0]?.text ?? order.serviceTitle),
-  remainTimeText:
-    (order.waitSeconds ?? 0) >= (order.remind ?? 1) * 60
-      ? "已等待 " + Math.floor((order.waitSeconds ?? 0) / 60) + " 分钟，请尽快处理"
-      : `下单 ${order.createdAt}`,
-  amountText: order.earnings
-    ? "预计所得 ¥" + ((order.earnings.gross - order.earnings.fee) / 100).toFixed(2)
-    : "核对收益"
-});
-
-/** 收益较昨日文案 */
-const formatTrendText = (pct: number | null): string => {
-  if (pct === null || Number.isNaN(pct)) return "— 较昨日";
-  const sign = pct >= 0 ? "+" : "";
-  return `${sign}${pct}% 较昨日`;
-};
-
-const WorkerHomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
-  const role = getRole();
-  const [focus, setFocus] = useState<{
-    amount: number;
-    blocked: boolean;
-    work: {
-      id: string;
-      serviceTitle: string;
-      appointment?: string;
-      status: string;
-      startedAt?: string;
-      refundStatus: string;
-    }[];
-  }>();
-  const [presence, setPresence] = useState<WorkerPresenceMode>("rest");
-  const [summary, setSummary] = useState<WorkerWorkbenchSummary | null>(null);
-  const [pendingOrders, setPendingOrders] = useState<MiniOrder[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const loadWorkbench = useCallback(async (silent = false) => {
+import { type Focus, money, subscribe } from "../../services/shift";
+import "./index.scss";
+const times = (n: number) =>
+  new Date(n).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+const hub = (mode: string) => go("/pages/worker-hub/index?mode=" + mode);
+const detail = (id: string) => go("/pages/worker-order-detail/index?id=" + encodeURIComponent(id));
+export default function WorkerHomePage({ hideBar = false }: { hideBar?: boolean }) {
+  const [data, set] = useState<WorkerWorkbenchData>(),
+    [f, focus] = useState<Focus>(),
+    [err, fail] = useState(false),
+    [filter, tab] = useState("all");
+  const last = useRef<Set<string> | undefined>(undefined),
+    version = useRef(0),
+    role = getRole();
+  const load = useCallback(async (silent = false) => {
+    if (getRole() !== "worker") return false;
+    const seq = ++version.current;
     try {
-      if (!silent) setLoading(true);
-      const data = await fetchWorkerWorkbench();
-      void club<NonNullable<typeof focus>>("worker-focus")
-        .then(setFocus)
-        .catch(() => setFocus(undefined));
-      setPresence(data.presence);
-      setSummary(data.summary);
-      setPendingOrders(data.pendingOrders ?? []);
-    } catch (error: unknown) {
-      if (silent) return false;
-      void Taro.showToast({
-        title: error instanceof Error ? error.message : "加载工作台失败",
-        icon: "none"
-      });
+      const [a, b] = await Promise.all([fetchWorkerWorkbench(), club<Focus>("worker-focus")]);
+      if (seq !== version.current) return false;
+      if (last.current && a.pendingOrders.some((o) => !last.current?.has(o.id)))
+        void Taro.vibrateShort({ type: "medium" }).catch(() => undefined);
+      last.current = new Set(a.pendingOrders.map((o) => o.id));
+      set(a);
+      focus(b);
+      fail(false);
+      return true;
+    } catch (e) {
+      fail(true);
+      if (!silent) warn(e);
       return false;
-    } finally {
-      setLoading(false);
     }
   }, []);
-
-  useWorkerRefresh(loadWorkbench);
-  useVisibleRefresh(role === "worker" && !loading, () => loadWorkbench(true), 15000);
-
-  const handleStatusActionClick = async (mode: WorkerPresenceMode) => {
+  useWorkerRefresh(load);
+  useVisibleRefresh(role === "worker", () => load(true), 15000);
+  async function online(mode: WorkerPresenceMode) {
     try {
-      const res = await patchWorkerPresence(mode);
-      setPresence(res.mode);
-      void Taro.showToast({
-        title:
-          res.mode === "away" ? "已暂离" : res.mode === "online" ? "已切换为在线" : "已切换为休整",
-        icon: "none"
-      });
-    } catch (error: unknown) {
-      void Taro.showToast({
-        title: error instanceof Error ? error.message : "状态更新失败",
-        icon: "none"
-      });
+      if (mode === "online" && (f?.shift?.leave || f?.shift?.finish)) {
+        hub("shift");
+        return;
+      }
+      if (mode === "online" && f?.template && !f.authorized)
+        void subscribe(f.template)
+          .then(() => load(true))
+          .catch(warn);
+      await patchWorkerPresence(mode);
+      await load(true);
+    } catch (e) {
+      warn(e);
     }
-  };
-
-  const handleGoAllOrders = () => {
-    void Taro.switchTab({ url: "/pages/orders/index" });
-  };
-
-  const handleStartOrder = async (orderId: string) => {
-    try {
-      // 先核对履约要求，再确认接单。
-      void navigateToPage(`/pages/worker-order-detail/index?id=${encodeURIComponent(orderId)}`);
-    } catch (error: unknown) {
-      void Taro.showToast({
-        title: error instanceof Error ? error.message : "开始执行失败",
-        icon: "none"
-      });
-    }
-  };
-
-  const incomeMain = summary != null ? summary.todayIncome.toFixed(2) : "—";
-
-  const trendText = summary != null ? formatTrendText(summary.incomeTrendPercent) : "—";
-
+  }
+  const day = f?.trend[29],
+    jobs = f?.work || [],
+    pool = data?.pendingOrders || [],
+    serving = jobs.filter((x) => x.status === "serving"),
+    done = jobs.filter((x) => x.status === "pendingDone"),
+    bookings = jobs.filter((x) => x.appointment && !x.startedAt).sort((a, b) => a.start - b.start);
+  const counts: [string, string, number][] = [
+    ["pool", "待接单", pool.length],
+    ["live", "待开工 / 服务", serving.length],
+    ["done", "待验收", done.length],
+    ["book", "预约", bookings.length]
+  ];
+  const current =
+    filter === "done"
+      ? done
+      : filter === "live"
+        ? serving
+        : filter === "all"
+          ? serving.filter((x) => !x.appointment || x.startedAt)
+          : [];
   return (
-    <View className={`workerCommand ${hideBar ? "workerCommand--nativeTab" : ""}`}>
-      <View className="workerCommand__topBar">
-        <View className="workerCommand__brandWrap">
-          <Text className="workerCommand__brandIcon">⌘</Text>
-          <Text className="workerCommand__brandText">欢迎回来，准备好下一次任务了吗？</Text>
-        </View>
-        <View
-          className={`workerCommand__onlineBadge ${presence === "online" ? "" : "workerCommand__onlineBadge--rest"}`}
-        >
-          <View className="workerCommand__onlineDot" />
-          <Text className="workerCommand__onlineText">
-            {presence === "away" ? "暂离" : presence === "online" ? "在线" : "休整"}
-          </Text>
-        </View>
-      </View>
-
-      <ScrollView scrollY enhanced showScrollbar={false} className="workerCommand__scroll">
-        <View className="flow-card">
-          <View className="flow-links">
-            <Text onClick={() => go("/pages/worker-hub/index")}>打手中心 ›</Text>
-            <Text onClick={() => go("/pages/worker-hub/index?mode=push")}>消息订阅 ›</Text>
-            <Text onClick={() => go("/pages/withdraw/index")}>
-              {focus
-                ? focus.blocked
-                  ? "提现暂停"
-                  : "可提 ¥" + (focus.amount / 100).toFixed(2)
-                : "核对余额"}{" "}
-              ›
-            </Text>
-          </View>
-          {focus && (
-            <View className="flow-copy">
-              待接 {pendingOrders.length} · 服务中{" "}
-              {focus.work.filter((x) => x.startedAt && x.status === "serving").length} · 待验收{" "}
-              {focus.work.filter((x) => x.status === "pendingDone").length} · 预约{" "}
-              {focus.work.filter((x) => x.appointment && !x.startedAt).length}
-            </View>
-          )}
-          {focus?.work
-            .filter((x) => x.status !== "pendingTake" || x.appointment)
-            .slice(0, 4)
-            .map((x) => (
-              <View className="flow-links" key={x.id} onClick={() => void handleStartOrder(x.id)}>
-                <Text>{x.serviceTitle}</Text>
-                <Text>
-                  {x.refundStatus === "pending"
-                    ? "退款中"
-                    : x.status === "pendingDone"
-                      ? "待验收"
-                      : x.startedAt
-                        ? "服务中"
-                        : x.appointment
-                          ? new Date(x.appointment).toLocaleString()
-                          : "待开始"}{" "}
-                  ›
-                </Text>
-              </View>
-            ))}
-        </View>
-        <View className="workerCommand__content">
-          <View className="workerCommand__heroHeader workerCommand__statsCard">
+    <View className="desk">
+      <ScrollView scrollY className="deskScroll">
+        <View className="deskPad">
+          <View className="dbRow">
             <View>
-              <Text className="workerCommand__heroTitle">调整状态</Text>
+              <View className="dbTitle">
+                {f ? f.name + " · " + (f.grade === "top" ? "顶级 15%" : "普通 20%") : "接单工作台"}
+              </View>
+              <Text className="dbSub">
+                {f?.available
+                  ? "在线 · 可接单"
+                  : data?.presence === "online"
+                    ? "在线 · 检查排班或商品权限"
+                    : "当前未开放自主选单"}
+              </Text>
             </View>
             <InboxBadge worker />
-            <View className="workerCommand__statusActions">
-              <View
-                className="workerCommand__statusBtn"
-                onClick={() => void handleStatusActionClick("away")}
-              >
-                暂离
-              </View>
-              <View
-                className={`workerCommand__statusBtn ${presence === "rest" ? "workerCommand__statusBtn--online" : ""}`}
-                onClick={() => void handleStatusActionClick("rest")}
-                aria-label="切换状态为休整"
-              >
-                <Text className="workerCommand__statusBtnText">休整</Text>
-              </View>
-              <View
-                className={`workerCommand__statusBtn ${presence === "online" ? "workerCommand__statusBtn--online" : ""}`}
-                onClick={() => void handleStatusActionClick("online")}
-                aria-label="切换状态为在线"
-              >
-                <Text className="workerCommand__statusBtnText">在线</Text>
-              </View>
-            </View>
           </View>
-
-          {loading ? (
-            <View className="workerCommand__loadingHint">
-              <Text className="workerCommand__loadingHintText">加载中…</Text>
+          <View className="dbRow dbModes">
+            {(
+              [
+                ["online", "在线"],
+                ["away", "暂离"],
+                ["rest", "休整"]
+              ] as const
+            ).map(([key, label]) => (
+              <Text
+                key={key}
+                className={data?.presence === key ? "picked" : ""}
+                onClick={() => void online(key)}
+              >
+                {label}
+              </Text>
+            ))}
+            <Text onClick={() => hub("shift")}>排班 ›</Text>
+          </View>
+          {err && (
+            <View className="dbWarn" onClick={() => void load()}>
+              数据刷新失败 · 点击重试
             </View>
-          ) : null}
-
-          <View className="workerCommand__statsGrid">
-            <View className="workerCommand__statsCard workerCommand__statsCard--income">
-              <Text className="workerCommand__statsLabel">今日收益</Text>
-              <View className="workerCommand__incomeRow">
-                <Text className="workerCommand__incomeCurrency">¥</Text>
-                <Text className="workerCommand__incomeValue">{incomeMain}</Text>
+          )}
+          <View className="dbMoney">
+            <View className="dbRow">
+              <Text>今日所得 · 抽成后</Text>
+              <Text onClick={() => hub("salary")}>月度账单 ›</Text>
+            </View>
+            <View className="dbBig">{day ? money(day.income) : "—"}</View>
+            <View className="dbSub">
+              完成 {day?.count || 0} 单 · 服务 {Math.round(day?.minutes || 0)} 分钟 ·
+              {day?.minutes ? "平均 " + money((day.income * 60) / day.minutes) + "/时" : "暂无时薪"}
+            </View>
+            {f && (
+              <View className="dbSub">
+                本月所得 {money(f.monthIncome)}
+                {f.payout ? " · " + f.payout.day + " 排期 " + money(f.payout.amount) : ""}
               </View>
-              <Text className="workerCommand__statsTrend">{trendText}</Text>
-            </View>
-
-            <View className="workerCommand__statsCard workerCommand__statsCardFinish">
-              <Text className="workerCommand__statsLabel">今日完成单</Text>
-              <Text className="workerCommand__statsValue">
-                {summary != null ? String(summary.completedOrdersToday) : "—"}
+            )}
+            <View className="dbCash dbRow">
+              <View>可提现 · {f ? (f.blocked ? "暂停" : money(f.amount)) : "—"}</View>
+              <Text className="dbButton" onClick={() => go("/pages/withdraw/index")}>
+                {f?.blocked ? "查看明细" : "申请提现"}
               </Text>
             </View>
-
-            <View className="workerCommand__statsCard">
-              <View className="workerCommand__statsCardFinish">
-                <Text className="workerCommand__statsLabel">成功率</Text>
-                <Text className="workerCommand__statsValue">
-                  {summary != null ? `${summary.successRatePercent}%` : "—"}
+          </View>
+          <View className="dbRow dbCounts">
+            {counts.map(([key, name, n]) => (
+              <View
+                key={key}
+                className={filter === key ? "picked" : ""}
+                onClick={() => tab(filter === key ? "all" : key)}
+              >
+                <View className="dbNum">{n}</View>
+                {name}
+              </View>
+            ))}
+          </View>
+          <View
+            className="dbRow dbNotify"
+            onClick={() => {
+              if (f?.template && !f.authorized)
+                void subscribe(f.template)
+                  .then(() => load(true))
+                  .catch(warn);
+              else hub("push");
+            }}
+          >
+            <Text>
+              {f?.authorized
+                ? "已订阅下一笔派单"
+                : f?.template
+                  ? "开启下一笔微信派单提醒"
+                  : "站内消息提醒"}
+            </Text>
+            <Text>管理 ›</Text>
+          </View>
+          {(filter === "pool" || filter === "all") &&
+            pool.map((o) => (
+              <View className="dbCard new" key={o.id} onClick={() => detail(o.id)}>
+                <View className="dbRow">
+                  <Text className="dbAccent">
+                    新派单 · 等待 {Math.floor((o.waitSeconds || 0) / 60)} 分钟
+                  </Text>
+                  <Text>{o.appointment ? "预约" : "即时"}</Text>
+                </View>
+                <View className="dbName">{o.serviceTitle}</View>
+                <View className="dbSub">
+                  {o.gameName} · {o.region} ·{" "}
+                  {o.timer?.duration ? o.timer.duration + " 分钟" : "按任务验收"}
+                </View>
+                {jobs.find((x) => x.id === o.id)?.conflict && (
+                  <View className="dbWarn">时段可能重叠，请先核对</View>
+                )}
+                <View className="dbRow dbBottom">
+                  <Text>
+                    预计 {o.earnings ? money(o.earnings.gross - o.earnings.fee) : "—"}{" "}
+                    {o.earnings && o.timer?.duration
+                      ? " · " +
+                        money(((o.earnings.gross - o.earnings.fee) * 60) / o.timer.duration) +
+                        "/时"
+                      : ""}
+                  </Text>
+                  <Text className="dbButton">查看并接单</Text>
+                </View>
+              </View>
+            ))}
+          {(filter === "all" || current.length > 0) && (
+            <View className="dbRow dbHead">
+              <Text>{filter === "done" ? "等待验收" : "当前服务"}</Text>
+              <Text
+                className="dbSub"
+                onClick={() => void Taro.switchTab({ url: "/pages/orders/index" })}
+              >
+                全部订单 ›
+              </Text>
+            </View>
+          )}
+          {current.map((x) => (
+            <View className="dbCard" key={x.id} onClick={() => detail(x.id)}>
+              <View className="dbRow">
+                <Text>{x.serviceTitle}</Text>
+                <Text className="dbAccent">
+                  {x.refundStatus === "pending"
+                    ? "退款处理中"
+                    : x.status === "pendingDone"
+                      ? "待验收"
+                      : !x.startedAt
+                        ? x.startRequestedAt
+                          ? "等待确认"
+                          : "待开工"
+                        : x.end
+                          ? "预计 " + times(x.end) + " 结束"
+                          : "服务中"}
                 </Text>
               </View>
-              <View className="workerCommand__progressTrack">
-                <View
-                  className="workerCommand__progressFill"
-                  style={{
-                    width: `${summary != null ? Math.min(100, Math.max(0, summary.successRatePercent)) : 0}%`
-                  }}
-                />
+              <View className="dbBottom dbRow">
+                <Text className="dbSub">所得预估 {money(x.share * 100)}</Text>
+                <Text>{x.startedAt ? "沟通与交付" : "查看订单"} ›</Text>
               </View>
             </View>
-          </View>
-
-          <View className="workerCommand__sectionHeader">
-            <View className="workerCommand__sectionLeft">
-              <Text className="workerCommand__sectionTitle">待确认派单</Text>
-              <Text className="workerCommand__sectionCount">
-                {!loading ? `${pendingOrders.length} 单` : "…"}
-              </Text>
+          ))}
+          {filter === "all" && !!done.length && (
+            <View className="dbNotify dbRow" onClick={() => tab("done")}>
+              待验收 {done.length} 单 · 预计 {money(done.reduce((n, x) => n + x.share * 100, 0))} ›
             </View>
-            <View
-              className="workerCommand__sectionLink"
-              onClick={handleGoAllOrders}
-              aria-label="查看全部订单"
-            >
-              <Text className="workerCommand__sectionLinkText">全部订单</Text>
-              <Text className="workerCommand__sectionLinkArrow">›</Text>
-            </View>
-          </View>
-
-          <View className="workerCommand__orderList">
-            {!loading &&
-              pendingOrders.map((order) => {
-                const card = mapPendingCard(order);
-                return (
-                  <View key={card.id} className="workerCommand__orderCard">
-                    <View className="workerCommand__orderMain">
-                      <View className="workerCommand__orderTitleRow">
-                        <Text className="workerCommand__orderTitle">{card.title}</Text>
-                        <Text className="workerCommand__orderDifficulty">{card.difficulty}</Text>
-                      </View>
-                      <Text className="workerCommand__orderDesc">{card.requirement}</Text>
-                      <View className="workerCommand__orderMeta">
-                        <Text className="workerCommand__orderMetaItem">
-                          ⏱ {card.remainTimeText}
-                        </Text>
-                        <Text className="workerCommand__orderMetaItem workerCommand__orderMetaItem--amount">
-                          {card.amountText}
-                        </Text>
-                      </View>
-                    </View>
-                    <View
-                      className="workerCommand__orderAction"
-                      onClick={() => void handleStartOrder(card.id)}
-                      aria-label={`执行${card.title}`}
-                    >
-                      <Text className="workerCommand__orderActionText">查看派单</Text>
-                    </View>
+          )}
+          {(filter === "all" || filter === "book") && !!bookings.length && (
+            <View className="dbCard">
+              <View className="dbHead">预约时间轴</View>
+              {bookings.map((x) => (
+                <View key={x.id} className="dbSlot" onClick={() => detail(x.id)}>
+                  <View className="dbSub">
+                    {new Date(x.start).toLocaleDateString()} · {times(x.start)}{" "}
+                    {x.end ? "– " + times(x.end) : " · 任务单"}
                   </View>
-                );
-              })}
-          </View>
-
-          {!loading && pendingOrders.length === 0 ? (
-            <View className="workerCommand__emptyPool">
-              <Text className="workerCommand__emptyPoolText">暂无指派给你的订单</Text>
+                  {x.serviceTitle} {x.conflict && <Text className="dbWarn">可能冲突</Text>}
+                </View>
+              ))}
             </View>
-          ) : null}
+          )}
+          {(filter === "all"
+            ? !current.length && !pool.length
+            : !counts.find((x) => x[0] === filter)?.[2]) && (
+            <View className="dbSub dbEmpty">{data ? "暂无该类任务" : "正在同步工作台…"}</View>
+          )}
+          <View className="dbTools">
+            {[
+              ["insights", "收入趋势"],
+              ["quality", "我的评价"],
+              ["promotion", "晋级进度"],
+              ["cases", "申诉记录"],
+              ["shift", "接单资格"],
+              ["learn", "公告培训"],
+              ["feedback", "意见反馈"],
+              ["profile", "打手资料"]
+            ].map(([k, v]) => (
+              <Text key={k} onClick={() => hub(k)}>
+                {v}
+              </Text>
+            ))}
+          </View>
         </View>
       </ScrollView>
-
-      {hideBar ? null : <BottomBar role={role} activeKey="home" />}
+      {!hideBar && <BottomBar role={role} activeKey="home" />}
       <ContactSupportFab from="home-worker" role={role} />
     </View>
   );
-};
-
-export default WorkerHomePage;
+}

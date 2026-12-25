@@ -1,3 +1,4 @@
+import { Agreement } from "../../components/Agreement";
 import { club, go, warn } from "../../services/club";
 import { ServiceTimer } from "../../components/ServiceTimer";
 import { ServiceRoom } from "../../components/ServiceRoom";
@@ -243,7 +244,7 @@ const WorkerOrderDetailPage = () => {
       next.earnings = detail.earnings;
       generation.current++;
       setDetail(next);
-      void Taro.showToast({ title: "已提交完成", icon: "success" });
+      void Taro.showToast({ title: "已提交，记得续订派单", icon: "none" });
     } catch (error: unknown) {
       void Taro.showToast({
         title: error instanceof Error ? error.message : "提交失败",
@@ -464,6 +465,12 @@ const WorkerOrderDetailPage = () => {
             履约异常 / 退款申诉 ›
           </View>
         </View>
+        {stage === "pending_done" && (
+          <View className="flow-links" onClick={() => go("/pages/worker-hub/index?mode=push")}>
+            查看并续订下一笔派单 ›
+          </View>
+        )}
+        <Agreement order={detail} worker reload={() => loadDetail(true)} />
         <ServiceTimer key={detail.id} order={detail} worker refresh={() => loadDetail(true)} />
         <ServiceRoom key={detail.id + detail.assignedWorkerId} order={detail} worker />
         <View className="workerOrderDetail__section">

@@ -18,6 +18,8 @@ import {
 } from "antd";
 import { clubRequest } from "../services/order/api";
 const kinds: Record<string, string> = {
+  feedback: "满意度反馈",
+  recheck: "复核",
   profile: "公开资料",
   promotion: "晋级",
   incident: "履约申诉",
@@ -31,6 +33,9 @@ const labels: Record<string, string> = {
   recent: "近30天完成",
   positive: "好评率（%）",
   issues: "核实投诉",
+  original: "原处理意见",
+  ref: "原申请",
+  score: "满意度",
   text: "说明",
   orderNo: "订单号",
   refundReason: "退款原因",
@@ -61,6 +66,8 @@ type Data = {
     status: string;
     serviceTitle: string;
     refundStatus: string;
+    missedAt?: string;
+    startAlert: number;
     submittedAt: string;
     startRequestedAt: string;
   }[];
@@ -85,6 +92,12 @@ const status: Record<string, string> = {
 };
 export function WorkerDesk() {
   const { message } = App.useApp();
+  const [resources, settings] = useState<{ featured: string[]; news: string; training: string }>();
+  useEffect(() => {
+    void clubRequest<NonNullable<typeof resources>>("resources")
+      .then(settings)
+      .catch((e: Error) => message.error(e.message));
+  }, [message]);
   const [data, set] = useState<Data>(),
     [current, select] = useState<Apply>(),
     [result, note] = useState(""),
@@ -146,19 +159,22 @@ export function WorkerDesk() {
             { title: "服务", dataIndex: "serviceTitle" },
             {
               title: "提交时间",
-              render: (_, r) => new Date(r.submittedAt || r.startRequestedAt).toLocaleString()
+              render: (_, r) =>
+                new Date(r.missedAt || r.submittedAt || r.startRequestedAt).toLocaleString()
             },
             {
               title: "待办",
               render: (_, r) =>
                 r.refundStatus === "pending" ? (
                   "暂停 · 退款中"
+                ) : r.status === "pendingTake" ? (
+                  <Button href="/order-management">漏接 · 重新安排</Button>
                 ) : r.status === "serving" ? (
                   <Popconfirm
                     title="双方已就绪，开始记录服务时间？"
                     onConfirm={() => void save("begin", { id: r.id })}
                   >
-                    <Button>确认开工</Button>
+                    <Button>{r.startAlert === 2 ? "已超时 · " : ""}确认开工</Button>
                   </Popconfirm>
                 ) : (
                   <Tag color="orange">联系老板核对凭证</Tag>
@@ -182,7 +198,14 @@ export function WorkerDesk() {
           size="small"
           dataSource={data.cases}
           columns={[
-            { title: "时间", render: (_, c) => new Date(c.createdAt).toLocaleString() },
+            {
+              title: "时间",
+              render: (_, c) =>
+                new Date(c.createdAt).toLocaleString() +
+                (c.status === "pending" && Date.now() - Date.parse(c.createdAt) > 86400000
+                  ? " · 已超24小时"
+                  : "")
+            },
             { title: "打手", render: (_, c) => person(c.userId)?.realName || c.userId },
             { title: "事项", render: (_, c) => kinds[c.kind] },
             { title: "订单", render: (_, c) => c.payload.orderNo || "—" },
@@ -245,6 +268,32 @@ export function WorkerDesk() {
           </Card>
         </>
       )}
+      {data.finance && resources && (
+        <Card title="打手公告、培训与优秀认证">
+          <Form
+            initialValues={resources}
+            layout="vertical"
+            onFinish={(v: Record<string, unknown>) => void save("resources", v)}
+          >
+            <Form.Item name="news" label="内部公告">
+              <Input.TextArea rows={3} maxLength={3000} />
+            </Form.Item>
+            <Form.Item name="training" label="培训内容">
+              <Input.TextArea rows={5} maxLength={6000} />
+            </Form.Item>
+            <Form.Item name="featured" label="优秀打手">
+              <Select
+                mode="multiple"
+                options={data.workers.map((w) => ({
+                  value: w.userId,
+                  label: w.realName + " · " + w.userId.slice(-6)
+                }))}
+              />
+            </Form.Item>
+            <Button htmlType="submit">发布</Button>
+          </Form>
+        </Card>
+      )}
       <Modal
         title={current && kinds[current.kind] + " · " + person(current.userId)?.realName}
         open={!!current}
@@ -295,6 +344,13 @@ export function WorkerDesk() {
                     }}
                   />
                 </p>
+              )}
+            {current.status === "pending" &&
+              !current.actor &&
+              ["appeal", "incident", "decline", "feedback", "recheck"].includes(current.kind) && (
+                <Button onClick={() => void save("take-case", { id: current.id })}>
+                  受理并核实
+                </Button>
               )}
             {["pending", "payable"].includes(current.status) && (
               <>

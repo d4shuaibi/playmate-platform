@@ -19,7 +19,10 @@ test("错误响应与日志按追踪号关联，拒绝无效凭证，不记录�
   // 用空商品库覆盖 Prisma，测试不能连接开发库或生产库。
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PrismaService)
-    .useValue({ product: { findUnique: async () => null } })
+    .useValue({
+      workerAccount: { findMany: async () => [] },
+      product: { findUnique: async () => null }
+    })
     .compile();
   const app = moduleRef.createNestApplication({ logger, rawBody: true });
   app.setGlobalPrefix("api");

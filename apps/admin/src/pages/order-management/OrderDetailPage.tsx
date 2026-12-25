@@ -1,3 +1,4 @@
+import { Select as Choice } from "antd";
 import { CheckComplaint, TimingLog } from "../Operations";
 import { clubRequest } from "../../services/order/api";
 import { useState as useNotes } from "react";
@@ -110,6 +111,9 @@ export const OrderDetailPage = () => {
   const [result, setResult] = useState("");
   const [proofs, setProofs] = useState<string[]>([]);
   const [detail, setDetail] = useState<Order | null>(null);
+  const [responsibility, blame] = useState(""),
+    [reason, describe] = useState(""),
+    [suggest, recommend] = useState("");
   const [refundSubmitting, setRefundSubmitting] = useState(false);
   const [cancelSubmitting, setCancelSubmitting] = useState(false);
 
@@ -277,7 +281,78 @@ export const OrderDetailPage = () => {
                 </Space>
               </div>
 
+              {detail.changeRequest && (
+                <Card title="服务变更">
+                  {detail.changeRequest.text} · 延长 {detail.changeRequest.extra} 分钟 ·{" "}
+                  {detail.changeRequest.state === "agree"
+                    ? "已确认"
+                    : detail.changeRequest.state === "pending"
+                      ? "待确认"
+                      : "未生效"}
+                </Card>
+              )}
+              {detail.assessment && (
+                <Card title="客服核实结果">
+                  {detail.assessment.responsibility} · {detail.assessment.suggest} ·{" "}
+                  {detail.assessment.reason}
+                </Card>
+              )}
+              {detail.refundStatus === "pending" &&
+                !detail.refundProcessing &&
+                session?.profile.permissions.includes("worker.audit") && (
+                  <Card title="退款责任核实">
+                    <p>
+                      申请原因 · {detail.refundReason} · 约定 · {detail.rules} · 记录服务{" "}
+                      {Math.floor((detail.timer?.elapsed || 0) / 60000)} 分钟
+                    </p>
+                    <p>
+                      请对照原始约定、临时要求、聊天和交付凭证。时长只用于核实，金额不按时间拆分。核实意见会告知双方。
+                    </p>
+                    <Space wrap>
+                      <Choice
+                        style={{ width: 150 }}
+                        placeholder="责任归属"
+                        options={["老板", "打手", "平台", "游戏异常", "双方协商"].map((value) => ({
+                          value
+                        }))}
+                        onChange={blame}
+                      />
+                      <Choice
+                        style={{ width: 230 }}
+                        placeholder="建议处理"
+                        options={["全额退款", "驳回并协商继续履约"].map((value) => ({ value }))}
+                        onChange={recommend}
+                      />
+                    </Space>
+                    <Input.TextArea
+                      maxLength={500}
+                      value={reason}
+                      onChange={(e) => describe(e.target.value)}
+                      placeholder="记录双方诉求、证据与判断理由"
+                    />
+                    <Button
+                      disabled={!reason.trim() || !suggest || !responsibility}
+                      onClick={() =>
+                        void clubRequest("assess", {
+                          id: detail.id,
+                          revision: detail.revision,
+                          reason,
+                          responsibility,
+                          suggest
+                        })
+                          .then(() => {
+                            message.success("已提交核实意见");
+                            loadDetail();
+                          })
+                          .catch((e: Error) => message.error(e.message))
+                      }
+                    >
+                      提交核实意见
+                    </Button>
+                  </Card>
+                )}
               {session?.profile.permissions.includes("order.write") &&
+              (!detail.startedAt || detail.assessment || detail.refundProcessing) &&
               detail.refundStatus === "pending" ? (
                 <Card
                   className="rounded-2xl border border-amber-200 bg-amber-50"

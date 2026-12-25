@@ -1,3 +1,4 @@
+import { Agreement } from "../../components/Agreement";
 import { ServiceTimer } from "../../components/ServiceTimer";
 import { ServiceRoom } from "../../components/ServiceRoom";
 import { club, go, warn, yuan } from "../../services/club";
@@ -116,6 +117,7 @@ const OrderDetailPage = () => {
     }
   }
 
+  const [refundText, writeRefund] = useState("");
   const [rating, rate] = useState(0),
     [text, change] = useState(""),
     [kind, choose] = useState<"review" | "complaint">();
@@ -277,7 +279,7 @@ const OrderDetailPage = () => {
       ];
       const selected = await Taro.showActionSheet({ itemList: reasons }).catch(() => null);
       if (!selected) return;
-      const reason = reasons[selected.tapIndex];
+      const reason = [reasons[selected.tapIndex], refundText.trim()].filter(Boolean).join(" · ");
       if (
         !(
           await Taro.showModal({
@@ -536,6 +538,19 @@ const OrderDetailPage = () => {
                   new Date(
                     Date.parse(detail.submittedAt) + detail.autoHours * 3600000
                   ).toLocaleString()}
+            </View>
+          )}
+          <Agreement order={detail} reload={loadDetail} />
+          {detail.startedAt && !refundDisabled && (
+            <View className="flow-card">
+              <View className="flow-title">退款补充说明（选填）</View>
+              <Textarea
+                className="flow-field multi"
+                maxlength={240}
+                value={refundText}
+                onInput={(e) => writeRefund(e.detail.value)}
+                placeholder="需要退款时，请注明约定内容和实际差异，点击申请退款后提交"
+              />
             </View>
           )}
           <ServiceTimer key={detail.id} order={detail} refresh={loadDetail} />

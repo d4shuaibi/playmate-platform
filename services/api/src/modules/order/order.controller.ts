@@ -82,7 +82,7 @@ export class OrderController {
   @Post(":id/refund/reject")
   @RequireAdminPermissions("order.write")
   async rejectRefund(@Param("id") id: string) {
-    return this.orderService.rejectRefundAdmin(id);
+    return this.orderService.rejectRefundAdmin(id, true);
   }
 
   /**

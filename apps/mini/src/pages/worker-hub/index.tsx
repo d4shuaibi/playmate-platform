@@ -1,3 +1,4 @@
+import { Extra } from "./Extra";
 import { View, Text, Input, Textarea, Picker, Image } from "@tarojs/components";
 import Taro, { useRouter, useDidShow } from "@tarojs/taro";
 import { useState, useRef } from "react";
@@ -15,7 +16,12 @@ const names: Record<string, string> = {
   appeal: "评价申诉",
   incident: "订单申诉",
   decline: "拒单复核",
-  push: "消息订阅"
+  push: "消息订阅",
+  shift: "我的排班",
+  insights: "收入与周报",
+  learn: "公告与培训",
+  feedback: "满意度反馈",
+  recheck: "申请复核"
 };
 const states: Record<string, string> = {
   pending: "待审核",
@@ -87,6 +93,7 @@ type Hub = {
 const money = (n: number) => "¥" + (n / 100).toFixed(2);
 export default function WorkerHub() {
   const params = useRouter().params;
+  const [score, rate] = useState(0);
   const [mode, tab] = useState(params.mode || "salary"),
     [data, set] = useState<Hub>(),
     [form, edit] = useState<Profile>({}),
@@ -113,7 +120,7 @@ export default function WorkerHub() {
   useDidShow(() => {
     void load(data?.month);
   });
-  async function choose(kind: string) {
+  async function choose(kind: string, caseId?: string) {
     try {
       const path = (await Taro.chooseImage({ count: 1, sizeType: ["compressed"] }))
         .tempFilePaths[0];
@@ -127,6 +134,11 @@ export default function WorkerHub() {
             fail: reject
           })
         );
+        if (caseId) {
+          await club("more-proof", { id: caseId, image: String(f.data) });
+          void Taro.showToast({ title: "已补充凭证" });
+          return;
+        }
         attach(String(f.data));
         return;
       }
@@ -157,6 +169,7 @@ export default function WorkerHub() {
       await club("worker-case", {
         ...(mode === "profile" ? form : {}),
         kind: mode,
+        score,
         text,
         id: params.id,
         image: picture
@@ -198,7 +211,19 @@ export default function WorkerHub() {
   return (
     <View className="flow-page workerHub">
       <View className="flow-links">
-        {["salary", "quality", "profile", "promotion", "push", "cases", "exit"].map((k) => (
+        {[
+          "salary",
+          "quality",
+          "profile",
+          "promotion",
+          "push",
+          "insights",
+          "shift",
+          "learn",
+          "feedback",
+          "cases",
+          "exit"
+        ].map((k) => (
           <Text
             key={k}
             className={mode === k ? "flow-active" : ""}
@@ -213,6 +238,19 @@ export default function WorkerHub() {
         ))}
       </View>
       <View className="flow-title">{names[mode]}</View>
+      {["shift", "insights", "learn"].includes(mode) && <Extra key={mode} mode={mode} />}
+      {mode === "feedback" && (
+        <View className="flow-copy">
+          请评价平台并填写建议
+          <View className="flow-links">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <Text key={n} onClick={() => rate(n)}>
+                {score >= n ? "★" : "☆"} {n}分
+              </Text>
+            ))}
+          </View>
+        </View>
+      )}
       {mode === "salary" && (
         <>
           <View className="flow-card">
@@ -270,7 +308,32 @@ export default function WorkerHub() {
           {mode === "promotion" && (
             <View>
               近30天至少 {s.policy.jobs} 单，好评率 ≥ {s.policy.positive}% ·{" "}
-              {s.qualified ? "可提交人工审核" : "尚未达标"}
+              {s.qualified
+                ? "可提交人工审核"
+                : "还差 " +
+                  Math.max(0, s.policy.jobs - s.recent) +
+                  " 单 · 好评率差 " +
+                  Math.max(0, s.policy.positive - s.positive) +
+                  " 个百分点"}
+              <View style={{ height: "8px", background: "#42424b", margin: "12px 0" }}>
+                <View
+                  style={{
+                    height: "8px",
+                    background: "#bd98ff",
+                    width:
+                      Math.min(
+                        100,
+                        s.policy.jobs ? (s.recent * 100) / s.policy.jobs : 100,
+                        s.policy.positive ? (s.positive * 100) / s.policy.positive : 100
+                      ) + "%"
+                  }}
+                />
+              </View>
+              {data.grade !== "top" && (
+                <View>
+                  晋级后抽成降至15%，按所选月原价估算可多得 {money(Math.round(sum("gross") * 0.05))}
+                </View>
+              )}
             </View>
           )}
         </View>
@@ -347,6 +410,26 @@ export default function WorkerHub() {
                 {c.payload.amount != null ? money(c.payload.amount) : ""}
               </View>
               {c.result}
+              {c.status === "pending" && ["incident", "appeal", "recheck"].includes(c.kind) && (
+                <View className="flow-links" onClick={() => void choose("proof", c.id)}>
+                  补充凭证 ›
+                </View>
+              )}
+              {c.status === "pending" && (
+                <View className="flow-copy">
+                  {Date.now() - Date.parse(c.createdAt) > 86400000
+                    ? "超过24小时 · 已提示客服"
+                    : "平台受理中 · 目标24小时内处理"}
+                </View>
+              )}
+              {c.status === "rejected" && ["incident", "appeal", "decline"].includes(c.kind) && (
+                <View
+                  className="flow-links"
+                  onClick={() => go("/pages/worker-hub/index?mode=recheck&id=" + c.id)}
+                >
+                  申请复核 ›
+                </View>
+              )}
             </View>
           ))
         ))}
@@ -358,7 +441,7 @@ export default function WorkerHub() {
           </View>
         </View>
       )}
-      {(["incident", "appeal", "profile"].includes(mode) ||
+      {(["incident", "appeal", "profile", "recheck", "feedback"].includes(mode) ||
         (mode === "promotion" && s.qualified && data.grade !== "top") ||
         (mode === "exit" && !data.exitState)) && (
         <View className="flow-card">

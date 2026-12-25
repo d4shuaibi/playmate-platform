@@ -536,7 +536,28 @@ export const OrderManagementPage = () => {
                   " · " +
                   w.active +
                   " 单 · " +
-                  w.userId.slice(-6),
+                  w.userId.slice(-6) +
+                  (w.shift?.leave
+                    ? " · 请假"
+                    : w.shift?.finish
+                      ? " · 即将下线"
+                      : w.shift?.free
+                        ? " · " + w.shift.free + " 空闲"
+                        : "") +
+                  (w.shift?.noBooking ? " · 不预约" : "") +
+                  (w.slots || [])
+                    .map((t) => {
+                      const start = assignTarget?.appointment
+                          ? Date.parse(assignTarget.appointment)
+                          : Date.now(),
+                        end = start + ((assignTarget?.timer?.duration || 0) * 60000 || Infinity);
+                      return (
+                        " · " +
+                        (t.end ? new Date(t.end).toLocaleString() + "结束" : "结束待定") +
+                        (start < (t.end ?? Infinity) && t.start < end ? " ⚠可能冲突" : "")
+                      );
+                    })
+                    .join(""),
                 value: w.userId
               }))}
             notFoundContent="暂无匹配打手，请在打手管理中授权该商品"

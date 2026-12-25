@@ -1,3 +1,4 @@
+import { checkWait } from "./shifts";
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import { OrderService } from "./order.service";
@@ -29,6 +30,7 @@ export class FollowUp {
     if (this.busy) return;
     this.busy = true;
     try {
+      await checkWait(this.db);
       const now = Date.now(),
         p = await workerPolicy(this.db);
       const list = await this.db.bizOrder.findMany({

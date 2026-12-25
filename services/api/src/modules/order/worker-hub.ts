@@ -1,3 +1,5 @@
+import { workStats } from "./shifts";
+import { saveShift, serviceChange, assess, resources, publish } from "./agreements";
 import { WorkerRoleGuard } from "../auth/worker-role.guard";
 import {
   Controller,
@@ -114,6 +116,22 @@ export class WorkerHub {
     private orders: OrderService,
     private alerts: OrderAlerts
   ) {}
+  @UseGuards(WorkerRoleGuard) @Post("shift") shift(@Req() r: Mini, @Body() b: Input) {
+    return saveShift(this.db, r.miniAuth.sub, b);
+  }
+  @Post("service-change") async change(@Req() r: Mini, @Body() b: Input) {
+    if (!["agree", "reject"].includes(clean(b.act))) await active(this.db, r.miniAuth.sub);
+    return serviceChange(this.db, r.miniAuth.sub, b);
+  }
+  @UseGuards(WorkerRoleGuard) @Get("worker-resources") async learn(@Req() r: Mini) {
+    const userId = r.miniAuth.sub;
+    const config = (await resources(this.db)).data as Input;
+    return ok({
+      training: config.training,
+      news: config.news,
+      featured: Array.isArray(config.featured) && config.featured.includes(userId)
+    });
+  }
   @Get("worker-policy") async rules() {
     return ok(await workerPolicy(this.db));
   }
@@ -141,23 +159,8 @@ export class WorkerHub {
   ) {
     const userId = r.miniAuth.sub;
     const w = await active(this.db, userId);
-    const [work, free, paid, recovery] = await Promise.all([
-      this.db.bizOrder.findMany({
-        where: {
-          assignedWorkerId: userId,
-          status: { in: ["pendingTake", "serving", "pendingDone"] }
-        },
-        select: {
-          id: true,
-          serviceTitle: true,
-          appointment: true,
-          startedAt: true,
-          status: true,
-          startRequestedAt: true,
-          refundStatus: true
-        },
-        orderBy: { appointment: "asc" }
-      }),
+    const [stats, free, paid, recovery] = await Promise.all([
+      workStats(this.db, userId),
       this.db.workerCredit.aggregate({
         where: { userId, state: "valid", withdrawalId: null },
         _sum: { net: true }
@@ -177,7 +180,8 @@ export class WorkerHub {
       Number(paid._sum.net) - recovery.reduce((n, v) => n + Number(v._sum.recovery), 0)
     );
     return ok({
-      work,
+      ...stats,
+      template: this.alerts.workerTemplate(),
       amount: Math.max(0, Number(free._sum.net) - debt),
       blocked:
         w.withdrawFrozen ||
@@ -249,6 +253,21 @@ export class WorkerHub {
       template: this.alerts.workerTemplate()
     });
   }
+  @UseGuards(WorkerRoleGuard) @Post("more-proof") async more(@Req() r: Mini, @Body() b: Input) {
+    const id = clean(b.id),
+      userId = r.miniAuth.sub,
+      picture = image(this.db, b.image);
+    return this.db.$transaction(async (tx) => {
+      const hit = await tx.workerCase.updateMany({
+        where: { id, userId, status: "pending", kind: { in: ["incident", "appeal", "recheck"] } },
+        data: { updatedAt: new Date() }
+      });
+      if (!hit.count) deny("该申请已结束");
+      if ((await tx.workerCaseProof.count({ where: { caseId: id } })) >= 3) deny("最多三张凭证");
+      await tx.workerCaseProof.create({ data: { caseId: id, picture } });
+      return ok(true);
+    });
+  }
   @UseGuards(WorkerRoleGuard) @Post("worker-case") async submit(@Req() r: Mini, @Body() b: Input) {
     const userId = r.miniAuth.sub,
       kind = clean(b.kind),
@@ -256,9 +275,11 @@ export class WorkerHub {
       id = clean(b.id);
     await active(this.db, userId);
     if (
-      !["profile", "promotion", "appeal", "incident", "exit"].includes(kind) ||
+      !["profile", "promotion", "appeal", "incident", "feedback", "recheck", "exit"].includes(
+        kind
+      ) ||
       text.length > 500 ||
-      (["appeal", "incident"].includes(kind) && !text)
+      (["appeal", "incident", "feedback", "recheck"].includes(kind) && !text)
     )
       throw new BadRequestException("请填写申请说明，最多500字");
     const picture =
@@ -275,8 +296,20 @@ export class WorkerHub {
         deny("当前不可申请");
       if (kind === "promotion" && worker.grade === "top") deny("已经是顶级");
       const payload: Prisma.InputJsonObject = { text, ...(kind === "profile" ? profile(b) : {}) };
-      const orderId = ["appeal", "incident"].includes(kind) ? id : null;
-      if (orderId !== null) {
+      let orderId = ["appeal", "incident"].includes(kind) ? id : null;
+      if (kind === "feedback") {
+        const score = Number(b.score);
+        if (!Number.isInteger(score) || score < 1 || score > 5) deny("请选择满意度");
+        Object.assign(payload, { score });
+      }
+      if (kind === "recheck") {
+        const prev = await tx.workerCase.findFirstOrThrow({
+          where: { userId, id, status: "rejected", kind: { in: ["incident", "appeal", "decline"] } }
+        });
+        orderId = prev.orderId;
+        Object.assign(payload, { original: prev.result, ref: id, originalKind: prev.kind });
+      }
+      if (orderId !== null && kind !== "recheck") {
         const order = await tx.bizOrder.findFirstOrThrow({
           where: { id, assignedWorkerId: userId }
         });
@@ -301,7 +334,7 @@ export class WorkerHub {
           data: { exitState: "pending", presenceMode: "rest" }
         });
       }
-      const activeKey = [userId, kind, orderId].join(":");
+      const activeKey = [userId, kind, kind === "recheck" ? id : orderId].join(":");
       if (await tx.workerCase.count({ where: { activeKey } })) deny("已经提交，请等待审核");
       const c = await tx.workerCase.create({ data: { kind, userId, orderId, payload, activeKey } });
       if (picture) await tx.workerCaseProof.create({ data: { caseId: c.id, picture } });
@@ -317,6 +350,15 @@ export class HubAdmin {
     private db: PrismaService,
     private orders: OrderService
   ) {}
+  @Post("assess") @permit("worker.audit") assess(@Req() r: Admin, @Body() b: Input) {
+    return assess(this.db, r.adminAuth.sub, b);
+  }
+  @Get("resources") @permit("worker.audit") read() {
+    return resources(this.db);
+  }
+  @Post("resources") @permit("order.write") publish(@Req() r: Admin, @Body() b: Input) {
+    return publish(this.db, r.adminAuth.sub, b);
+  }
   @Post("begin") @permit("worker.audit") begin(@Req() r: Admin, @Body() b: Input) {
     return this.orders.begin(r.adminAuth.sub, clean(b.id), true, true);
   }
@@ -340,6 +382,7 @@ export class HubAdmin {
     const queue = await this.db.bizOrder.findMany({
       where: {
         OR: [
+          { status: "pendingTake", missedAt: { not: null }, assignedWorkerId: { not: null } },
           { status: "pendingDone", reminderStep: { gte: 3 } },
           { status: "serving", startedAt: null, startRequestedAt: { not: null } }
         ]
@@ -349,6 +392,8 @@ export class HubAdmin {
         orderNo: true,
         status: true,
         serviceTitle: true,
+        missedAt: true,
+        startAlert: true,
         submittedAt: true,
         startRequestedAt: true,
         refundStatus: true
@@ -365,7 +410,10 @@ export class HubAdmin {
     const c = await this.db.workerCase.findUniqueOrThrow({ where: { id } });
     if (c.kind === "exit" && !["owner", "admin"].includes(r.adminAuth.role))
       throw new ForbiddenException();
-    const images = await this.db.workerCaseProof.findMany({ where: { caseId: id } });
+    const original = c.kind === "recheck" ? clean((c.payload as Input).ref) : "";
+    const images = await this.db.workerCaseProof.findMany({
+      where: { caseId: { in: original ? [id, original] : [id] } }
+    });
     return ok(
       images.map((i) => {
         const buf = Buffer.from(i.picture);
@@ -434,6 +482,21 @@ export class HubAdmin {
     ]);
     return ok(true);
   }
+  @Post("take-case") @permit("worker.audit") async take(@Req() r: Admin, @Body() b: Input) {
+    const id = clean(b.id),
+      actor = r.adminAuth.sub;
+    const hit = await this.db.workerCase.updateMany({
+      where: {
+        id,
+        status: "pending",
+        actor: null,
+        kind: { in: ["appeal", "incident", "recheck", "feedback", "decline"] }
+      },
+      data: { actor, result: "客服已受理，正在核实" }
+    });
+    if (!hit.count) deny("请刷新申请");
+    return ok(true);
+  }
   @Post("worker-review") @permit("worker.audit") async review(@Req() r: Admin, @Body() b: Input) {
     const id = clean(b.id),
       result = clean(b.result),
@@ -470,7 +533,12 @@ export class HubAdmin {
         !(
           await tx.workerCase.updateMany({
             where: { id, status: c.status },
-            data: { actor, result, status, activeKey: status === "payable" ? c.activeKey : null }
+            data: {
+              actor,
+              result,
+              status,
+              activeKey: status === "payable" || c.kind === "recheck" ? c.activeKey : null
+            }
           })
         ).count
       )
@@ -511,7 +579,7 @@ export class HubAdmin {
         }
         if (c.kind === "promotion")
           await tx.workerAccount.update({ where, data: { grade: "top" } });
-        if (c.kind === "decline")
+        if (c.kind === "decline" || (c.kind === "recheck" && payload.originalKind === "decline"))
           await tx.workerAccount.updateMany({
             where: { userId, declinedJobs: { gt: 0 } },
             data: { declinedJobs: { decrement: 1 } }

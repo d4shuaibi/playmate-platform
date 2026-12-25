@@ -22,6 +22,7 @@ test("被驳回的用户只能预览本人申请中的正反面缩略图", async
     idCardBackUrl: "private:back"
   };
   const db = {
+    workerAccount: { findMany: async () => [] },
     workerJoinApplication: {
       findFirst: async ({ where }) => (where.userId === "owner" ? record : null)
     },
