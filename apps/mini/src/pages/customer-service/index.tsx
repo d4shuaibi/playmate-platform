@@ -117,6 +117,7 @@ export const CustomerServicePage = ({
     }
 
     try {
+      if (process.env.TARO_ENV === "h5") return void Taro.previewImage({ urls: [qrUrl] });
       await saveImageToAlbum(qrUrl);
       void Taro.showToast({ title: "已保存到相册", icon: "success" });
     } catch (error: unknown) {
@@ -311,7 +312,9 @@ export const CustomerServicePage = ({
             onClick={handleSaveQrCode}
             aria-label="保存二维码到相册"
           >
-            <Text className="customerService__primaryBtnText">保存二维码</Text>
+            <Text className="customerService__primaryBtnText">
+              {process.env.TARO_ENV === "h5" ? "查看二维码，长按保存" : "保存二维码"}
+            </Text>
           </View>
         </View>
       ) : null}

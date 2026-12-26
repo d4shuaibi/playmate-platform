@@ -199,6 +199,8 @@ export default function Checkout() {
     });
   }
   async function submit() {
+    if (process.env.TARO_ENV === "h5")
+      return void Taro.showToast({ title: "预览版暂未开放下单和支付", icon: "none" });
     if (!p || p.soldOut || lock.current || loadingChoice) return;
     if (walletBusy) return warn(Error("正在核对可用优惠"));
     if (scheduled && (!day || !hour)) return warn(Error("请选择预约日期和时间"));

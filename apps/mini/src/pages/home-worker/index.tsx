@@ -34,7 +34,11 @@ export default function WorkerHomePage({ hideBar = false }: { hideBar?: boolean 
     try {
       const [a, b] = await Promise.all([fetchWorkerWorkbench(), club<Focus>("worker-focus")]);
       if (seq !== version.current) return false;
-      if (last.current && a.pendingOrders.some((o) => !last.current?.has(o.id)))
+      if (
+        process.env.TARO_ENV !== "h5" &&
+        last.current &&
+        a.pendingOrders.some((o) => !last.current?.has(o.id))
+      )
         void Taro.vibrateShort({ type: "medium" }).catch(() => undefined);
       last.current = new Set(a.pendingOrders.map((o) => o.id));
       set(a);

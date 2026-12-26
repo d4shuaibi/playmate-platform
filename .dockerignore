@@ -8,3 +8,6 @@
 **/*.p12
 **/*.pem
 **/*.log
+
+apps/mini/dist-h5/
+apps/mini/test-results/

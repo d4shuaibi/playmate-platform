@@ -61,6 +61,10 @@ export const AgeGate = () => {
   };
 
   const handleExit = () => {
+    if (process.env.TARO_ENV === "h5") {
+      window.location.replace("about:blank");
+      return;
+    }
     void Taro.exitMiniProgram().catch(() => {
       void Taro.showToast({ title: "请手动关闭小程序", icon: "none" });
     });

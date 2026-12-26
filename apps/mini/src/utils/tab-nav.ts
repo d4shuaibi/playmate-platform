@@ -104,6 +104,7 @@ const WINDOW_BG = "#0b0c10";
 /** 跳转前先把窗口底部涂成深色，避免页面切换时露出默认白底。 */
 export const applyDarkWindowBackground = async () => {
   try {
+    if (process.env.TARO_ENV === "h5") return;
     await Taro.setBackgroundColor({
       backgroundColor: WINDOW_BG,
       backgroundColorTop: WINDOW_BG,

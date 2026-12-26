@@ -331,6 +331,8 @@ const OrderDetailPage = () => {
 
   /** 微信支付：服务端 JSAPI 下单 + 小程序 requestPayment（见微信支付商户文档） */
   const handleWechatPay = async () => {
+    if (process.env.TARO_ENV === "h5")
+      return void Taro.showToast({ title: "预览版暂未开放下单和支付", icon: "none" });
     if (!detail || detail.status !== "pendingPay") return;
     const confirmed = await Taro.showModal({
       title: "支付确认",

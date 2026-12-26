@@ -1,0 +1,69 @@
+html,
+body,
+.taro_router {
+  background: #0b0c10;
+  --tab-bar-height: calc(56px + env(safe-area-inset-bottom));
+}
+.taro_router > .taro_page {
+  background-color: #0b0c10;
+}
+.taro_router .bottom-bar {
+  padding: 6px 16px env(safe-area-inset-bottom);
+  height: var(--tab-bar-height);
+}
+.taro_router .bottom-bar__icon-image:not(.bottom-bar__icon-image--active) {
+  filter: brightness(4);
+}
+.taro_router .loginModal__panel {
+  margin-bottom: var(--tab-bar-height);
+}
+.taro_router .userHome__searchInput input,
+.taro_router .userHome__searchInput .weui-input {
+  height: 100%;
+}
+.taro_router input {
+  color: inherit;
+}
+
+.webGuest {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  color: #e5e7eb;
+  padding: 32vh 24px 0;
+  text-align: center;
+  background: #0b0c10;
+  font-size: 15px;
+}
+.webBack {
+  position: fixed;
+  z-index: 100;
+  top: calc(8px + env(safe-area-inset-top));
+  left: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(12, 13, 18, 0.78);
+  text-align: center;
+  color: white;
+  font-size: 28px;
+  line-height: 32px;
+}
+.taro_router > .webBack ~ .taro_page:not(.taro_tabbar_page):not(:has(.goodsDetail)) {
+  box-sizing: border-box;
+  padding-top: calc(52px + env(safe-area-inset-top));
+}
+
+/* Taro H5 的轮播容器有独立层级，价格必须显示在图片上方。 */
+.goodsDetail__heroMask,
+.goodsDetail__heroPrice {
+  z-index: 2;
+  pointer-events: none;
+}
+.taro_router .userHome__sortBar {
+  padding-right: 46px;
+}
+.taro_router .userHome__bannerSwiper {
+  border-radius: 14px;
+  overflow: hidden;
+}

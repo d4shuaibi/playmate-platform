@@ -109,6 +109,8 @@ export const avatarDisplaySrc = (avatarUrl: string): string => miniImageSrc(avat
 
 /** 正式版把对象存储代理地址还原成 cloud://，商品图、订单封面和头像共用。 */
 export const miniImageSrc = (imageUrl: string): string => {
+  if (process.env.TARO_ENV === "h5" && imageUrl.startsWith("cloud://"))
+    return toCosAccessUrl(imageUrl);
   if (!useCloudUpload) return imageUrl;
   const marker = "/api/files/cos/";
   const index = imageUrl.indexOf(marker);
@@ -158,6 +160,7 @@ const uploadAvatarViaCloud = async (tempFilePath: string): Promise<string> => {
  * 生产环境走云存储；开发环境优先对象存储直传，不可用时回退本地 multipart。
  */
 export const uploadAvatar = async (tempFilePath: string): Promise<string> => {
+  if (process.env.TARO_ENV === "h5" && !getToken()) throw Error("请先登录");
   if (useCloudUpload) return uploadAvatarViaCloud(tempFilePath);
 
   const ticket = (

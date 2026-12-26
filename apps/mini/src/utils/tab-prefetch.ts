@@ -9,6 +9,7 @@ import { getToken } from "./session";
 /** 预热下一个页面的 WebView。该接口是回调风格，开发者工具里也可能直接返回空。 */
 export const preloadNextWebview = () => {
   try {
+    if (process.env.TARO_ENV === "h5") return;
     Taro.preloadWebview?.({
       fail: () => undefined
     });

@@ -1,3 +1,4 @@
+import { readProof } from "../../utils/read-proof";
 import { Agreement } from "../../components/Agreement";
 import { club, go, warn } from "../../services/club";
 import { ServiceTimer } from "../../components/ServiceTimer";
@@ -215,29 +216,7 @@ const WorkerOrderDetailPage = () => {
               }
             }
           }
-          const file = await new Promise<{ data: unknown }>((resolve, reject) => {
-            if (process.env.TARO_ENV === "h5") {
-              void fetch(filePath)
-                .then((res) => res.blob())
-                .then((blob) => {
-                  const reader = new FileReader();
-                  reader.onload = () => resolve({ data: String(reader.result).split(",")[1] });
-                  reader.onerror = () => reject(Error("截图读取失败"));
-                  reader.readAsDataURL(blob);
-                })
-                .catch(reject);
-              return;
-            }
-            Taro.getFileSystemManager().readFile({
-              filePath,
-              encoding: "base64",
-              success: resolve,
-              fail: () => reject(Error("截图读取失败，请重新选择"))
-            });
-          });
-          if (typeof file.data !== "string" || file.data.length > 7000000)
-            throw Error("单张截图不得超过5MB");
-          return file.data;
+          return readProof(filePath);
         })
       );
       const next = await completeWorkerOrder(detail.id, note.trim(), images);

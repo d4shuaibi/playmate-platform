@@ -147,12 +147,14 @@ function HomeBanners({
     const distance = Math.abs(index - (slide < banners.length ? slide : 0));
     return distance <= 1 || distance === banners.length - 1;
   };
+  if (process.env.TARO_ENV === "h5" && !banners.length)
+    return <View className="userHome__bannerSwiper" />;
   return (
     <Swiper
       className="userHome__bannerSwiper"
       onChange={(event) => setSlide(event.detail.current)}
       indicatorDots
-      circular
+      circular={process.env.TARO_ENV !== "h5" || banners.length > 1}
       autoplay={play && banners.length > 1}
       interval={3500}
       duration={500}
@@ -313,7 +315,7 @@ const UserHomePage = () => {
   };
 
   const handleServiceCardClick = (serviceId: string) => {
-    if (!getToken()) {
+    if (process.env.TARO_ENV !== "h5" && !getToken()) {
       setLoginOpen(true);
       return;
     }

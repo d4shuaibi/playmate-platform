@@ -100,6 +100,24 @@ export const LoginModal = (props: LoginModalProps) => {
     }
   };
 
+  if (process.env.TARO_ENV === "h5") {
+    return (
+      <View className="loginModal">
+        <View className="loginModal__mask" onClick={onClose} />
+        <View className="loginModal__panel">
+          <View className="loginModal__content">
+            <Text className="loginModal__intro">
+              网页版预览暂未开放登录和支付，可继续浏览服务。
+            </Text>
+            <Button className="loginModal__btn loginModal__btn--ghost" onClick={onClose}>
+              知道了
+            </Button>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View className="loginModal">
       <View className="loginModal__mask" onClick={onClose} aria-label="关闭登录" />

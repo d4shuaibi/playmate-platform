@@ -1,6 +1,5 @@
 import { club, type ReturnHome } from "../../services/club";
 import { View, Text, Image, Button, Form, Input } from "@tarojs/components";
-import type { BaseEventOrig } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import { useCallback, useRef, useState } from "react";
 import "./index.scss";
@@ -227,8 +226,7 @@ const MePage = () => {
     }
   };
 
-  const handleChooseAvatar = (e: BaseEventOrig<{ avatarUrl?: string }>) => {
-    const tempPath = e.detail?.avatarUrl;
+  const handleChooseAvatar = (tempPath?: string) => {
     if (!tempPath) return;
     void (async () => {
       try {
@@ -313,8 +311,15 @@ const MePage = () => {
             {loggedIn ? (
               <Button
                 className="mePage__avatarBtn"
-                openType="chooseAvatar"
-                onChooseAvatar={handleChooseAvatar}
+                openType={process.env.TARO_ENV === "h5" ? undefined : "chooseAvatar"}
+                onChooseAvatar={(event) => handleChooseAvatar(event.detail.avatarUrl)}
+                onClick={() => {
+                  if (process.env.TARO_ENV === "h5") {
+                    void Taro.chooseImage({ count: 1 })
+                      .then((result) => handleChooseAvatar(result.tempFilePaths[0]))
+                      .catch(() => undefined);
+                  }
+                }}
                 aria-label="更换头像"
               >
                 <View className="mePage__avatar">
@@ -349,11 +354,11 @@ const MePage = () => {
                 <Input
                   className="mePage__nicknameInput"
                   name="nickname"
-                  type="nickname"
+                  type={process.env.TARO_ENV === "h5" ? "text" : "nickname"}
                   defaultValue={nickname}
                   focus
                   disabled={savingNickname}
-                  placeholder="输入或选择微信昵称"
+                  placeholder={process.env.TARO_ENV === "h5" ? "输入昵称" : "输入或选择微信昵称"}
                   maxlength={-1}
                   onInput={(e) => setDraftLength(nicknameLength(e.detail.value ?? ""))}
                   onBlur={(e) => setDraftLength(nicknameLength(e.detail.value ?? ""))}

@@ -60,7 +60,7 @@ const GoodsDetailPage = () => {
         setLoading(true);
         const product = await fetchMiniProductDetail(productId);
         setDetail({
-          rules: product.rules,
+          rules: product.rules ?? "",
           soldOut: product.soldOut,
           heroImages: productHeroImages(product).map((url) => miniImageSrc(url)),
           priceText: `¥${product.price.toFixed(2)}`,
@@ -107,6 +107,8 @@ const GoodsDetailPage = () => {
   };
 
   const handlePlaceOrder = async () => {
+    if (process.env.TARO_ENV === "h5")
+      return void Taro.showToast({ title: "预览版暂未开放下单和支付", icon: "none" });
     if (!getToken()) {
       void Taro.showToast({ title: "请先登录", icon: "none" });
       return;
@@ -153,20 +155,22 @@ const GoodsDetailPage = () => {
               <Text className="goodsDetail__iconBtnText">{isFavorite ? "★" : "☆"}</Text>
             </View>
           </View>
-          <Swiper
-            className="goodsDetail__heroSwiper"
-            circular
-            autoplay
-            interval={4500}
-            current={currentSwiperIndex}
-            onChange={(event) => setCurrentSwiperIndex(event.detail.current)}
-          >
-            {detail.heroImages.map((imageUrl) => (
-              <SwiperItem key={imageUrl}>
-                <Image className="goodsDetail__heroImage" src={imageUrl} mode="aspectFill" />
-              </SwiperItem>
-            ))}
-          </Swiper>
+          {detail.heroImages.length > 0 && (
+            <Swiper
+              className="goodsDetail__heroSwiper"
+              circular={detail.heroImages.length > 1}
+              autoplay={detail.heroImages.length > 1}
+              interval={4500}
+              current={currentSwiperIndex}
+              onChange={(event) => setCurrentSwiperIndex(event.detail.current)}
+            >
+              {detail.heroImages.map((imageUrl) => (
+                <SwiperItem key={imageUrl}>
+                  <Image className="goodsDetail__heroImage" src={imageUrl} mode="aspectFill" />
+                </SwiperItem>
+              ))}
+            </Swiper>
+          )}
 
           <View className="goodsDetail__heroMask" />
           <View className="goodsDetail__heroPrice">
@@ -306,9 +310,17 @@ const GoodsDetailPage = () => {
           >
             <Text className="goodsDetail__smallBtnText">🎧</Text>
           </View>
-          <View className="goodsDetail__orderBtn" onClick={handlePlaceOrder} aria-label="立即下单">
+          <View
+            className="goodsDetail__orderBtn"
+            onClick={handlePlaceOrder}
+            aria-label={process.env.TARO_ENV === "h5" ? "预览版暂不可下单" : "立即下单"}
+          >
             <Text className="goodsDetail__orderBtnText">
-              {detail.soldOut ? "已售罄" : "立即下单"}
+              {detail.soldOut
+                ? "已售罄"
+                : process.env.TARO_ENV === "h5"
+                  ? "预览版暂不可下单"
+                  : "立即下单"}
             </Text>
             <Text className="goodsDetail__orderBtnArrow">›</Text>
           </View>

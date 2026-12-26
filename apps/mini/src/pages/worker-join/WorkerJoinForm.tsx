@@ -90,7 +90,7 @@ function CardPhoto({ side, localPath }: { side: "front" | "back"; localPath: str
 }
 
 const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPageProps) => {
-  const menu = Taro.getMenuButtonBoundingClientRect();
+  const menu = process.env.TARO_ENV === "h5" ? { top: 0 } : Taro.getMenuButtonBoundingClientRect();
   const [submitting, setSubmitting] = useState(false);
   const [assessmentOptions, setAssessmentOptions] = useState<WorkerAssessmentOption[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);

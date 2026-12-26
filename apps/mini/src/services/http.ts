@@ -157,6 +157,14 @@ export const request = async <TData>(
   path: string,
   options: RequestInnerOptions = {}
 ): Promise<ApiResponse<TData>> => {
+  if (
+    process.env.TARO_ENV === "h5" &&
+    !options.skipAuth &&
+    !getToken() &&
+    !path.startsWith("/api/mini/public/")
+  ) {
+    throw new Error("网页版预览暂未开放登录");
+  }
   if (options.skipAuth !== true) {
     if (getStoredSession() && !(await refreshAccessTokenIfNeeded(false)))
       throw new Error("登录已过期，请重新登录");

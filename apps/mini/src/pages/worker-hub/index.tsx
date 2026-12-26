@@ -1,3 +1,4 @@
+import { readProof } from "../../utils/read-proof";
 import { Extra } from "./Extra";
 import { View, Text, Input, Textarea, Picker, Image } from "@tarojs/components";
 import Taro, { useRouter, useDidShow } from "@tarojs/taro";
@@ -126,20 +127,13 @@ export default function WorkerHub() {
         .tempFilePaths[0];
       if (!path) return;
       if (kind === "proof") {
-        const f = await new Promise<{ data: unknown }>((resolve, reject) =>
-          Taro.getFileSystemManager().readFile({
-            filePath: path,
-            encoding: "base64",
-            success: resolve,
-            fail: reject
-          })
-        );
+        const image = await readProof(path);
         if (caseId) {
-          await club("more-proof", { id: caseId, image: String(f.data) });
+          await club("more-proof", { id: caseId, image });
           void Taro.showToast({ title: "已补充凭证" });
           return;
         }
-        attach(String(f.data));
+        attach(image);
         return;
       }
       const url = await uploadAvatar(path);
@@ -186,6 +180,8 @@ export default function WorkerHub() {
     }
   }
   async function subscribe(template: string) {
+    if (process.env.TARO_ENV === "h5")
+      return void Taro.showToast({ title: "网页版请查看站内消息", icon: "none" });
     try {
       const response = await Taro.requestSubscribeMessage({
         tmplIds: [template]

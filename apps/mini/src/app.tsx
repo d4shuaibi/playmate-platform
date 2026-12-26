@@ -5,6 +5,7 @@ import { setRole } from "./utils/role";
 import { prefetchUserTabData } from "./utils/tab-prefetch";
 import { applyDarkWindowBackground } from "./utils/tab-nav";
 import { AgeGate } from "./components/age-gate/AgeGate";
+import { WebTabs } from "./components/bottom-bar/WebTabs";
 import "./app.scss";
 
 const App = ({ children }: PropsWithChildren) => {
@@ -20,7 +21,7 @@ const App = ({ children }: PropsWithChildren) => {
   useEffect(() => () => stop.current?.(), []);
   useLaunch((options) => {
     // 每次进入小程序默认回到用户端。
-    setRole("user");
+    if (process.env.TARO_ENV !== "h5") setRole("user");
 
     if (process.env.TARO_ENV === "weapp" && __APP_ENV__ === "production" && __CLOUD_ENV_ID__) {
       Taro.cloud.init({ env: __CLOUD_ENV_ID__ });
@@ -42,8 +43,15 @@ const App = ({ children }: PropsWithChildren) => {
 
   return (
     <>
+      {/* H5 路由通过最后一个子元素识别当前页，全局浮层必须放在页面前。 */}
+      {process.env.TARO_ENV === "h5" && (
+        <>
+          <AgeGate />
+          <WebTabs />
+        </>
+      )}
       {children}
-      <AgeGate />
+      {process.env.TARO_ENV !== "h5" && <AgeGate />}
     </>
   );
 };

@@ -47,6 +47,8 @@ export type Focus = {
 };
 export const money = (n: number) => "¥" + (n / 100).toFixed(2);
 export async function subscribe(template: string) {
+  if (process.env.TARO_ENV === "h5")
+    return void Taro.showToast({ title: "网页版请查看站内消息", icon: "none" });
   const result = await Taro.requestSubscribeMessage({
     tmplIds: [template]
   } as Taro.requestSubscribeMessage.Option);
