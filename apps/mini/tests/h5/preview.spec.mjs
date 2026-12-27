@@ -104,6 +104,7 @@ for (const width of [320, 430])
     await expect(page.locator(".bottom-bar")).toHaveCount(0);
     await page.locator(".goodsDetail__orderBtn").click();
     await expect(page).toHaveURL(/goods-detail.*id=p1/);
+    await page.locator(".goodsDetail .loginModal__btn").click();
     if (width === 320) await page.goBack();
     else await page.locator(".webBack").click();
     for (const tab of ["分类", "订单", "我的", "首页"]) {
@@ -188,7 +189,7 @@ test("所有路由直达，游客访问受限页面显示说明", async ({ page 
     await test.step(path, async () => {
       await page.goto("about:blank");
       await page.goto("/#/" + path + (path.includes("goods-detail") ? "?id=p1" : ""));
-      await expect(page.locator(".taro_page_show")).toBeVisible();
+      await expect(page.locator(".taro_page_show"), path).toBeVisible();
       const guest =
         !/^pages\/(home-user|category|goods-detail|customer-service|orders|me|agreement|workers|guide|announcements)\//.test(
           path
@@ -227,4 +228,52 @@ test("分类浏览、打手列表和客服空状态", async ({ page }) => {
   await expect(page.getByText(/暂无可用客服/)).toBeVisible();
   await page.goto("/#/pages/workers/index");
   await expect(page.locator(".roster")).toBeVisible();
+});
+
+test("微信窗口拉宽再缩窄，内容、年龄弹窗和固定控件保持对齐", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".ageGate__card")).toBeVisible();
+  for (const width of [375, 480, 960, 1736, 430]) {
+    await page.setViewportSize({ width, height: 900 });
+    const limit = Math.min(width, 480);
+    const left = (width - limit) / 2;
+    await expect
+      .poll(() =>
+        page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize))
+      )
+      .toBeCloseTo((20 * limit) / 375, 1);
+    for (const selector of [
+      ".userHome",
+      ".bottom-bar",
+      ".ageGate",
+      ".ageGate__card",
+      ".contactSupportFab"
+    ]) {
+      const box = await page.locator(selector).first().boundingBox();
+      expect(box.x, selector).toBeGreaterThanOrEqual(left - 1);
+      expect(box.x + box.width, selector).toBeLessThanOrEqual(left + limit + 1);
+      if (selector === ".bottom-bar" || selector === ".ageGate") {
+        expect(box.width).toBeCloseTo(limit, 0);
+        expect(box.y + box.height).toBeCloseTo(900, 0);
+      }
+    }
+  }
+});
+
+test.describe("桌面微信", () => {
+  test.use({ isMobile: false, hasTouch: false, viewport: { width: 1736, height: 610 } });
+  test("宽屏首次进入后可滚动，底栏保持居中", async ({ page }) => {
+    await accepted(page);
+    await page.goto("/");
+    const card = page.locator(".userHome__serviceCard").first();
+    await expect(card).toBeVisible();
+    const start = await card.boundingBox();
+    await page.mouse.move(860, 400);
+    await page.mouse.wheel(0, 500);
+    await expect.poll(async () => (await card.boundingBox()).y).toBeLessThan(start.y);
+    const bar = await page.locator(".bottom-bar").boundingBox();
+    expect(bar.x).toBeCloseTo(628, 0);
+    expect(bar.width).toBeCloseTo(480, 0);
+    expect(bar.y + bar.height).toBeCloseTo(610, 0);
+  });
 });

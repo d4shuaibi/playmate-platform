@@ -350,11 +350,18 @@ export default function WorkerHub() {
         ))}
       {mode === "push" && (
         <View className="flow-card">
-          派单、消息、预约、验收、结算、退款和发放均可在站内查看。微信每次授权仅提醒下一笔新派单。
+          派单、消息、预约、验收、结算、退款和发放均可在站内查看。
+          {process.env.TARO_ENV === "h5"
+            ? "关注澜动电竞club 后可接收已开通的派单提醒，请以工作台为准。"
+            : "微信每次授权仅提醒下一笔新派单。"}
           <View className="flow-copy">
-            {data.template ? data.push || "未授权" : "微信模板尚未配置"}
+            {process.env.TARO_ENV === "h5"
+              ? null
+              : data.template
+                ? data.push || "未授权"
+                : "微信模板尚未配置"}
           </View>
-          {data.template && (
+          {process.env.TARO_ENV !== "h5" && data.template && (
             <View className="flow-action" onClick={() => void subscribe(data.template)}>
               订阅下一笔新派单
             </View>

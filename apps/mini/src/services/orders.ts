@@ -286,6 +286,7 @@ export type MiniWechatPrepayResult =
   | {
       mockPaid: false;
       payment: {
+        appId?: string;
         timeStamp: string;
         nonceStr: string;
         package: string;

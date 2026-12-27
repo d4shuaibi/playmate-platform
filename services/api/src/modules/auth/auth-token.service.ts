@@ -1,4 +1,4 @@
-import { createSecretKey } from "node:crypto";
+import { createSecretKey, randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 
@@ -7,12 +7,14 @@ type AppRole = "user" | "worker";
 type AccessTokenPayload = JwtPayload & {
   sub: string;
   role: AppRole;
+  channel?: "official";
   typ: "access";
 };
 
 type RefreshTokenPayload = JwtPayload & {
   sub: string;
   role: AppRole;
+  channel?: "official";
   typ: "refresh";
 };
 
@@ -60,14 +62,16 @@ export class AuthTokenService {
     return this.refreshExpiresInSec;
   }
 
-  issueTokens(userId: string, role: AppRole): IssuedTokenBundle {
+  issueTokens(userId: string, role: AppRole, channel?: "official"): IssuedTokenBundle {
     const accessPayload: Omit<AccessTokenPayload, "iat" | "exp"> = {
       sub: userId,
+      channel,
       role,
       typ: "access"
     };
     const refreshPayload: Omit<RefreshTokenPayload, "iat" | "exp"> = {
       sub: userId,
+      channel,
       role,
       typ: "refresh"
     };
@@ -76,6 +80,7 @@ export class AuthTokenService {
       expiresIn: this.accessExpiresInSec
     });
     const refreshToken = jwt.sign(refreshPayload, this.signingKey, {
+      jwtid: randomUUID(),
       expiresIn: this.refreshExpiresInSec
     });
 

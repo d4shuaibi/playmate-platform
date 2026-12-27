@@ -1,3 +1,4 @@
+import { payOrder } from "../../services/payment";
 import { Agreement } from "../../components/Agreement";
 import { ServiceTimer } from "../../components/ServiceTimer";
 import { ServiceRoom } from "../../components/ServiceRoom";
@@ -15,8 +16,6 @@ import {
   confirmMiniOrderClose,
   fetchMiniOrderDetail,
   requestMiniOrderRefund,
-  requestMiniWechatPrepay,
-  syncMiniOrderPayState,
   type MiniOrder,
   type MiniOrderStatus,
   type MiniRefundStatus
@@ -331,8 +330,6 @@ const OrderDetailPage = () => {
 
   /** 微信支付：服务端 JSAPI 下单 + 小程序 requestPayment（见微信支付商户文档） */
   const handleWechatPay = async () => {
-    if (process.env.TARO_ENV === "h5")
-      return void Taro.showToast({ title: "预览版暂未开放下单和支付", icon: "none" });
     if (!detail || detail.status !== "pendingPay") return;
     const confirmed = await Taro.showModal({
       title: "支付确认",
@@ -342,30 +339,8 @@ const OrderDetailPage = () => {
     });
     if (!confirmed.confirm) return;
     try {
-      const prepay = await requestMiniWechatPrepay(detail.id);
-      if (prepay.mockPaid) {
-        void Taro.showToast({ title: "支付成功", icon: "success" });
-        await loadDetail();
-        return;
-      }
-      await Taro.requestPayment({
-        timeStamp: prepay.payment.timeStamp,
-        nonceStr: prepay.payment.nonceStr,
-        package: prepay.payment.package,
-        signType: prepay.payment.signType,
-        paySign: prepay.payment.paySign
-      });
+      await payOrder(detail.id);
       void Taro.showToast({ title: "支付完成", icon: "success" });
-      // 主动查单兜底：微信异步通知可能延迟，轮询同步直到不再是待付款
-      for (let i = 0; i < 3; i += 1) {
-        try {
-          const latest = await syncMiniOrderPayState(detail.id);
-          if (latest.status !== "pendingPay") break;
-        } catch {
-          // 查单失败不阻断，继续重试 / 最终以 loadDetail 为准
-        }
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-      }
       await loadDetail();
     } catch (error: unknown) {
       const errMsg =

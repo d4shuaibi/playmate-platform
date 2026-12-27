@@ -163,7 +163,7 @@ export const request = async <TData>(
     !getToken() &&
     !path.startsWith("/api/mini/public/")
   ) {
-    throw new Error("网页版预览暂未开放登录");
+    throw new Error("请先在微信内登录");
   }
   if (options.skipAuth !== true) {
     if (getStoredSession() && !(await refreshAccessTokenIfNeeded(false)))

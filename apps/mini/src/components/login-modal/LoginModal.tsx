@@ -1,3 +1,4 @@
+import { beginLogin, inWechat } from "../../services/official";
 import { View, Text, Button, CheckboxGroup, Checkbox } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { useEffect, useState } from "react";
@@ -107,8 +108,23 @@ export const LoginModal = (props: LoginModalProps) => {
         <View className="loginModal__panel">
           <View className="loginModal__content">
             <Text className="loginModal__intro">
-              网页版预览暂未开放登录和支付，可继续浏览服务。
+              {inWechat()
+                ? "同意用户协议与隐私说明并确认已满18岁后，使用微信登录。首次登录将创建独立服务号账号。"
+                : "请从微信内打开此页面登录，可继续浏览服务。"}
             </Text>
+            {inWechat() && (
+              <>
+                <Text className="loginModal__link" onClick={handleOpenAgreement}>
+                  查看协议与隐私说明
+                </Text>
+                <Button
+                  className="loginModal__btn loginModal__btn--primary"
+                  onClick={() => void beginLogin()}
+                >
+                  同意并微信登录
+                </Button>
+              </>
+            )}
             <Button className="loginModal__btn loginModal__btn--ghost" onClick={onClose}>
               知道了
             </Button>

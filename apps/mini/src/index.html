@@ -4,6 +4,25 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>澜动电竞</title>
+    <!-- Taro 根据根元素宽度计算 rem，宽屏时同时限制字号和页面宽度。 -->
+    <style>
+      html {
+        max-width: 480px; /* 大写单位避免被自动转换成 rem */
+        margin: 0 auto;
+        background: #101116;
+      }
+      @media (min-width: 480px) {
+        /* 为 fixed 底栏、弹窗和悬浮按钮提供同一个定位区域。 */
+        body {
+          height: 100vh;
+          height: 100dvh;
+          contain: layout paint;
+        }
+        .taro_router .catalogScope__game {
+          max-width: 34%;
+        }
+      }
+    </style>
     <link rel="stylesheet" href="./components/bottom-bar/web-tabs.scss" />
   </head>
   <body style="background: #0b0c10">

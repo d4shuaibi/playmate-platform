@@ -163,12 +163,15 @@ export const uploadAvatar = async (tempFilePath: string): Promise<string> => {
   if (process.env.TARO_ENV === "h5" && !getToken()) throw Error("请先登录");
   if (useCloudUpload) return uploadAvatarViaCloud(tempFilePath);
 
-  const ticket = (
-    await request<AvatarUploadTicket>(apiPaths.miniMeAvatarUploadUrl, {
-      method: "POST",
-      body: { filename: "avatar.png" }
-    })
-  ).data;
+  const ticket: AvatarUploadTicket =
+    process.env.TARO_ENV === "h5"
+      ? { mode: "direct" }
+      : (
+          await request<AvatarUploadTicket>(apiPaths.miniMeAvatarUploadUrl, {
+            method: "POST",
+            body: { filename: "avatar.png" }
+          })
+        ).data;
 
   if (ticket.mode === "cos") {
     const res = await Taro.uploadFile({

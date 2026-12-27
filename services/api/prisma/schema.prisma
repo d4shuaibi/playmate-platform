@@ -32,6 +32,7 @@ model User {
   phone     String? @unique
 
   workerProfile WorkerProfile?
+  officialAccount OfficialIdentity?
   refreshTokens  RefreshToken[]
   orders         BizOrder[]
 }
@@ -450,6 +451,7 @@ model BizOrder {
   assignedAt       String          @default("")
   completedAt      String          @default("")
   wxTransactionId  String?
+  payAppId String?
   paidAt DateTime?
   refundedAt DateTime?
 
@@ -647,6 +649,11 @@ model ServiceNote {
 }
 
 model OpsEvent {
+ pushState String?
+ pushAfter DateTime?
+ pushAttempts Int @default(0)
+ pushResult String?
+ @@index([pushState,pushAfter])
  id String @id @default(cuid())
  userId String
  side String
@@ -725,4 +732,20 @@ model DeskRead {
  event String
  createdAt DateTime @default(now())
  @@id([actor,event])
+}
+
+// Opaque identifiers are case-sensitive. Use a digest for MySQL's default CI collation.
+model OfficialIdentity {
+  key String @id
+  appId String
+  openId String
+  userId String @unique
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model WebLoginState {
+  state String @id
+  proof String
+  expiresAt DateTime
+  @@index([expiresAt])
 }

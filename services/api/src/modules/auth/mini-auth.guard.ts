@@ -5,6 +5,7 @@ import { AuthTokenService } from "./auth-token.service";
 export type MiniAccessPayload = {
   sub: string;
   role: "user" | "worker";
+  channel?: "official";
   typ: "access";
   iat?: number;
   exp?: number;

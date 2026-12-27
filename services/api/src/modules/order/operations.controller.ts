@@ -91,7 +91,12 @@ export class InboxController {
     return ok({
       unread,
       events: events.map((e) => ({
-        ...e,
+        id: e.id,
+        category: e.category,
+        target: e.target,
+        side: e.side,
+        createdAt: e.createdAt,
+        readAt: e.readAt,
         title: e.category === "notice" ? notices.find((n) => n.id === e.target)?.content : e.title
       }))
     });

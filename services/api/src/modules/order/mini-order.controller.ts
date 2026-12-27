@@ -115,7 +115,7 @@ export class MiniOrderController {
   async create(@Req() req: RequestWithMini, @Body() body: Record<string, unknown>) {
     const userId = req.miniAuth?.sub;
     if (!userId) throw new UnauthorizedException();
-    return this.orderService.createMiniOrder(userId, body);
+    return this.orderService.createMiniOrder(userId, body, req.miniAuth?.channel === "official");
   }
 
   /**
@@ -125,7 +125,11 @@ export class MiniOrderController {
   async wechatPrepay(@Req() req: RequestWithMini, @Param("id") orderId: string) {
     const userId = req.miniAuth?.sub;
     if (!userId) throw new UnauthorizedException();
-    return this.orderService.requestMiniOrderWechatPrepay(userId, orderId);
+    return this.orderService.requestMiniOrderWechatPrepay(
+      userId,
+      orderId,
+      req.miniAuth?.channel === "official"
+    );
   }
 
   /**

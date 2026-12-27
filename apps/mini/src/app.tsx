@@ -1,3 +1,4 @@
+import { finishLogin } from "./services/official";
 import { watchWorkerAccess } from "./services/worker-access";
 import { PropsWithChildren, useRef, useEffect } from "react";
 import Taro, { useLaunch, useDidShow, useDidHide } from "@tarojs/taro";
@@ -20,6 +21,7 @@ const App = ({ children }: PropsWithChildren) => {
   });
   useEffect(() => () => stop.current?.(), []);
   useLaunch((options) => {
+    if (process.env.TARO_ENV === "h5") void finishLogin();
     // 每次进入小程序默认回到用户端。
     if (process.env.TARO_ENV !== "h5") setRole("user");
 

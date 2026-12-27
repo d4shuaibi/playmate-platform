@@ -1,3 +1,4 @@
+import { checkPayment, payOrder } from "../../services/payment";
 import {
   bestCoupon,
   browse,
@@ -9,7 +10,7 @@ import {
   type Wallet
 } from "../../services/club";
 import { fetchMiniOrderDetail } from "../../services/orders";
-import { requestMiniWechatPrepay, syncMiniOrderPayState, gameAccount } from "../../services/orders";
+import { gameAccount } from "../../services/orders";
 import { catalogPath } from "../../utils/catalog-label";
 import { Picker, View, Input, Textarea, CheckboxGroup, Checkbox, Text } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
@@ -199,8 +200,6 @@ export default function Checkout() {
     });
   }
   async function submit() {
-    if (process.env.TARO_ENV === "h5")
-      return void Taro.showToast({ title: "预览版暂未开放下单和支付", icon: "none" });
     if (!p || p.soldOut || lock.current || loadingChoice) return;
     if (walletBusy) return warn(Error("正在核对可用优惠"));
     if (scheduled && (!day || !hour)) return warn(Error("请选择预约日期和时间"));
@@ -211,6 +210,7 @@ export default function Checkout() {
     lock.current = true;
     busy(true);
     try {
+      await checkPayment();
       const order = await createMiniOrder({
         appointment: scheduled ? day + "T" + hour + ":00+08:00" : undefined,
         requestId: requestId.current,
@@ -229,15 +229,7 @@ export default function Checkout() {
       });
       if (order.status === "pendingPay") {
         try {
-          const pay = await requestMiniWechatPrepay(order.id);
-          if (!pay.mockPaid) {
-            await Taro.requestPayment({ ...pay.payment });
-            for (let i = 0; i < 3; i++) {
-              const latest = await syncMiniOrderPayState(order.id).catch(() => undefined);
-              if (latest && latest.status !== "pendingPay") break;
-              await new Promise((resolve) => setTimeout(resolve, 450));
-            }
-          }
+          await payOrder(order.id);
         } catch {
           warn(Error("订单已保留，请在详情核对支付状态"));
         }

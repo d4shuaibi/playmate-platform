@@ -1,3 +1,4 @@
+import { LoginModal } from "../login-modal/LoginModal";
 import { useEffect, useState } from "react";
 import { getRole, subscribeRoleChange } from "../../utils/role";
 import { USER_TAB_PATHS } from "../../utils/tab-nav";
@@ -40,14 +41,26 @@ export function WebTabs() {
   if (!getToken() && !publicPages.has(page)) {
     return (
       <View className="webGuest">
-        <Text>此页面需要登录，网页版预览暂未开放登录。</Text>
+        <Text>此页面需要使用微信登录。</Text>
+        <LoginModal visible onClose={home} />
         <View className="flow-action" onClick={home}>
           回到首页
         </View>
       </View>
     );
   }
-  if (!publicPages.has(page)) return null;
+  if (
+    [
+      "worker-join",
+      "worker-join-progress",
+      "home-worker",
+      "worker-orders",
+      "income",
+      "worker-income-detail",
+      "worker-income-history"
+    ].includes(page)
+  )
+    return null;
   const back = () => (Taro.getCurrentPages().length > 1 ? void Taro.navigateBack() : home());
   return (
     <View className="webBack" aria-label="返回" onClick={back}>

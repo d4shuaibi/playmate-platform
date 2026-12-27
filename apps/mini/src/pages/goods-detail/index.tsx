@@ -1,3 +1,5 @@
+import { LoginModal } from "../../components/login-modal/LoginModal";
+import { officialConfig, inWechat } from "../../services/official";
 import { browse, go, type Review } from "../../services/club";
 import { catalogPath } from "../../utils/catalog-label";
 import { View, Text, ScrollView, Swiper, SwiperItem, Image } from "@tarojs/components";
@@ -11,6 +13,14 @@ import { getToken } from "../../utils/session";
 import { club, favorite, warn, type Product } from "../../services/club";
 
 const GoodsDetailPage = () => {
+  const [login, setLogin] = useState(false);
+  const [canPay, enablePay] = useState(process.env.TARO_ENV !== "h5");
+  useEffect(() => {
+    if (inWechat())
+      void officialConfig()
+        .then((c) => enablePay(!!c.pay))
+        .catch(() => enablePay(false));
+  }, []);
   const router = useMemo(() => Taro.getCurrentInstance().router, []);
   const productId = String(router?.params?.id ?? "");
   const [info, show] = useState<{
@@ -107,8 +117,8 @@ const GoodsDetailPage = () => {
   };
 
   const handlePlaceOrder = async () => {
-    if (process.env.TARO_ENV === "h5")
-      return void Taro.showToast({ title: "预览版暂未开放下单和支付", icon: "none" });
+    if (process.env.TARO_ENV === "h5" && !getToken()) return setLogin(true);
+    if (!canPay) return warn(Error("服务号收款暂未开放"));
     if (!getToken()) {
       void Taro.showToast({ title: "请先登录", icon: "none" });
       return;
@@ -144,6 +154,7 @@ const GoodsDetailPage = () => {
 
   return (
     <View className="goodsDetail">
+      <LoginModal visible={login} onClose={() => setLogin(false)} />
       <ScrollView className="goodsDetail__scroll" scrollY enhanced showScrollbar={false}>
         <View className="goodsDetail__hero">
           <View className="goodsDetail__collect">
@@ -310,17 +321,9 @@ const GoodsDetailPage = () => {
           >
             <Text className="goodsDetail__smallBtnText">🎧</Text>
           </View>
-          <View
-            className="goodsDetail__orderBtn"
-            onClick={handlePlaceOrder}
-            aria-label={process.env.TARO_ENV === "h5" ? "预览版暂不可下单" : "立即下单"}
-          >
+          <View className="goodsDetail__orderBtn" onClick={handlePlaceOrder} aria-label="下单">
             <Text className="goodsDetail__orderBtnText">
-              {detail.soldOut
-                ? "已售罄"
-                : process.env.TARO_ENV === "h5"
-                  ? "预览版暂不可下单"
-                  : "立即下单"}
+              {detail.soldOut ? "已售罄" : !canPay ? "暂未开放收款" : "立即下单"}
             </Text>
             <Text className="goodsDetail__orderBtnArrow">›</Text>
           </View>

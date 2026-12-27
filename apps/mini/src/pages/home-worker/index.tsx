@@ -59,7 +59,7 @@ export default function WorkerHomePage({ hideBar = false }: { hideBar?: boolean 
         hub("shift");
         return;
       }
-      if (mode === "online" && f?.template && !f.authorized)
+      if (process.env.TARO_ENV !== "h5" && mode === "online" && f?.template && !f.authorized)
         void subscribe(f.template)
           .then(() => load(true))
           .catch(warn);
@@ -169,7 +169,7 @@ export default function WorkerHomePage({ hideBar = false }: { hideBar?: boolean 
           <View
             className="dbRow dbNotify"
             onClick={() => {
-              if (f?.template && !f.authorized)
+              if (process.env.TARO_ENV !== "h5" && f?.template && !f.authorized)
                 void subscribe(f.template)
                   .then(() => load(true))
                   .catch(warn);
@@ -177,11 +177,13 @@ export default function WorkerHomePage({ hideBar = false }: { hideBar?: boolean 
             }}
           >
             <Text>
-              {f?.authorized
-                ? "已订阅下一笔派单"
-                : f?.template
-                  ? "开启下一笔微信派单提醒"
-                  : "站内消息提醒"}
+              {process.env.TARO_ENV === "h5"
+                ? "服务号与站内提醒"
+                : f?.authorized
+                  ? "已订阅下一笔派单"
+                  : f?.template
+                    ? "开启下一笔微信派单提醒"
+                    : "站内消息提醒"}
             </Text>
             <Text>管理 ›</Text>
           </View>

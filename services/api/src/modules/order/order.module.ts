@@ -1,3 +1,4 @@
+import { OfficialAlerts } from "./official-alerts";
 import { DeskController } from "./desk";
 import { FollowUp } from "./follow-up";
 import { WorkerHub, HubAdmin } from "./worker-hub";
@@ -18,7 +19,6 @@ import { MiniOrderController } from "./mini-order.controller";
 import { OrderController } from "./order.controller";
 import { OrderService } from "./order.service";
 import { WechatPayNotifyController } from "./wechat-pay-notify.controller";
-import { WechatPayService } from "./wechat-pay.service";
 
 @Module({
   imports: [AuthModule, ProductModule, FilesModule],
@@ -36,7 +36,7 @@ import { WechatPayService } from "./wechat-pay.service";
     MiniMeController,
     WechatPayNotifyController
   ],
-  providers: [FollowUp, OrderAlerts, OrderService, MiniMeService, WechatPayService],
+  providers: [OfficialAlerts, FollowUp, OrderAlerts, OrderService, MiniMeService],
   exports: [OrderService]
 })
 export class OrderModule {}

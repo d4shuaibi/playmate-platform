@@ -1,3 +1,4 @@
+import { officialApp, paymentEnabled } from "../auth/official-config";
 import { canReceive, windowOf } from "./shifts";
 import { workerPolicy } from "./worker-policy";
 import { clock, notify } from "./ops";
@@ -1135,8 +1136,11 @@ ORDER BY w.id LIMIT 21`;
   }
   public async createMiniOrder(
     userId: string,
-    input: Record<string, unknown>
+    input: Record<string, unknown>,
+    official = false
   ): Promise<ApiEnvelope<Order>> {
+    if (official && (!paymentEnabled() || !this.wechatPayService.officialReady()))
+      return { code: 403, message: "服务号收款暂未开放", data: null };
     const hours = input?.autoHours ? (await workerPolicy(this.prisma)).hours : 0;
     if (input?.autoHours && input.autoHours !== hours)
       throw new ConflictException("验收期限已变化，请刷新");
@@ -1188,6 +1192,7 @@ ORDER BY w.id LIMIT 21`;
       if (!old) return null;
       if (
         old.userId !== userId ||
+        (old.payAppId || null) !== (official ? officialApp() : null) ||
         old.autoHours !== hours ||
         old.productId !== trimmedId ||
         old.gameId !== gameId ||
@@ -1252,6 +1257,7 @@ ORDER BY w.id LIMIT 21`;
         return { code: 400, message: "该打手暂不可选，请重选或交给客服派单", data: null };
       const data: Prisma.BizOrderUncheckedCreateInput = {
         id: orderId,
+        payAppId: official ? officialApp() : null,
         allowReplacement: !choice || input.allowReplacement === true,
         preferredWorkerId: selected?.id,
         preferredWorkerName: selected?.name,
@@ -2037,21 +2043,27 @@ ORDER BY w.id LIMIT 21`;
       (expectedId !== undefined && id !== expectedId) ||
       info.trade_state !== "SUCCESS" ||
       typeof tx !== "string" ||
-      !tx.trim() ||
-      !this.wechatPayService.matchesMerchant(info)
+      !tx.trim()
     )
       return false;
     const row = await this.prisma.bizOrder.findUnique({
       where: { id },
-      include: { user: { select: { wechatOpenId: true } } }
+      include: { user: { select: { wechatOpenId: true, officialAccount: true } } }
     });
     const amount = info.amount as { currency?: string; total?: number } | undefined;
+    const expectedPayer = row?.payAppId
+      ? row.user?.officialAccount?.appId === row.payAppId
+        ? row.user.officialAccount.openId
+        : null
+      : row?.user?.wechatOpenId;
     const payer = info.payer as { openid?: string } | undefined;
     if (
       !row ||
       row.id !== id ||
-      !row.user?.wechatOpenId ||
-      row.user.wechatOpenId !== payer?.openid ||
+      !this.wechatPayService.matchesMerchant(info, row.payAppId) ||
+      (row.payAppId && info.trade_type !== "JSAPI") ||
+      !expectedPayer ||
+      expectedPayer !== payer?.openid ||
       !amount?.total ||
       amount.total !== Math.round(Number(row.amount) * 100) ||
       amount.currency !== "CNY"
@@ -2108,7 +2120,8 @@ ORDER BY w.id LIMIT 21`;
    */
   public async requestMiniOrderWechatPrepay(
     userId: string,
-    orderId: string
+    orderId: string,
+    official = false
   ): Promise<ApiEnvelope<MiniWechatPrepayData>> {
     const row = await this.prisma.bizOrder.findUnique({ where: { id: orderId } });
     if (!row) return { code: 404, message: "order not found", data: null };
@@ -2118,20 +2131,28 @@ ORDER BY w.id LIMIT 21`;
       return { code: 400, message: "订单状态不可支付", data: null };
     }
 
-    if (this.wechatPayService.shouldSimulateImmediatePay()) {
+    if ((row.payAppId || null) !== (official ? officialApp() : null))
+      return { code: 409, message: "请从原下单渠道支付", data: null };
+    if (official && !this.wechatPayService.officialReady())
+      return { code: 403, message: "服务号收款暂未开放", data: null };
+    if (!official && this.wechatPayService.shouldSimulateImmediatePay()) {
       await this.recordPayment(found.id, "SIMULATED");
       return { code: 0, message: "ok", data: { mockPaid: true } };
     }
 
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { wechatOpenId: true }
+      select: { wechatOpenId: true, officialAccount: true }
     });
-    const openid = user?.wechatOpenId?.trim() ?? "";
+    const openid = official
+      ? user?.officialAccount?.appId === officialApp()
+        ? user.officialAccount.openId
+        : ""
+      : (user?.wechatOpenId?.trim() ?? "");
     if (!openid) {
       return {
         code: 400,
-        message: "未绑定微信用户标识：请使用微信小程序登录后再支付",
+        message: "未绑定微信用户标识，请从原渠道重新登录",
         data: null
       };
     }
@@ -2145,9 +2166,10 @@ ORDER BY w.id LIMIT 21`;
         outTradeNo: found.id,
         description: found.serviceTitle,
         amountFen,
+        official,
         payerOpenId: openid
       });
-      const payment = this.wechatPayService.buildMiniProgramPaymentParams(prepayId);
+      const payment = this.wechatPayService.buildMiniProgramPaymentParams(prepayId, official);
       return { code: 0, message: "ok", data: { mockPaid: false, payment } };
     } catch {
       this.logger.error("预支付失败 " + found.id);

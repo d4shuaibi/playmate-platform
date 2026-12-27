@@ -1,3 +1,4 @@
+import { queueOfficial } from "./official-alerts";
 import { BadRequestException, ConflictException, ForbiddenException } from "@nestjs/common";
 import { BizOrder, Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
@@ -48,6 +49,7 @@ export async function notify(
     id
       ? [
           {
+            ...queueOfficial(side, category),
             side,
             userId: id,
             target: row.id,

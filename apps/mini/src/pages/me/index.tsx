@@ -1,3 +1,5 @@
+import { checkWorkerAccess } from "../../services/worker-access";
+import { setRole } from "../../utils/role";
 import { club, type ReturnHome } from "../../services/club";
 import { View, Text, Image, Button, Form, Input } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
@@ -100,8 +102,26 @@ const MePage = () => {
     }
   }, []);
 
+  const handled = useRef(false);
   useDidShow(() => {
     const token = getToken();
+    if (process.env.TARO_ENV === "h5" && !handled.current) {
+      const target = new URLSearchParams(location.hash.split("?")[1]).get("workerOrder");
+      if (target && /^[a-z0-9_-]{1,64}$/i.test(target)) {
+        handled.current = true;
+        if (!token) setLoginOpen(true);
+        else
+          void checkWorkerAccess()
+            .then(() => {
+              if (getToken() !== token || !location.hash.startsWith("#/pages/me/index")) return;
+              setRole("worker");
+              return Taro.navigateTo({
+                url: "/pages/worker-order-detail/index?id=" + encodeURIComponent(target)
+              });
+            })
+            .catch(() => Taro.showToast({ title: "暂时无法打开派单，请查看工作台", icon: "none" }));
+      }
+    }
     if (token && role === "user")
       void club<ReturnHome>("home")
         .then((data) => {
