@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 
-export type WorkerPresenceMode = "online" | "rest";
+export type WorkerPresenceMode = "online" | "rest" | "away";
 
 @Injectable()
 export class WorkerPresenceService {
@@ -17,7 +17,12 @@ export class WorkerPresenceService {
 
   public async setMode(userId: string, mode: WorkerPresenceMode): Promise<WorkerPresenceMode> {
     await this.prisma.workerAccount.update({
-      where: { userId },
+      where: {
+        userId,
+        exitState: mode === "online" ? "" : undefined,
+        status: "active",
+        joinStatus: "approved"
+      },
       data: { presenceMode: mode }
     });
     return mode;

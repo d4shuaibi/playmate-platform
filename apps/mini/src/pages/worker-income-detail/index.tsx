@@ -1,11 +1,14 @@
+import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
 import { View, Text, ScrollView, Image } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import "./index.scss";
 import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
 import { getRole } from "../../utils/role";
 import { fetchWorkerIncomeDetail, type WorkerIncomeDetail } from "../../services/worker-income";
+import { miniImageSrc } from "../../services/mini-me";
+import { navigateToPage } from "../../utils/tab-nav";
 
 const BOSS_STATUS_LABEL: Record<string, string> = {
   pendingPay: "待付款",
@@ -27,36 +30,42 @@ const WorkerIncomeDetailPage = () => {
   const [detail, setDetail] = useState<WorkerIncomeDetail | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadDetail = useCallback(async () => {
-    if (!orderId) {
-      setDetail(null);
-      setLoading(false);
-      return;
-    }
-    try {
-      setLoading(true);
-      const data = await fetchWorkerIncomeDetail(orderId);
-      setDetail(data);
-    } catch (error: unknown) {
-      setDetail(null);
-      void Taro.showToast({
-        title: error instanceof Error ? error.message : "加载失败",
-        icon: "none"
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [orderId]);
+  const generation = useRef(0);
+  const loadDetail = useCallback(
+    async (silent = false) => {
+      const id = ++generation.current;
+      if (!orderId) {
+        setDetail(null);
+        setLoading(false);
+        return;
+      }
+      try {
+        if (!silent) setLoading(true);
+        const data = await fetchWorkerIncomeDetail(orderId);
+        if (id !== generation.current) return;
+        setDetail(data);
+      } catch (error: unknown) {
+        if (silent || id !== generation.current) return false;
+        setDetail(null);
+        void Taro.showToast({
+          title: error instanceof Error ? error.message : "加载失败",
+          icon: "none"
+        });
+        return false;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [orderId]
+  );
 
-  useEffect(() => {
-    void loadDetail();
-  }, [loadDetail]);
+  useWorkerRefresh(loadDetail, orderId);
 
   const handleContactDispatcher = () => {
     const idParam = orderId || detail?.orderId || "";
-    void Taro.navigateTo({
-      url: `/pages/customer-service/index?from=worker-income-detail&id=${encodeURIComponent(idParam)}`
-    });
+    void navigateToPage(
+      `/pages/customer-service/index?from=worker-income-detail&id=${encodeURIComponent(idParam)}`
+    );
   };
 
   if (role !== "worker") {
@@ -117,7 +126,7 @@ const WorkerIncomeDetailPage = () => {
             </Text>
           </View>
           <View className="workerIncomeDetail__kvRow">
-            <Text className="workerIncomeDetail__kvKey">结算状态</Text>
+            <Text className="workerIncomeDetail__kvKey">订单状态</Text>
             <Text className="workerIncomeDetail__kvValue">{detail.settlementStatusLabel}</Text>
           </View>
           <View className="workerIncomeDetail__kvRow">
@@ -130,7 +139,7 @@ const WorkerIncomeDetailPage = () => {
             </Text>
           </View>
           <View className="workerIncomeDetail__kvRow">
-            <Text className="workerIncomeDetail__kvKey">分成金额（测算）</Text>
+            <Text className="workerIncomeDetail__kvKey">分成金额（抵押金前）</Text>
             <Text className="workerIncomeDetail__kvValue">
               {formatMoney(detail.workerIncomeAmount)}
             </Text>
@@ -146,7 +155,11 @@ const WorkerIncomeDetailPage = () => {
         </View>
 
         <View className="workerIncomeDetail__posterWrap">
-          <Image className="workerIncomeDetail__poster" src={detail.coverImage} mode="aspectFill" />
+          <Image
+            className="workerIncomeDetail__poster"
+            src={miniImageSrc(detail.coverImage)}
+            mode="aspectFill"
+          />
           <View className="workerIncomeDetail__posterMask" />
           <Text className="workerIncomeDetail__posterTag">Income Ledger</Text>
         </View>

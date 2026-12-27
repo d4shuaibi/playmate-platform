@@ -1,5 +1,6 @@
 import {
   Body,
+  Header,
   Controller,
   Get,
   Param,
@@ -32,6 +33,12 @@ export class WorkerWorkbenchMiniController {
     private readonly presenceService: WorkerPresenceService
   ) {}
 
+  @Get("access")
+  @Header("Cache-Control", "private, no-store")
+  access(@Req() req: RequestWithMini & { ledgerRevision?: number }) {
+    return { code: 0, message: "ok", data: { allowed: true, ledgerRevision: req.ledgerRevision } };
+  }
+
   /**
    * GET /api/worker/workbench
    */
@@ -53,7 +60,9 @@ export class WorkerWorkbenchMiniController {
     const next =
       body?.mode === "online"
         ? ("online" satisfies WorkerPresenceMode)
-        : ("rest" satisfies WorkerPresenceMode);
+        : body?.mode === "away"
+          ? ("away" as const)
+          : ("rest" satisfies WorkerPresenceMode);
     const saved = await this.presenceService.setMode(workerId, next);
     return { code: 0, message: "ok", data: { mode: saved } };
   }
@@ -100,19 +109,31 @@ export class WorkerWorkbenchMiniController {
     return this.orderService.decline(uid, id, body?.reason);
   }
   @Post("orders/:id/start")
-  async start(@Req() req: RequestWithMini, @Param("id") id: string) {
+  async start(
+    @Body() b: { acceptedRules?: boolean; revision?: string },
+    @Req() req: RequestWithMini,
+    @Param("id") id: string
+  ) {
     const workerId = req.miniAuth?.sub;
     if (!workerId) throw new UnauthorizedException();
-    return this.orderService.startWorkerOrder(workerId, id);
+    return this.orderService.startWorkerOrder(
+      workerId,
+      id,
+      b?.acceptedRules ? (b.revision ?? "") : ""
+    );
   }
 
   /**
    * POST /api/worker/orders/:id/complete  打手确认完成（进入待老板验收）
    */
   @Post("orders/:id/complete")
-  async complete(@Req() req: RequestWithMini, @Param("id") id: string) {
+  async complete(
+    @Body() body: Record<string, unknown>,
+    @Req() req: RequestWithMini,
+    @Param("id") id: string
+  ) {
     const workerId = req.miniAuth?.sub;
     if (!workerId) throw new UnauthorizedException();
-    return this.orderService.workerConfirmComplete(workerId, id);
+    return this.orderService.workerConfirmComplete(workerId, id, body);
   }
 }

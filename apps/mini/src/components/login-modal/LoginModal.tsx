@@ -1,7 +1,9 @@
+import { beginLogin, inWechat } from "../../services/official";
 import { View, Text, Button, CheckboxGroup, Checkbox } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { useEffect, useState } from "react";
 import { loginWithPhoneCode } from "../../services/auth";
+import { navigateToPage } from "../../utils/tab-nav";
 import "./login-modal.scss";
 
 type LoginModalProps = {
@@ -29,6 +31,27 @@ export const LoginModal = (props: LoginModalProps) => {
     }
   }, [visible]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const applyHidden = (hidden: boolean) => {
+      const page = Taro.getCurrentInstance().page as
+        | { getTabBar?: () => { setHidden?: (hidden: boolean) => void } }
+        | undefined;
+      page?.getTabBar?.()?.setHidden?.(hidden);
+    };
+    applyHidden(visible);
+    const timer = setTimeout(() => {
+      if (!cancelled) {
+        applyHidden(visible);
+      }
+    }, 50);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      applyHidden(false);
+    };
+  }, [visible]);
+
   if (!visible) {
     return null;
   }
@@ -38,12 +61,17 @@ export const LoginModal = (props: LoginModalProps) => {
   };
 
   const handleOpenAgreement = () => {
-    void Taro.navigateTo({ url: "/pages/agreement/index" });
+    void navigateToPage("/pages/agreement/index");
+  };
+
+  const handleNeedAgreement = () => {
+    void Taro.showToast({ title: "请先勾选协议并确认已满18周岁", icon: "none" });
   };
 
   const handleGetPhoneNumber = async (e: { detail: { code?: string; errMsg?: string } }) => {
     if (!isAgreementChecked) {
-      setIsAgreementChecked(true);
+      handleNeedAgreement();
+      return;
     }
 
     const phoneCode = e.detail?.code;
@@ -73,6 +101,39 @@ export const LoginModal = (props: LoginModalProps) => {
     }
   };
 
+  if (process.env.TARO_ENV === "h5") {
+    return (
+      <View className="loginModal">
+        <View className="loginModal__mask" onClick={onClose} />
+        <View className="loginModal__panel">
+          <View className="loginModal__content">
+            <Text className="loginModal__intro">
+              {inWechat()
+                ? "同意用户协议与隐私说明并确认已满18岁后，使用微信登录。首次登录将创建独立服务号账号。"
+                : "请从微信内打开此页面登录，可继续浏览服务。"}
+            </Text>
+            {inWechat() && (
+              <>
+                <Text className="loginModal__link" onClick={handleOpenAgreement}>
+                  查看协议与隐私说明
+                </Text>
+                <Button
+                  className="loginModal__btn loginModal__btn--primary"
+                  onClick={() => void beginLogin()}
+                >
+                  同意并微信登录
+                </Button>
+              </>
+            )}
+            <Button className="loginModal__btn loginModal__btn--ghost" onClick={onClose}>
+              知道了
+            </Button>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View className="loginModal">
       <View className="loginModal__mask" onClick={onClose} aria-label="关闭登录" />
@@ -89,6 +150,9 @@ export const LoginModal = (props: LoginModalProps) => {
           <Text className="loginModal__tip">
             登录仅支持手机号验证：勾选协议后点击下方按钮授权，新用户将自动注册。
           </Text>
+          <Text className="loginModal__ageTip">
+            未满18周岁禁止下单，登录即表示您确认本人已满18周岁。
+          </Text>
 
           <View className="loginModal__checkRow">
             <CheckboxGroup
@@ -102,7 +166,7 @@ export const LoginModal = (props: LoginModalProps) => {
               />
             </CheckboxGroup>
             <Text className="loginModal__checkLabel" onClick={handleToggleAgreement}>
-              我已阅读并同意上述协议
+              我已阅读并同意上述协议，并确认本人已满18周岁
             </Text>
           </View>
         </View>
@@ -111,15 +175,24 @@ export const LoginModal = (props: LoginModalProps) => {
           <Button className="loginModal__btn loginModal__btn--ghost" onClick={onClose}>
             不同意
           </Button>
-          <Button
-            className="loginModal__btn loginModal__btn--primary"
-            openType="getPhoneNumber"
-            loading={isSubmitting}
-            disabled={isSubmitting}
-            onGetPhoneNumber={(e) => void handleGetPhoneNumber(e)}
-          >
-            授权手机号登录
-          </Button>
+          {isAgreementChecked ? (
+            <Button
+              className="loginModal__btn loginModal__btn--primary"
+              openType="getPhoneNumber"
+              loading={isSubmitting}
+              disabled={isSubmitting}
+              onGetPhoneNumber={(e) => void handleGetPhoneNumber(e)}
+            >
+              授权手机号登录
+            </Button>
+          ) : (
+            <Button
+              className="loginModal__btn loginModal__btn--primary"
+              onClick={handleNeedAgreement}
+            >
+              授权手机号登录
+            </Button>
+          )}
         </View>
       </View>
     </View>

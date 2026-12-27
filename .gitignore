@@ -25,3 +25,6 @@ services/api/certs/*.pem
 *.key
 *.p12
 **/apiclient*.pem
+
+apps/mini/dist-h5/
+apps/mini/test-results/

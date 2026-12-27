@@ -31,9 +31,50 @@ export type MiniOrder = {
   unread?: boolean;
   gameId: string;
   region: string;
+  timer?: {
+    duration: number;
+    elapsed: number;
+    pause: number;
+    paused: boolean;
+    request: string | null;
+    reason: string | null;
+    running: boolean;
+    at: number;
+  };
+  specSnapshot?: unknown;
+  appointment?: string;
+  remind?: number;
+  nudgedAt?: string;
   note: string;
   rules?: string | null;
   workerName: string;
+  allowReplacement?: boolean;
+  needsChoice?: boolean;
+  waitSeconds?: number;
+  proofCount?: number;
+  deliveryNote?: string;
+  startNudge?: string;
+  startAlert?: number;
+  changeRequest?: { state: string; text: string; extra: number } | null;
+  assessment?: { reason: string; responsibility: string; suggest: string; minutes: number } | null;
+  acceptedAt?: string;
+  startRequestedAt?: string;
+  refundReason?: string | null;
+  autoHours?: number;
+  reminderStep?: number;
+  earnings?: {
+    gross: number;
+    fee: number;
+    deposit: number;
+    net: number;
+    rate: number;
+    held: number;
+  };
+  startedAt?: string;
+  submittedAt?: string;
+  disputeReason?: string;
+  disputeResult?: string;
+  paidTime?: string;
   revision: string;
   dispatchLog?: string | null;
   rating?: number | null;
@@ -45,11 +86,15 @@ export type MiniOrder = {
   status: MiniOrderStatus;
   packageTag: string;
   serviceTitle: string;
+  gamePlatform?: "pc" | "mobile";
+  gameName?: string;
+  categoryName?: string;
   amount: number;
   quantityText: string;
   coverImage: string;
   createdAt: string;
   payMethod: string;
+  discountFen?: number;
   paidAmount: number;
   progress: MiniOrderProgressStep[];
   deliveries: MiniOrderDeliveryItem[];
@@ -58,6 +103,7 @@ export type MiniOrder = {
   productId: string;
   refundProcessing?: boolean;
   refundStatus: MiniRefundStatus;
+  preferredWorkerName?: string;
   assignedWorkerId: string;
   assignedAt: string;
   completedAt: string;
@@ -133,19 +179,24 @@ const loadMiniOrders = async (params?: FetchMiniOrdersParams): Promise<MiniOrder
     );
     const counts = res.data.counts ?? EMPTY_TAB_COUNTS;
     const page = { items: res.data.items ?? [], total: res.data.total ?? 0, counts };
-    if (isDefaultOrdersQuery(params) && token) {
-      defaultOrdersCache = page;
-      defaultOrdersToken = token;
-    }
+
     return page;
   })();
 
   if (isDefaultOrdersQuery(params)) {
+    if (defaultOrdersToken !== token) defaultOrdersCache = null;
     defaultOrdersToken = token;
-    defaultOrdersTask = task.finally(() => {
-      defaultOrdersTask = null;
-    });
-    return defaultOrdersTask;
+    const running = task
+      .then((page) => {
+        if (defaultOrdersTask === running && token && getToken() === token)
+          defaultOrdersCache = page;
+        return page;
+      })
+      .finally(() => {
+        if (defaultOrdersTask === running) defaultOrdersTask = null;
+      });
+    defaultOrdersTask = running;
+    return running;
   }
 
   return task;
@@ -161,12 +212,42 @@ export const fetchMiniOrderDetail = async (orderId: string): Promise<MiniOrder> 
 };
 
 /** 创建订单（待付款），返回完整订单 */
+export type AvailableWorker = {
+  busy?: string;
+  average?: number | null;
+  workerCode: string;
+  bio: string | null;
+  completed: number;
+  rating: number | null;
+  reviews: number;
+  id: string;
+  name: string;
+  grade: string;
+  avatarUrl: string | null;
+};
+export async function listAvailableWorkers(productId: string, after: string) {
+  return (
+    await request<{ items: AvailableWorker[]; hasMore: boolean }>(
+      apiPaths.miniOrders +
+        "/available-workers?productId=" +
+        encodeURIComponent(productId) +
+        "&after=" +
+        encodeURIComponent(after)
+    )
+  ).data;
+}
 export const createMiniOrder = async (body: {
+  allowReplacement?: boolean;
+  couponId?: string;
+  discountFen?: number;
+  preferredWorkerId?: string;
   requestId: string;
   productId: string;
   gameId: string;
   region: string;
+  appointment?: string;
   note: string;
+  autoHours?: number;
   accepted: boolean;
   price: number;
   rules: string;
@@ -179,10 +260,13 @@ export const createMiniOrder = async (body: {
 };
 
 /** 申请退款 */
-export const requestMiniOrderRefund = async (orderId: string): Promise<{ success: true }> => {
+export const requestMiniOrderRefund = async (
+  orderId: string,
+  reason: string
+): Promise<{ success: true }> => {
   const res = await request<{ success: true }>(
     `${apiPaths.miniOrders}/${encodeURIComponent(orderId)}/refund`,
-    { method: "POST" }
+    { method: "POST", body: { reason } }
   );
   return res.data;
 };
@@ -202,6 +286,7 @@ export type MiniWechatPrepayResult =
   | {
       mockPaid: false;
       payment: {
+        appId?: string;
         timeStamp: string;
         nonceStr: string;
         package: string;
@@ -244,5 +329,34 @@ export async function sendFeedback(
       method: "POST",
       body: { kind, text, rating }
     })
+  ).data;
+}
+
+export async function gameAccount(
+  productId: string,
+  body?: { gameId: string; region: string } | { remove: true }
+) {
+  return (
+    await request<{ gameId: string; region: string } | null>(
+      apiPaths.miniOrders + "/game-account/" + encodeURIComponent(productId),
+      body ? { method: "POST", body } : {}
+    )
+  ).data;
+}
+export async function updateFulfillment(
+  id: string,
+  action: "dispatch-choice" | "dispute",
+  body: Record<string, unknown>
+) {
+  return (
+    await request<MiniOrder>(apiPaths.miniOrders + "/" + encodeURIComponent(id) + "/" + action, {
+      method: "POST",
+      body
+    })
+  ).data;
+}
+export async function fetchProof(id: string, index: number) {
+  return (
+    await request<string>(apiPaths.miniOrders + "/" + encodeURIComponent(id) + "/evidence/" + index)
   ).data;
 }

@@ -172,37 +172,34 @@
 
 .workerJoinProgress__timeline {
   position: relative;
-  padding-left: 2px;
-}
-
-.workerJoinProgress__timelineLine {
-  position: absolute;
-  left: 24px;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background: #333537;
 }
 
 .workerJoinProgress__step {
   position: relative;
   display: flex;
   gap: 14px;
-  align-items: flex-start;
-  padding-left: 2px;
+  align-items: stretch;
 }
 
-.workerJoinProgress__step--spaced {
-  margin-bottom: 28px;
+.workerJoinProgress__stepRail {
+  width: 48px;
+  flex: 0 0 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
-.workerJoinProgress__stepActiveLine {
-  position: absolute;
-  left: 24px;
-  top: 0;
-  height: 100%;
+.workerJoinProgress__stepConnector {
   width: 2px;
-  background: linear-gradient(180deg, #4edea3 0%, rgba(208, 188, 255, 0.5) 100%);
+  flex: 1;
+  min-height: 28px;
+  margin: 6px 0;
+  border-radius: 999px;
+  background: #3a3d40;
+}
+
+.workerJoinProgress__stepConnector--done {
+  background: #4edea3;
 }
 
 .workerJoinProgress__stepIcon {

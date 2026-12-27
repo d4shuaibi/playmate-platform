@@ -1,3 +1,5 @@
+import { clubRequest } from "../../services/order/api";
+import { workerServices, saveServices } from "../../services/worker/api";
 import { ReloadOutlined } from "@ant-design/icons";
 import {
   Button,
@@ -17,6 +19,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAdminAuthSession } from "../../services/auth/session";
 import {
+  changeGrade,
   documentPreview,
   requestAuditWorkerApplication,
   requestDisableWorker,
@@ -59,6 +62,52 @@ const workerStatusColorMap: Record<WorkerStatus, string> = {
 
 export const WorkerManagementPage = () => {
   const session = getAdminAuthSession();
+  type Candidate = Pick<Worker, "id" | "workerCode" | "workerNickname">;
+  const [target, configure] = useState<Candidate | null>(null),
+    [fresh, newJoin] = useState(false),
+    [tags, setTags] = useState<string[]>([]),
+    [reason, explain] = useState("");
+  const [options, setOptions] = useState<{ label: string; value: string }[]>([]);
+  const [ids, selectIds] = useState<string[]>([]);
+  const [busy, saving] = useState(false);
+  async function openServices(row: Candidate, first = false) {
+    newJoin(first);
+    setTags([]);
+    explain("");
+    try {
+      const data = await workerServices(accessToken, row.id);
+      setOptions(data);
+      selectIds(data.filter((p) => p.selected).map((p) => p.value));
+      configure(row);
+    } catch {
+      message.error("可接商品加载失败，请重试");
+    }
+  }
+  async function save() {
+    if (!target || busy) return;
+    saving(true);
+    try {
+      if (fresh && tags.length && !reason.trim()) {
+        message.warning("请填写认证依据");
+        return;
+      }
+      await saveServices(accessToken, target.id, ids);
+      if (fresh && tags.length) {
+        try {
+          await clubRequest("certify", { id: target.id, tags, reason });
+        } catch {
+          message.warning("商品授权已保存，认证未成功，请核对依据后重试");
+          return;
+        }
+      }
+      configure(null);
+      message.success("可接商品已更新");
+    } catch {
+      message.error("保存失败，请重新核对商品");
+    } finally {
+      saving(false);
+    }
+  }
   const accessToken = session?.accessToken ?? "";
   const navigate = useNavigate();
 
@@ -172,6 +221,7 @@ export const WorkerManagementPage = () => {
         [row.idCardFrontUrl, row.idCardBackUrl].map((ref) => documentPreview(accessToken, ref))
       );
       if (!front || !back) throw new Error("证件照片读取失败，请核实后再审核");
+      let grade = "normal";
       const confirmed = await new Promise<boolean>((resolve) =>
         Modal.confirm({
           title: "请核对本人资料、证件正反面与有效期",
@@ -180,6 +230,20 @@ export const WorkerManagementPage = () => {
             <div>
               <p>
                 {row.realName} · {row.idNo}
+              </p>
+              <p>
+                考核定档
+                <Select
+                  defaultValue="normal"
+                  style={{ width: 240 }}
+                  onChange={(value) => {
+                    grade = value;
+                  }}
+                  options={[
+                    { value: "normal", label: "普通 · 平台抽成 20%" },
+                    { value: "top", label: "顶级 · 平台抽成 15%" }
+                  ]}
+                />
               </p>
               <p>{row.cardReview || "历史申请，请人工核验"}</p>
               <img
@@ -201,7 +265,15 @@ export const WorkerManagementPage = () => {
         })
       );
       if (!confirmed) return;
-      await requestAuditWorkerApplication(accessToken, row.id, { action: "approve" });
+      const result = await requestAuditWorkerApplication(accessToken, row.id, {
+        action: "approve",
+        grade
+      });
+      if (result.workerId)
+        await openServices(
+          { id: result.workerId, workerNickname: row.workerNickname || row.realName },
+          true
+        );
       message.success("已通过");
       loadData();
     } catch (error) {
@@ -225,7 +297,7 @@ export const WorkerManagementPage = () => {
         message.success("已启用");
       } else {
         await requestDisableWorker(accessToken, row.id);
-        message.success("已禁用");
+        message.success("打手已禁用，已有订单不会自动取消，请检查并处理未完成订单", 6);
       }
       loadData();
     } catch (error) {
@@ -245,6 +317,17 @@ export const WorkerManagementPage = () => {
         <div>
           <p className="text-sm font-semibold">{row.refNo}</p>
           <p className="text-[10px] text-slate-500">{row.createdAt}</p>
+        </div>
+      )
+    },
+    {
+      title: "待审公开资料",
+      width: 210,
+      render: (_, row) => (
+        <div style={{ overflowWrap: "anywhere" }}>
+          {row.workerAvatar && <img width={48} height={48} src={row.workerAvatar} alt="待审头像" />}
+          <strong>{row.workerNickname || "未设置昵称"}</strong>
+          <div>{row.bio}</div>
         </div>
       )
     },
@@ -308,7 +391,54 @@ export const WorkerManagementPage = () => {
 
   const workerColumns: ColumnsType<Worker> = [
     {
-      title: "打手",
+      title: "考核档位",
+      width: 148,
+      render: (_, row) => (
+        <Select
+          style={{ width: 130 }}
+          value={row.grade}
+          options={[
+            { value: "normal", label: "普通 · 20%" },
+            { value: "top", label: "顶级 · 15%" }
+          ]}
+          onChange={(grade) =>
+            Modal.confirm({
+              title: "确认调整" + row.realName + "的档位？",
+              content: "只影响此后接单的抽成，已接订单不变。",
+              onOk: async () => {
+                try {
+                  await changeGrade(accessToken, row.id, grade);
+                  loadData();
+                } catch {
+                  message.error("调整失败");
+                }
+              }
+            })
+          }
+        />
+      )
+    },
+    {
+      title: "打手昵称 / 编号",
+      width: 190,
+      render: (_, row) => (
+        <div>
+          {row.workerAvatar && (
+            <img
+              src={row.workerAvatar}
+              width={36}
+              height={36}
+              alt="打手头像"
+              style={{ borderRadius: "50%", objectFit: "cover" }}
+            />
+          )}
+          <strong>{row.workerNickname || "待补昵称"}</strong>
+          <div>{row.workerCode}</div>
+        </div>
+      )
+    },
+    {
+      title: "真实姓名",
       dataIndex: "realName",
       key: "realName",
       width: 180,
@@ -347,12 +477,21 @@ export const WorkerManagementPage = () => {
       width: 140,
       render: (_, row) => (
         <div className="flex flex-wrap items-center justify-start gap-1">
-          <Button type="text" size="small" onClick={() => handleEditWorker(row)}>
-            修改
-          </Button>
-          <Button type="text" size="small" onClick={() => void handleToggleWorker(row)}>
-            {row.status === "disabled" ? "启用" : "禁用"}
-          </Button>
+          {session?.profile.permissions.includes("worker.audit") && (
+            <Button size="small" type="link" onClick={() => void openServices(row)}>
+              可接商品
+            </Button>
+          )}
+          {session?.profile.permissions.includes("worker.write") && (
+            <>
+              <Button type="text" size="small" onClick={() => handleEditWorker(row)}>
+                修改
+              </Button>
+              <Button type="text" size="small" onClick={() => void handleToggleWorker(row)}>
+                {row.status === "disabled" ? "启用" : "禁用"}
+              </Button>
+            </>
+          )}
         </div>
       )
     }
@@ -360,13 +499,66 @@ export const WorkerManagementPage = () => {
 
   return (
     <div className="space-y-6">
+      <Modal
+        title={"可接商品 · " + (target?.workerNickname || target?.workerCode || "")}
+        open={!!target}
+        confirmLoading={busy}
+        onOk={() => void save()}
+        onCancel={() => configure(null)}
+        okText="保存授权"
+        cancelText="取消"
+      >
+        {fresh && (
+          <>
+            <p>审核已通过，请确认可接商品。未授权前不能接新单。</p>
+            <Select
+              mode="tags"
+              style={{ width: "100%" }}
+              value={tags}
+              onChange={setTags}
+              placeholder="认证标签（可选）"
+              options={["技术考核通过", "沟通考核通过"].map((value) => ({ value }))}
+            />
+            {!!tags.length && (
+              <Input
+                value={reason}
+                onChange={(e) => explain(e.target.value)}
+                placeholder="认证依据"
+                maxLength={200}
+              />
+            )}
+          </>
+        )}
+        {["端游", "手游"].map((k) => (
+          <Button
+            key={k}
+            onClick={() =>
+              selectIds(options.filter((v) => v.label.includes(k)).map((v) => v.value))
+            }
+          >
+            选中全部{k}
+          </Button>
+        ))}
+        <p>按游戏、平台和商品授权。清空后不可接新单，已开始的服务不受影响。</p>
+        <Select
+          style={{ width: "100%" }}
+          mode="multiple"
+          showSearch
+          optionFilterProp="label"
+          options={options}
+          value={ids}
+          onChange={selectIds}
+          placeholder="搜索游戏、平台或商品"
+          allowClear
+        />
+      </Modal>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <Typography.Title level={3} className="!mb-1">
             打手管理
           </Typography.Title>
           <Typography.Paragraph className="!mb-0 !text-slate-500">
-            对齐 mini 的入驻申请与打手状态（可审核、可禁用/启用）
+            审核通过后，请为打手配置可接商品。
           </Typography.Paragraph>
         </div>
       </div>

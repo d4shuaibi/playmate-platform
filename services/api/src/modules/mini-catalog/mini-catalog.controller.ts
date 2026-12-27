@@ -15,10 +15,10 @@ export class MiniCatalogController {
    * 小程序端商品分类（仅返回正常分类）
    */
   @Get("product-categories")
-  async listCategories() {
+  async listCategories(@Query("page") page?: string) {
     const data = await this.productCategoryService.listCategories({
       disabled: false,
-      page: 1,
+      page: Number(page) || 1,
       pageSize: 100
     });
     return data;
@@ -36,17 +36,25 @@ export class MiniCatalogController {
     @Res() response: Response,
     @Query("page") page: string,
     @Query("keyword") keyword?: string,
+    @Query("gamePlatform") gamePlatform?: string,
+    @Query("gameName") gameName?: string,
     @Query("categoryId") categoryId?: string,
     @Query("view") view?: string
   ) {
-    const result = await this.productService.listProducts({
-      name: keyword ?? "",
-      categoryId: categoryId ?? "",
-      status: "enabled",
-      page: Number(page) || 1,
-      pageSize: 100
-    });
-    // 同一批在途请求共享不可变的 JSON 字节；结果释放后不保留商品快照。
+    const result = await this.productService.listProducts(
+      {
+        name: keyword ?? "",
+        gamePlatform,
+        gameName,
+        publicOnly: true,
+        categoryId: categoryId ?? "",
+        status: "enabled",
+        page: Number(page) || 1,
+        pageSize: 100
+      },
+      view === "card"
+    );
+    // 同一份查询结果只编码一次，结果释放时 WeakMap 条目也随之回收。
     const buffers = view === "card" ? this.cards : this.encoded;
     let bytes = buffers.get(result);
     if (!bytes) {
@@ -63,6 +71,8 @@ export class MiniCatalogController {
                   name: item.name,
                   categoryId: item.categoryId,
                   categoryName: item.categoryName,
+                  gameName: item.gameName,
+                  gamePlatform: item.gamePlatform,
                   price: item.price,
                   originPrice: item.originPrice,
                   sales: item.sales,
@@ -91,7 +101,7 @@ export class MiniCatalogController {
   async detail(@Param("id") id: string) {
     const result = await this.productService.getProduct(id);
     if (result.code !== 0 || !result.data) return result;
-    if (result.data.status !== "enabled") {
+    if (result.data.categoryDisabled || result.data.status !== "enabled") {
       return { code: 404, message: "product not found", data: null };
     }
     return result;

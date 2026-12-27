@@ -1,3 +1,7 @@
+import { DeskPage } from "../pages/Desk";
+import { ClubPage } from "../pages/ClubPage";
+import { FinancePage } from "../pages/finance/FinancePage";
+import { OverviewPage } from "../pages/overview/OverviewPage";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./layouts/AppLayout";
 import { NotFoundPage } from "../pages/NotFoundPage";
@@ -36,6 +40,24 @@ export const AppRouter = () => {
       <Route element={<RequireAdminAuth />}>
         <Route path="/" element={<NavigateToDefaultPage />} />
         <Route element={<AppLayout />}>
+          <Route
+            path="/finance"
+            element={
+              <RequireAdminPermission permission="worker.write">
+                <FinancePage />
+              </RequireAdminPermission>
+            }
+          />
+          <Route
+            path="/overview"
+            element={
+              <RequireAdminRole role="owner">
+                <RequireAdminPermission permission="system_overview.view">
+                  <OverviewPage />
+                </RequireAdminPermission>
+              </RequireAdminRole>
+            }
+          />
           <Route
             path="/customer-service-management"
             element={
@@ -87,6 +109,14 @@ export const AppRouter = () => {
             }
           />
           <Route
+            path="/product-category-management/edit/:id"
+            element={
+              <RequireAdminPermission permission="product.write">
+                <CreateProductCategoryPage />
+              </RequireAdminPermission>
+            }
+          />
+          <Route
             path="/product-management"
             element={
               <RequireAdminPermission permission="product.write">
@@ -107,6 +137,22 @@ export const AppRouter = () => {
             element={
               <RequireAdminPermission permission="product.write">
                 <EditProductPage />
+              </RequireAdminPermission>
+            }
+          />
+          <Route
+            path="/desk"
+            element={
+              <RequireAdminPermission permission="order.read">
+                <DeskPage />
+              </RequireAdminPermission>
+            }
+          />{" "}
+          <Route
+            path="/club"
+            element={
+              <RequireAdminPermission permission="order.read">
+                <ClubPage />
               </RequireAdminPermission>
             }
           />

@@ -1,3 +1,4 @@
+import { verifyPublicImage } from "../public-image";
 import { appEnv } from "../../config/env";
 import { getAdminAuthSession } from "../auth/session";
 import { type ApiEnvelope } from "../auth/types";
@@ -84,14 +85,17 @@ export const requestUploadFile = async (
 ): Promise<UploadResult> => {
   const token = ensureAccessToken(accessToken);
 
-  const metaResponse = await fetch(buildUrl("/files/upload-url"), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...buildAuthHeader(token)
-    },
-    body: JSON.stringify({ filename: file.name })
-  });
+  const metaResponse = await fetch(
+    buildUrl(purpose === "product" ? "/files/product-upload-url" : "/files/upload-url"),
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...buildAuthHeader(token)
+      },
+      body: JSON.stringify({ filename: file.name })
+    }
+  );
   const meta = await unwrapEnvelope<UploadUrlData>(metaResponse);
 
   if (meta.mode === "cos") {
@@ -100,12 +104,17 @@ export const requestUploadFile = async (
     // file 字段必须最后追加（COS 要求 file 在表单字段之后）。
     cosForm.append("file", file);
 
-    // 直传到云托管对象存储。需在「云开发/云托管控制台 → 存储 → 存储配置 → 安全域名」
-    // 把 admin 的来源 origin 加入白名单，否则浏览器会因缺少跨域响应头而报 CORS 错误。
-    const cosResponse = await fetch(meta.uploadUrl, { method: "POST", body: cosForm });
-    if (!cosResponse.ok) {
+    // 浏览器可能因跨域策略拒绝读取已成功上传的响应。仅在本次凭证对应的图片可解码时继续。
+    let cosResponse: Response | undefined;
+    try {
+      cosResponse = await fetch(meta.uploadUrl, { method: "POST", body: cosForm });
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+    }
+    if (cosResponse && !cosResponse.ok) {
       throw new Error(`上传到对象存储失败：${cosResponse.status}`);
     }
+    await verifyPublicImage(meta.accessUrl, cosResponse ? "上传图片" : "未收到云存储响应，且图片");
     return {
       id: meta.fileId,
       url: meta.accessUrl,
@@ -114,9 +123,7 @@ export const requestUploadFile = async (
     };
   }
 
-  // 商品只能回退到持久化接口，避免云服务重启后丢图。
-  if (purpose === "product" && file.size > 5 * 1024 * 1024)
-    throw new Error("商品图片最大 5 MB，请压缩后上传");
+  if (file.size > 5 * 1024 * 1024) throw new Error("图片最大 5 MB，请压缩后上传");
   const formData = new FormData();
   formData.append("file", file);
   const response = await fetch(
@@ -132,7 +139,9 @@ export const requestUploadFile = async (
   if (purpose === "product" && response.status === 404)
     throw new Error("云端尚未启用商品图片持久化，请部署新版 API 或启用 COS");
   if (response.status === 413) throw new Error("图片超过上传限制，请压缩或启用 COS");
-  return unwrapEnvelope<UploadResult>(response);
+  const uploaded = await unwrapEnvelope<UploadResult>(response);
+  await verifyPublicImage(uploaded.url, "上传图片");
+  return uploaded;
 };
 
 export const requestCreateCustomerServiceAgent = async (

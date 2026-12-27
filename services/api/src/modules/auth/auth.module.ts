@@ -1,3 +1,5 @@
+import { WechatPayService } from "../order/wechat-pay.service";
+import { OfficialController } from "./official.controller";
 import { Module } from "@nestjs/common";
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
@@ -12,8 +14,9 @@ import { MiniAuthGuard } from "./mini-auth.guard";
 import { WorkerRoleGuard } from "./worker-role.guard";
 
 @Module({
-  controllers: [AuthController],
+  controllers: [AuthController, OfficialController],
   providers: [
+    WechatPayService,
     AuthService,
     AuthTokenService,
     AdminAuthService,
@@ -26,6 +29,8 @@ import { WorkerRoleGuard } from "./worker-role.guard";
     PrismaService
   ],
   exports: [
+    WechatPayService,
+    WechatAccessTokenService,
     AuthService,
     AuthTokenService,
     AdminAuthService,

@@ -1,3 +1,4 @@
+import { uploadAvatar, miniImageSrc } from "../../services/mini-me";
 import { View, Text, Input, Picker, Image, ScrollView } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { useEffect, useMemo, useState } from "react";
@@ -6,10 +7,13 @@ import "./panel.scss";
 import {
   applyWorkerJoin,
   fetchWorkerAssessmentOptions,
+  fetchIdCardPreview,
+  fetchWorkerJoinProgress,
   uploadIdCardPhoto,
   type WorkerAssessmentOption
 } from "../../services";
 import { getToken } from "../../utils/session";
+import { navigateToPage } from "../../utils/tab-nav";
 
 export type WorkerJoinSubmitResult = {
   status: string;
@@ -23,6 +27,9 @@ type WorkerJoinPageProps = {
 };
 
 type JoinDraft = {
+  workerNickname: string;
+  workerAvatar: string;
+  bio: string;
   realName: string;
   age: string;
   phone: string;
@@ -32,12 +39,65 @@ type JoinDraft = {
   assessmentType: string;
 };
 
+/** 每一面独立加载。用户重拍后，旧请求即使迟到也不能覆盖本地新照片。 */
+function CardPhoto({ side, localPath }: { side: "front" | "back"; localPath: string }) {
+  const [source, setSource] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (localPath) return;
+    let active = true;
+    setFailed(false);
+    setSource("");
+    void fetchIdCardPreview(side).then(
+      (src) => {
+        if (active) setSource(src);
+      },
+      () => {
+        if (active) setFailed(true);
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [side, localPath, attempt]);
+
+  const label = side === "front" ? "人像面" : "国徽面";
+  if (localPath)
+    return <Image className="workerJoin__idCardPreview" src={localPath} mode="aspectFit" />;
+  if (failed)
+    return (
+      <View
+        className="workerJoin__previewRetry"
+        onClick={(event) => {
+          event.stopPropagation();
+          setAttempt((value) => value + 1);
+        }}
+      >
+        <Text>{label}预览失败</Text>
+        <Text>点击重试</Text>
+      </View>
+    );
+  if (!source) return <Text className="workerJoin__idCardBoxText">{label}加载中…</Text>;
+  return (
+    <Image
+      className="workerJoin__idCardPreview"
+      src={source}
+      mode="aspectFit"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPageProps) => {
-  const menu = Taro.getMenuButtonBoundingClientRect();
+  const menu = process.env.TARO_ENV === "h5" ? { top: 0 } : Taro.getMenuButtonBoundingClientRect();
   const [submitting, setSubmitting] = useState(false);
   const [assessmentOptions, setAssessmentOptions] = useState<WorkerAssessmentOption[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [draft, setDraft] = useState<JoinDraft>({
+    workerNickname: "",
+    workerAvatar: "",
+    bio: "",
     realName: "",
     age: "",
     phone: "",
@@ -68,6 +128,34 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
             assessmentType: keep ? prev.assessmentType : (filtered[0]?.value ?? "")
           };
         });
+        if (!getToken()) return;
+        try {
+          const progress = await fetchWorkerJoinProgress();
+          if (progress?.status !== "rejected") return;
+          setDraft((prev) => {
+            const echoedType = progress.assessmentType;
+            const keepEchoed =
+              !!echoedType && filtered.some((option) => option.value === echoedType);
+            return {
+              workerNickname: progress.workerNickname ?? "",
+              workerAvatar: progress.workerAvatar ?? "",
+              bio: progress.bio ?? "",
+              realName: progress.realName ?? "",
+              age: progress.age ? String(progress.age) : "",
+              phone: progress.phone ?? "",
+              idNo: progress.idNo ?? "",
+              idCardFrontUrl: progress.idCardFrontUrl ?? "",
+              idCardBackUrl: progress.idCardBackUrl ?? "",
+              assessmentType: keepEchoed ? echoedType : prev.assessmentType
+            };
+          });
+          setCardNotes({
+            front: progress.idCardFrontUrl ? "已保留上次人像面，可点击重拍" : "",
+            back: progress.idCardBackUrl ? "已保留上次国徽面，可点击重拍" : ""
+          });
+        } catch {
+          /* 回显失败时仍可重新填写 */
+        }
       } catch (error: unknown) {
         void Taro.showToast({
           title: error instanceof Error ? error.message : "考核类型加载失败",
@@ -90,7 +178,23 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
     return selected?.label ?? (optionsLoading ? "加载考核类型…" : "请选择考核类型");
   }, [draft.assessmentType, assessmentOptions, optionsLoading]);
 
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  async function chooseAvatar() {
+    if (avatarBusy || submitting) return;
+    setAvatarBusy(true);
+    try {
+      const picked = await Taro.chooseImage({ count: 1, sizeType: ["compressed"] });
+      const workerAvatar = await uploadAvatar(picked.tempFilePaths[0]);
+      setDraft((old) => ({ ...old, workerAvatar }));
+    } catch (e) {
+      if (!String((e as { errMsg?: string })?.errMsg).includes("cancel"))
+        void Taro.showToast({ title: "头像上传失败，请重试", icon: "none" });
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
   const canSubmit = useMemo(() => {
+    if (!draft.workerNickname.trim()) return false;
     if (!draft.realName.trim()) return false;
     if (!draft.age.trim()) return false;
     if (!draft.phone.trim()) return false;
@@ -103,7 +207,7 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
   }, [draft, assessmentOptions.length]);
 
   const handleChooseIdCardPhoto = (side: "front" | "back") => {
-    if (submitting || uploadingFront || uploadingBack) return;
+    if (optionsLoading || submitting || uploadingFront || uploadingBack) return;
     void (async () => {
       try {
         if (!consent) {
@@ -177,6 +281,10 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
   };
 
   const handleSubmit = () => {
+    if (avatarBusy) return void Taro.showToast({ title: "请等待头像上传完成", icon: "none" });
+    const size = Array.from(draft.workerNickname.trim()).length;
+    if (size < 2 || size > 12)
+      return void Taro.showToast({ title: "打手昵称请填写 2～12 个字符", icon: "none" });
     if (uploadingFront || uploadingBack)
       return void Taro.showToast({ title: "请等待证件照上传完成", icon: "none" });
     if (!canSubmit) {
@@ -193,6 +301,9 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
     void (async () => {
       try {
         const result = await applyWorkerJoin({
+          workerNickname: draft.workerNickname.trim(),
+          workerAvatar: draft.workerAvatar,
+          bio: draft.bio.trim(),
           realName: draft.realName.trim(),
           age: Number(draft.age),
           phone: draft.phone.trim(),
@@ -206,9 +317,9 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
           onSubmitted?.({ status: result.status, refNo: result.refNo });
           return;
         }
-        void Taro.navigateTo({
-          url: `/pages/worker-join-progress/index?status=${encodeURIComponent(result.status)}&ref=${encodeURIComponent(result.refNo)}`
-        });
+        void navigateToPage(
+          `/pages/worker-join-progress/index?status=${encodeURIComponent(result.status)}&ref=${encodeURIComponent(result.refNo)}`
+        );
       } catch (error) {
         void Taro.showToast({
           title: error instanceof Error ? error.message : "提交失败，请稍后重试",
@@ -239,6 +350,56 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
 
         <View className="workerJoin__form">
           <View className="workerJoin__field">
+            <Text className="workerJoin__label">打手昵称（公开，必填）</Text>
+            <Input
+              className="workerJoin__input"
+              placeholder="2～12 字，请勿使用真实姓名"
+              value={draft.workerNickname}
+              onInput={(e) => {
+                const workerNickname = e.detail.value;
+                setDraft((old) => ({ ...old, workerNickname }));
+              }}
+            />
+          </View>
+          <View className="workerJoin__field" onClick={chooseAvatar}>
+            <Text className="workerJoin__label">打手头像（公开，选填）</Text>
+            <View
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+                color: "#ceb6ff",
+                fontSize: "14px",
+                marginTop: "8px"
+              }}
+            >
+              {draft.workerAvatar && (
+                <Image
+                  style={{ width: "48px", height: "48px", borderRadius: "50%" }}
+                  mode="aspectFill"
+                  src={miniImageSrc(draft.workerAvatar)}
+                />
+              )}
+              {avatarBusy ? "上传中…" : draft.workerAvatar ? "更换头像" : "＋ 上传头像"}
+            </View>
+          </View>
+          <View className="workerJoin__field">
+            <Text className="workerJoin__label">个人简介（公开，选填，限 100 字）</Text>
+            <Input
+              className="workerJoin__input"
+              maxlength={100}
+              placeholder="介绍擅长的地图、玩法或风格"
+              value={draft.bio}
+              onInput={(e) => {
+                const bio = e.detail.value;
+                setDraft((old) => ({ ...old, bio }));
+              }}
+            />
+          </View>
+          <Text style={{ fontSize: "12px", color: "#b7aec9" }}>
+            请勿在公开资料中填写联系方式。审核通过后如需修改，请联系客服。
+          </Text>
+          <View className="workerJoin__field">
             <Text className="workerJoin__label">身份证照片</Text>
             <View className="workerJoin__idCardRow">
               <View
@@ -248,11 +409,7 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
               >
                 {draft.idCardFrontUrl ? (
                   <>
-                    <Image
-                      className="workerJoin__idCardPreview"
-                      src={preview.front}
-                      mode="aspectFill"
-                    />
+                    <CardPhoto side="front" localPath={preview.front} />
                     <View className="workerJoin__idCardBoxMask">
                       <Text className="workerJoin__idCardBoxMaskText">
                         {uploadingFront ? "识别中…" : "重新上传"}
@@ -275,11 +432,7 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
               >
                 {draft.idCardBackUrl ? (
                   <>
-                    <Image
-                      className="workerJoin__idCardPreview"
-                      src={preview.back}
-                      mode="aspectFill"
-                    />
+                    <CardPhoto side="back" localPath={preview.back} />
                     <View className="workerJoin__idCardBoxMask">
                       <Text className="workerJoin__idCardBoxMaskText">
                         {uploadingBack ? "识别中…" : "重新上传"}
@@ -375,7 +528,13 @@ const WorkerJoinPage = ({ embedded = false, onBack, onSubmitted }: WorkerJoinPag
           </View>
 
           <View className="workerJoin__field">
-            <Text className="workerJoin__label">考核类型</Text>
+            <Text className="workerJoin__label">考核项目 · 客服审核定档</Text>
+            <Text
+              style={{ display: "block", fontSize: "13px", color: "#c8c2da", lineHeight: "1.65" }}
+            >
+              普通档平台抽成 20%，顶级档 15%。每笔结单收益优先抵扣押金，累计补足 300
+              元后剩余可提现。
+            </Text>
             <Picker
               mode="selector"
               range={pickerRange.length > 0 ? pickerRange : ["暂无选项"]}

@@ -1,22 +1,33 @@
+import {
+  CatalogScope,
+  useCatalogScope,
+  platformLabel,
+  matchesScope
+} from "../../components/catalog-scope";
+import { ListSkeleton, useBatch } from "../../components/ListFeedback";
 import { View, Text, ScrollView, Input, Image } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./index.scss";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
-import { getRole } from "../../utils/role";
+import IncomePage from "../income/index";
 import {
   fetchMiniProductCategories,
   fetchMiniProducts,
   peekMiniProductCategories,
-  peekMiniProducts
+  peekMiniProducts,
+  productCoverUrl
 } from "../../services/products";
-import { consumeCategoryTabIntent } from "../../utils/tab-nav";
+import { miniImageSrc } from "../../services/mini-me";
+import { consumeCategoryTabIntent, navigateToPage } from "../../utils/tab-nav";
 import { useTabBarSync } from "../../hooks/useTabBarSync";
 
 type ServiceCategory = { key: string; label: string; subtitle: string };
 type ServiceCard = {
   id: string;
   categoryKey: string;
+  gameName: string;
+  gamePlatform: string;
   title: string;
   desc: string;
   priceText: string;
@@ -41,6 +52,8 @@ const toServiceCards = (
   items: Array<{
     id: string;
     categoryId: string;
+    gameName: string;
+    gamePlatform: string;
     name: string;
     descriptionLines?: string[];
     price: number;
@@ -54,10 +67,12 @@ const toServiceCards = (
   items.map((item) => ({
     id: item.id,
     categoryKey: item.categoryId,
+    gamePlatform: item.gamePlatform,
+    gameName: item.gameName,
     title: item.name,
     desc: item.descriptionLines?.[0] ?? "",
     priceText: `¥${item.price.toFixed(2)}`,
-    image: item.heroImages?.[0] || item.imageUrl,
+    image: miniImageSrc(productCoverUrl(item)),
     sales: item.sales,
     price: item.price,
     old: item.originPrice && item.originPrice > item.price ? "¥" + item.originPrice.toFixed(2) : "",
@@ -66,115 +81,92 @@ const toServiceCards = (
   }));
 
 const CategoryPage = () => {
-  useTabBarSync();
-  const role = getRole();
+  const role = useTabBarSync();
   const [sort, sortBy] = useState(
     Taro.getCurrentInstance().router?.params.sort === "sales" ? "销量" : "综合"
   );
-  const seededCategories = (() => {
-    const cached = peekMiniProductCategories();
-    return cached ? toServiceCategories(cached) : [];
-  })();
-  const categoriesRef = useRef<ServiceCategory[]>(seededCategories);
-  const pendingCategoryRef = useRef("");
-  const [categories, setCategories] = useState<ServiceCategory[]>(seededCategories);
+  const [catalog, setCatalog] = useState(() => peekMiniProductCategories() ?? []);
+  const snapshot = useRef(peekMiniProducts());
   const [services, setServices] = useState<ServiceCard[]>(() => {
     const cached = peekMiniProducts();
     return cached ? toServiceCards(cached) : [];
   });
-  const [activeCategoryKey, setActiveCategoryKey] = useState<string>("");
-  const [keyword, setKeyword] = useState("");
-  const [listReady, setListReady] = useState(() => peekMiniProducts() != null);
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        const cats = await fetchMiniProductCategories();
-        const nextCats = toServiceCategories(cats);
-        setCategories(nextCats);
-        categoriesRef.current = nextCats;
-        const routeParams = Taro.getCurrentInstance().router?.params ?? {};
-        const routeCat = String(pendingCategoryRef.current || routeParams.categoryId || "").trim();
-        const routeKw = String(routeParams.keyword ?? "").trim();
-        let nextActive = nextCats[0]?.key ?? "";
-        if (routeCat && nextCats.some((c) => c.key === routeCat)) {
-          nextActive = routeCat;
-        }
-        if (nextActive) {
-          setActiveCategoryKey(nextActive);
-        }
-        if (routeKw) {
-          setKeyword(routeKw);
-        }
-      } catch (error) {
-        void Taro.showToast({
-          title: error instanceof Error ? error.message : "加载分类失败",
-          icon: "none"
-        });
-      }
-    })();
-  }, []);
+  const initial = Taro.getCurrentInstance().router?.params;
+  const { scope, games, categories: scoped, choose } = useCatalogScope(catalog, initial);
+  const categories = useMemo(() => toServiceCategories(scoped), [scoped]);
+  const [activeCategoryKey, setActiveCategoryKey] = useState(() =>
+    String(initial?.categoryId ?? "")
+  );
+  const [keyword, setKeyword] = useState(() => String(initial?.keyword ?? ""));
+  const [revision, refresh] = useState(0);
+  const [status, setStatus] = useState(peekMiniProducts() ? "ready" : "loading");
+  const [search, setSearch] = useState<{ term: string; items: ServiceCard[] } | null>(null);
+  const term = keyword.trim();
 
   useDidShow(() => {
+    void Taro.setNavigationBarTitle({ title: role === "worker" ? "收益" : "服务分类" });
+    if (role !== "user") return;
     const intent = consumeCategoryTabIntent();
-    const routeParams = Taro.getCurrentInstance().router?.params ?? {};
     if (intent) {
-      setKeyword(String(intent.keyword ?? "").trim());
-      const nextCat = String(intent.categoryId ?? "").trim();
-      pendingCategoryRef.current = nextCat;
-      const list = categoriesRef.current;
-      if (!nextCat) {
-        setActiveCategoryKey(list[0]?.key ?? "");
-      } else if (list.some((c) => c.key === nextCat)) {
-        setActiveCategoryKey(nextCat);
-      }
+      choose({ gamePlatform: intent.gamePlatform, gameName: intent.gameName });
+      setKeyword(intent.keyword?.trim() ?? "");
+      setActiveCategoryKey(intent.categoryId?.trim() ?? "");
       sortBy(intent.sort === "sales" ? "销量" : "综合");
-      return;
     }
-    if (routeParams.keyword !== undefined) {
-      setKeyword(String(routeParams.keyword ?? "").trim());
-    }
-    const routeCat = String(routeParams.categoryId ?? "").trim();
-    if (routeCat) {
-      pendingCategoryRef.current = routeCat;
-      const list = categoriesRef.current;
-      if (list.some((c) => c.key === routeCat)) {
-        setActiveCategoryKey(routeCat);
-      }
-    }
-    if (routeParams.sort === "sales") {
-      sortBy("销量");
-    }
+    if (!peekMiniProducts() || snapshot.current !== peekMiniProducts()) refresh((n) => n + 1);
   });
 
   useEffect(() => {
-    categoriesRef.current = categories;
-  }, [categories]);
-
-  useEffect(() => {
+    void Taro.setNavigationBarTitle({ title: role === "worker" ? "收益" : "服务分类" });
+    if (role !== "user") return;
     let current = true;
-    void (async () => {
-      try {
-        const items = await fetchMiniProducts({
-          keyword,
-          categoryId: activeCategoryKey || undefined
-        });
+    void fetchMiniProductCategories()
+      .then((items) => {
         if (!current) return;
-        setServices(toServiceCards(items));
-        setListReady(true);
-      } catch (error) {
+        const next = toServiceCategories(items);
+        setCatalog(items);
+        setActiveCategoryKey((key) => (next.some((c) => c.key === key) ? key : ""));
+      })
+      .catch(() => {
+        if (current) void Taro.showToast({ title: "分类加载失败", icon: "none" });
+      });
+    if (!peekMiniProducts()) setStatus("loading");
+    void fetchMiniProducts()
+      .then((items) => {
         if (!current) return;
-        setListReady(true);
-        void Taro.showToast({
-          title: error instanceof Error ? error.message : "加载商品失败",
-          icon: "none"
-        });
-      }
-    })();
+        if (snapshot.current !== items) {
+          snapshot.current = items;
+          setServices(toServiceCards(items));
+        }
+        setStatus("ready");
+      })
+      .catch(() => {
+        if (current) setStatus("error");
+      });
     return () => {
       current = false;
     };
-  }, [activeCategoryKey, keyword]);
+  }, [role, revision]);
+
+  // 先展示本地匹配，再等待后端确认。快速输入时只请求最终关键词。
+  useEffect(() => {
+    setSearch(null);
+    if (!term || role !== "user") return;
+    let current = true;
+    const timer = setTimeout(() => {
+      void fetchMiniProducts({ keyword: term })
+        .then((items) => {
+          if (current) setSearch({ term, items: toServiceCards(items) });
+        })
+        .catch(() => {
+          if (current) void Taro.showToast({ title: "搜索失败，已显示本地匹配", icon: "none" });
+        });
+    }, 260);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [term, role, revision]);
 
   const activeCategory = useMemo(
     () => categories.find((c) => c.key === activeCategoryKey) ?? categories[0],
@@ -183,21 +175,40 @@ const CategoryPage = () => {
 
   const visibleServices = useMemo(
     () =>
-      [...services].sort((x, y) =>
-        sort === "销量"
-          ? y.sales - x.sales
-          : sort === "价格↑"
-            ? x.price - y.price
-            : sort === "价格↓"
-              ? y.price - x.price
-              : 0
-      ),
-    [services, sort]
+      (search?.term === term ? search.items : services)
+        .filter(
+          (s) =>
+            matchesScope(s, scope) &&
+            (!activeCategoryKey || s.categoryKey === activeCategoryKey) &&
+            (!term ||
+              search?.term === term ||
+              s.title.toLowerCase().includes(term.toLowerCase()) ||
+              s.id.toLowerCase().includes(term.toLowerCase()))
+        )
+        .sort((x, y) =>
+          sort === "销量"
+            ? y.sales - x.sales
+            : sort === "价格↑"
+              ? x.price - y.price
+              : sort === "价格↓"
+                ? y.price - x.price
+                : 0
+        ),
+    [services, sort, activeCategoryKey, term, search, scope]
+  );
+  const batch = useBatch(
+    JSON.stringify([activeCategoryKey, term, sort, scope]),
+    visibleServices.length,
+    false
   );
 
   const handleBuy = (service: ServiceCard) => {
-    void Taro.navigateTo({ url: `/pages/goods-detail/index?id=${encodeURIComponent(service.id)}` });
+    void navigateToPage(`/pages/goods-detail/index?id=${encodeURIComponent(service.id)}`);
   };
+
+  if (role === "worker") {
+    return <IncomePage hideBar />;
+  }
 
   return (
     <View className="categoryPage">
@@ -216,9 +227,19 @@ const CategoryPage = () => {
         </View>
       </View>
 
+      <View className="categoryPage__scope">
+        <CatalogScope
+          scope={scope}
+          games={games}
+          onChange={(v) => {
+            choose(v);
+            setActiveCategoryKey("");
+          }}
+        />
+      </View>
       <View className="categoryPage__body">
         <View className="categoryPage__side">
-          <View className="categoryPage__sideScroll">
+          <ScrollView scrollY className="categoryPage__sideScroll">
             {categories.map((c) => {
               const isActive = c.key === activeCategoryKey;
               return (
@@ -232,10 +253,17 @@ const CategoryPage = () => {
                 </View>
               );
             })}
-          </View>
+          </ScrollView>
         </View>
 
-        <ScrollView className="categoryPage__content" scrollY enhanced showScrollbar={false}>
+        <ScrollView
+          onScrollToLower={batch.next}
+          lowerThreshold={180}
+          className="categoryPage__content"
+          scrollY
+          enhanced
+          showScrollbar={false}
+        >
           <View className="categoryPage__contentHeader">
             <Text className="categoryPage__contentTitle">{activeCategory?.subtitle ?? "服务"}</Text>
             <View className="flow-links">
@@ -248,7 +276,7 @@ const CategoryPage = () => {
           </View>
 
           <View className="categoryPage__grid">
-            {visibleServices.map((service) => (
+            {visibleServices.slice(0, batch.size).map((service) => (
               <View key={service.id} className="categoryPage__card">
                 <Image
                   className="flow-cover"
@@ -262,6 +290,11 @@ const CategoryPage = () => {
                   <Text className="categoryPage__sold">{service.soldText}</Text>
                 </View>
 
+                <Text className="catalogPath">
+                  {[platformLabel(service.gamePlatform), service.gameName]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Text>
                 <Text className="categoryPage__cardTitle">{service.title}</Text>
                 <Text className="categoryPage__cardDesc">{service.desc}</Text>
 
@@ -278,9 +311,23 @@ const CategoryPage = () => {
               </View>
             ))}
 
-            {listReady && visibleServices.length === 0 ? (
+            {batch.footer}
+            {visibleServices.length === 0 && status === "loading" ? (
+              <ListSkeleton grid={false} />
+            ) : visibleServices.length === 0 ? (
               <View className="categoryPage__empty">
-                <Text className="categoryPage__emptyText">暂无匹配服务，换个关键词试试</Text>
+                <Text
+                  className="categoryPage__emptyText"
+                  onClick={() => {
+                    if (status === "error") refresh((n) => n + 1);
+                  }}
+                >
+                  {status === "error"
+                    ? "加载失败，点击重试"
+                    : status === "loading"
+                      ? "加载中…"
+                      : "暂无匹配服务，换个关键词试试"}
+                </Text>
               </View>
             ) : null}
           </View>

@@ -1,14 +1,41 @@
+import { LoginModal } from "../../components/login-modal/LoginModal";
+import { officialConfig, inWechat } from "../../services/official";
+import { browse, go, type Review } from "../../services/club";
+import { catalogPath } from "../../utils/catalog-label";
 import { View, Text, ScrollView, Swiper, SwiperItem, Image } from "@tarojs/components";
 import Taro from "@tarojs/taro";
 import { useEffect, useMemo, useState } from "react";
 import "./index.scss";
-import { fetchMiniProductDetail } from "../../services/products";
+import { fetchMiniProductDetail, productHeroImages } from "../../services/products";
+import { navigateToPage } from "../../utils/tab-nav";
+import { miniImageSrc } from "../../services/mini-me";
 import { getToken } from "../../utils/session";
-import { isFavoriteProductId, toggleFavoriteProductId } from "../../utils/product-favorites";
+import { club, favorite, warn, type Product } from "../../services/club";
 
 const GoodsDetailPage = () => {
+  const [login, setLogin] = useState(false);
+  const [canPay, enablePay] = useState(process.env.TARO_ENV !== "h5");
+  useEffect(() => {
+    if (inWechat())
+      void officialConfig()
+        .then((c) => enablePay(!!c.pay))
+        .catch(() => enablePay(false));
+  }, []);
   const router = useMemo(() => Taro.getCurrentInstance().router, []);
   const productId = String(router?.params?.id ?? "");
+  const [info, show] = useState<{
+      reviews: Review[];
+      total: number;
+      good: number;
+      free: number;
+      workers: { id: string; name: string }[];
+    }>(),
+    [expanded, expand] = useState(false);
+  useEffect(() => {
+    void browse<NonNullable<typeof info>>("product?id=" + encodeURIComponent(productId))
+      .then(show)
+      .catch(() => undefined);
+  }, [productId]);
   const [currentSwiperIndex, setCurrentSwiperIndex] = useState(0);
   const [isFavorite, setIsFavorite] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -22,6 +49,7 @@ const GoodsDetailPage = () => {
     title: string;
     titleAccent: string;
     badges: string[];
+    serviceSpecs?: Record<string, string>;
     descriptionLines: string[];
     notices: Array<{ id: string; level: "warn" | "error" | "info"; text: string }>;
   } | null>(null);
@@ -30,7 +58,10 @@ const GoodsDetailPage = () => {
     if (!productId) {
       return;
     }
-    setIsFavorite(isFavoriteProductId(productId));
+    if (getToken())
+      void club<Product[]>("products?id=" + encodeURIComponent(productId))
+        .then((rows) => setIsFavorite(rows.length > 0))
+        .catch(warn);
   }, [productId]);
 
   useEffect(() => {
@@ -39,15 +70,16 @@ const GoodsDetailPage = () => {
         setLoading(true);
         const product = await fetchMiniProductDetail(productId);
         setDetail({
-          rules: product.rules,
+          rules: product.rules ?? "",
           soldOut: product.soldOut,
-          heroImages: product.heroImages,
+          heroImages: productHeroImages(product).map((url) => miniImageSrc(url)),
           priceText: `¥${product.price.toFixed(2)}`,
           originPriceText: product.originPrice ? `¥${product.originPrice.toFixed(2)}` : "",
           stockText: product.stockText || "",
           title: product.name,
           titleAccent: product.titleAccent || "",
-          badges: product.badges ?? [],
+          badges: [catalogPath(product), ...(product.badges ?? [])].filter(Boolean),
+          serviceSpecs: product.serviceSpecs,
           descriptionLines: product.descriptionLines ?? [],
           notices: product.notices ?? []
         });
@@ -66,21 +98,27 @@ const GoodsDetailPage = () => {
     if (!productId) {
       return;
     }
-    const nextFavorite = toggleFavoriteProductId(productId);
-    setIsFavorite(nextFavorite);
-    void Taro.showToast({
-      title: nextFavorite ? "已收藏" : "已取消收藏",
-      icon: "none"
-    });
+    if (!getToken()) return warn(Error("请先登录"));
+    void favorite("product", productId, !isFavorite)
+      .then((nextFavorite) => {
+        setIsFavorite(nextFavorite);
+        void Taro.showToast({
+          title: nextFavorite ? "已收藏" : "已取消收藏",
+          icon: "none"
+        });
+      })
+      .catch(warn);
   };
 
   const handleContactService = () => {
-    void Taro.navigateTo({
-      url: `/pages/customer-service/index?from=goods-detail&id=${encodeURIComponent(productId)}`
-    });
+    void navigateToPage(
+      `/pages/customer-service/index?from=goods-detail&id=${encodeURIComponent(productId)}`
+    );
   };
 
   const handlePlaceOrder = async () => {
+    if (process.env.TARO_ENV === "h5" && !getToken()) return setLogin(true);
+    if (!canPay) return warn(Error("服务号收款暂未开放"));
     if (!getToken()) {
       void Taro.showToast({ title: "请先登录", icon: "none" });
       return;
@@ -90,19 +128,33 @@ const GoodsDetailPage = () => {
       return;
     }
     if (!detail?.soldOut)
-      void Taro.navigateTo({ url: "/pages/checkout/index?id=" + encodeURIComponent(productId) });
+      void navigateToPage("/pages/checkout/index?id=" + encodeURIComponent(productId));
   };
 
   if (loading || !detail) {
     return (
       <View className="goodsDetail">
-        <View className="goodsDetail__footer" />
+        {loading ? (
+          <View className="flow-skeleton" />
+        ) : (
+          <View
+            className="flow-action"
+            onClick={() =>
+              void Taro.redirectTo({
+                url: "/pages/goods-detail/index?id=" + encodeURIComponent(productId)
+              })
+            }
+          >
+            商品加载失败，重试
+          </View>
+        )}
       </View>
     );
   }
 
   return (
     <View className="goodsDetail">
+      <LoginModal visible={login} onClose={() => setLogin(false)} />
       <ScrollView className="goodsDetail__scroll" scrollY enhanced showScrollbar={false}>
         <View className="goodsDetail__hero">
           <View className="goodsDetail__collect">
@@ -114,20 +166,22 @@ const GoodsDetailPage = () => {
               <Text className="goodsDetail__iconBtnText">{isFavorite ? "★" : "☆"}</Text>
             </View>
           </View>
-          <Swiper
-            className="goodsDetail__heroSwiper"
-            circular
-            autoplay
-            interval={4500}
-            current={currentSwiperIndex}
-            onChange={(event) => setCurrentSwiperIndex(event.detail.current)}
-          >
-            {detail.heroImages.map((imageUrl) => (
-              <SwiperItem key={imageUrl}>
-                <Image className="goodsDetail__heroImage" src={imageUrl} mode="aspectFill" />
-              </SwiperItem>
-            ))}
-          </Swiper>
+          {detail.heroImages.length > 0 && (
+            <Swiper
+              className="goodsDetail__heroSwiper"
+              circular={detail.heroImages.length > 1}
+              autoplay={detail.heroImages.length > 1}
+              interval={4500}
+              current={currentSwiperIndex}
+              onChange={(event) => setCurrentSwiperIndex(event.detail.current)}
+            >
+              {detail.heroImages.map((imageUrl) => (
+                <SwiperItem key={imageUrl}>
+                  <Image className="goodsDetail__heroImage" src={imageUrl} mode="aspectFill" />
+                </SwiperItem>
+              ))}
+            </Swiper>
+          )}
 
           <View className="goodsDetail__heroMask" />
           <View className="goodsDetail__heroPrice">
@@ -185,6 +239,60 @@ const GoodsDetailPage = () => {
             </View>
           </View>
 
+          {info && (
+            <View className="flow-card">
+              <View className="flow-title">
+                {info.free ? "空闲打手 " + info.free + " 人" : "暂无空闲打手，需等待安排"}
+              </View>
+              <View className="flow-copy">付款后确认接单 · 服务异常可联系平台 · 交付后验收</View>
+              {info.workers.map((w) => (
+                <View
+                  className="flow-links"
+                  key={w.id}
+                  onClick={() => go("/pages/workers/index?id=" + encodeURIComponent(w.id))}
+                >
+                  {w.name}
+                  <Text>查看主页 ›</Text>
+                </View>
+              ))}
+              <View className="flow-title">
+                真实评价 · {info.total}
+                {info.total > 0
+                  ? " 好评率 " + Math.round((info.good / info.total) * 100) + "%（4星及以上）"
+                  : ""}
+              </View>
+              {info.reviews.slice(0, expanded ? 50 : 2).map((r, i) => (
+                <View className="flow-copy" key={i}>
+                  {"★".repeat(r.rating)} {r.review}
+                </View>
+              ))}
+              {info.reviews.length > 2 && (
+                <Text onClick={() => expand(!expanded)}>
+                  {expanded ? "收起" : "展开最近 " + info.reviews.length + " 条"}
+                </Text>
+              )}
+            </View>
+          )}
+          {Object.keys(detail.serviceSpecs ?? {}).length > 0 && (
+            <View className="goodsDetail__card">
+              <Text className="goodsDetail__sectionTitle">服务规格与保障</Text>
+              {Object.entries(detail.serviceSpecs ?? {}).map(([key, value]) => (
+                <View
+                  key={key}
+                  style={{
+                    display: "flex",
+                    gap: "14px",
+                    marginTop: "12px",
+                    fontSize: "14px",
+                    lineHeight: 1.6
+                  }}
+                >
+                  <Text style={{ color: "#cbb8f8", width: "92px", flexShrink: 0 }}>{key}</Text>
+                  <Text style={{ flex: 1, wordBreak: "break-all" }}>{value}</Text>
+                </View>
+              ))}
+            </View>
+          )}
           <View className="goodsDetail__card goodsDetail__noticeCard">
             <View className="goodsDetail__sectionHeader">
               <Text className="goodsDetail__sectionTitle">下单须知</Text>
@@ -213,9 +321,9 @@ const GoodsDetailPage = () => {
           >
             <Text className="goodsDetail__smallBtnText">🎧</Text>
           </View>
-          <View className="goodsDetail__orderBtn" onClick={handlePlaceOrder} aria-label="立即下单">
+          <View className="goodsDetail__orderBtn" onClick={handlePlaceOrder} aria-label="下单">
             <Text className="goodsDetail__orderBtnText">
-              {detail.soldOut ? "已售罄" : "立即下单"}
+              {detail.soldOut ? "已售罄" : !canPay ? "暂未开放收款" : "立即下单"}
             </Text>
             <Text className="goodsDetail__orderBtnArrow">›</Text>
           </View>

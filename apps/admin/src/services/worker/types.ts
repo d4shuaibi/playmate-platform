@@ -6,6 +6,9 @@ export type WorkerJoinApplication = {
   id: string;
   refNo: string;
   userId: string;
+  workerNickname?: string;
+  workerAvatar?: string;
+  bio?: string;
   realName: string;
   age: number;
   phone: string;
@@ -21,11 +24,21 @@ export type WorkerJoinApplication = {
 };
 
 export type Worker = {
+  grade: string;
   id: string;
   userId: string;
+  workerNickname?: string;
+  workerAvatar?: string;
+  bio?: string;
   realName: string;
   phone: string;
   idNo?: string;
+  workerCode?: string;
+  maps?: string;
+  skills?: string;
+  voice?: string;
+  experience?: string;
+  album?: string[];
   address?: string;
   idCardFrontUrl?: string;
   idCardBackUrl?: string;

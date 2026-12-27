@@ -2,7 +2,7 @@
   position: fixed;
   top: 0;
   right: 0;
-  bottom: calc(48px + env(safe-area-inset-bottom));
+  bottom: var(--tab-bar-height);
   left: 0;
   background: #121416;
   color: #e2e2e5;
@@ -21,7 +21,6 @@
   align-items: center;
   justify-content: space-between;
   background: rgba(18, 20, 22, 0.72);
-  backdrop-filter: blur(18px);
   z-index: 50;
 }
 
@@ -84,8 +83,15 @@
   font-size: 16px;
 }
 
+.categoryPage__scope {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 56px);
+  left: 16px;
+  right: 16px;
+  z-index: 2;
+}
 .categoryPage__body {
-  padding-top: calc(env(safe-area-inset-top) + 56px);
+  padding-top: calc(env(safe-area-inset-top) + 106px);
   display: flex;
   height: 100%;
   box-sizing: border-box;
@@ -300,4 +306,3 @@
   text-align: center;
   display: block;
 }
-

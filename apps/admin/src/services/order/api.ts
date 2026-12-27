@@ -72,10 +72,10 @@ export const requestOrderDetail = async (accessToken: string, orderId: string) =
   return unwrapEnvelope<Order>(response);
 };
 
-const postRefundDecision = async (
+export const postRefundDecision = async (
   accessToken: string,
   orderId: string,
-  decision: "approve" | "reject"
+  decision: "approve" | "reject" | "query" | "retry"
 ) => {
   const token = ensureAccessToken(accessToken);
   const response = await fetch(
@@ -164,9 +164,24 @@ export async function resolveComplaint(token: string, id: string, result: string
 }
 
 export type DispatchWorker = {
+  grade: string;
+  services: { productId: string; gameName: string; gamePlatform: string }[];
   userId: string;
+  workerNickname?: string;
+  workerCode?: string;
   realName: string;
   presenceMode: string;
+  shift?: {
+    free?: string;
+    leave?: boolean;
+    noBooking?: boolean;
+    finish?: boolean;
+    days?: number[];
+    start?: number;
+    end?: number;
+    products?: string[];
+  };
+  slots?: { start: number; end: number | null }[];
   active: number;
 };
 export async function requestDispatchWorkers(token: string) {
@@ -175,4 +190,48 @@ export async function requestDispatchWorkers(token: string) {
       headers: buildAuthHeader(ensureAccessToken(token))
     })
   );
+}
+
+export async function orderEvidence(token: string, id: string, index: number) {
+  return unwrapEnvelope<string>(
+    await fetch(buildUrl("/orders/" + encodeURIComponent(id) + "/evidence/" + index), {
+      headers: buildAuthHeader(ensureAccessToken(token))
+    })
+  );
+}
+export async function settleDispute(token: string, id: string, result: string) {
+  return unwrapEnvelope<Order>(
+    await fetch(buildUrl("/orders/" + encodeURIComponent(id) + "/dispute-result"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...buildAuthHeader(ensureAccessToken(token)) },
+      body: JSON.stringify({ result })
+    })
+  );
+}
+
+export async function clubRequest<T>(path: string, body?: object) {
+  return unwrapEnvelope<T>(
+    await fetch(buildUrl("/club/" + path), {
+      method: body ? "POST" : "GET",
+      headers: { "Content-Type": "application/json", ...buildAuthHeader(ensureAccessToken()) },
+      body: body ? JSON.stringify(body) : undefined
+    })
+  );
+}
+
+export async function deskStream(signal: AbortSignal, push: (s: string) => void) {
+  const res = await fetch(buildUrl("/club/desk-stream"), {
+    signal,
+    headers: buildAuthHeader(ensureAccessToken())
+  });
+  if (!res.ok || !res.body) return;
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  while (!signal.aborted) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    const lines = (buffer + value).split("\n");
+    buffer = lines.pop() || "";
+    for (const l of lines) if (l.startsWith("data:")) push(l.slice(5).trim());
+  }
 }

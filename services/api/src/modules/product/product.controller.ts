@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards
+} from "@nestjs/common";
 import { type Request } from "express";
 import { AdminAuthGuard } from "../auth/admin-auth.guard";
 import { AdminPermissionGuard } from "../auth/admin-permission.guard";
@@ -20,6 +31,8 @@ export class ProductController {
   @RequireAdminPermissions("product.read")
   async list(
     @Query("name") name?: string,
+    @Query("gamePlatform") gamePlatform?: string,
+    @Query("gameName") gameName?: string,
     @Query("categoryId") categoryId?: string,
     @Query("status") status?: ProductStatus,
     @Query("page") page?: string,
@@ -27,6 +40,8 @@ export class ProductController {
   ) {
     return this.productService.listProducts({
       name: name ?? "",
+      gamePlatform,
+      gameName,
       categoryId: categoryId ?? "",
       status,
       page: page ? Number(page) : undefined,
@@ -54,6 +69,7 @@ export class ProductController {
       soldOut?: boolean;
       stockText?: string;
       badges?: string[];
+      serviceSpecs?: Record<string, string>;
       descriptionLines?: string[];
       notices?: Array<{ id?: string; level?: "warn" | "error" | "info"; text?: string }>;
     },
@@ -71,6 +87,7 @@ export class ProductController {
       soldOut: body?.soldOut,
       stockText: body?.stockText ?? "",
       badges: body?.badges ?? [],
+      serviceSpecs: body?.serviceSpecs,
       descriptionLines: body?.descriptionLines ?? [],
       notices: (body?.notices ?? []).map((item) => ({
         id: item?.id ?? "",
@@ -111,6 +128,7 @@ export class ProductController {
       soldOut?: boolean;
       stockText?: string;
       badges?: string[];
+      serviceSpecs?: Record<string, string>;
       descriptionLines?: string[];
       notices?: Array<{ id?: string; level?: "warn" | "error" | "info"; text?: string }>;
     }
@@ -127,6 +145,7 @@ export class ProductController {
       soldOut: body?.soldOut,
       stockText: body?.stockText ?? "",
       badges: body?.badges ?? [],
+      serviceSpecs: body?.serviceSpecs,
       descriptionLines: body?.descriptionLines ?? [],
       notices: (body?.notices ?? []).map((item) => ({
         id: item?.id ?? "",
@@ -152,5 +171,10 @@ export class ProductController {
   @RequireAdminPermissions("product.write")
   async enable(@Param("id") id: string) {
     return this.productService.enableProduct(id);
+  }
+  @Delete(":id")
+  @RequireAdminPermissions("product.write")
+  async remove(@Param("id") id: string) {
+    return this.productService.deleteProduct(id);
   }
 }

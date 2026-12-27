@@ -16,6 +16,9 @@ export type WorkerJoinApplication = {
   id: string;
   refNo: string;
   userId: string;
+  workerNickname?: string;
+  workerAvatar?: string;
+  bio?: string;
   realName: string;
   age: number;
   phone: string;
@@ -32,12 +35,22 @@ export type WorkerJoinApplication = {
 };
 
 export type Worker = {
+  grade: string;
   id: string;
   userId: string;
+  workerNickname?: string;
+  workerAvatar?: string;
+  bio?: string;
   realName: string;
   phone: string;
   /** 身份证号 / 现居住地址 / 身份证正反面照片（管理端可修改，留底用） */
   idNo?: string;
+  workerCode?: string;
+  maps?: string;
+  skills?: string;
+  voice?: string;
+  experience?: string;
+  album?: string[];
   address?: string;
   idCardFrontUrl?: string;
   idCardBackUrl?: string;

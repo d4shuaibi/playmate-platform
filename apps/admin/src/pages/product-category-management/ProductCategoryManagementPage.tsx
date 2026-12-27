@@ -1,10 +1,22 @@
 import { PlusOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Button, Card, Form, Input, Select, Table, Tag, Typography, message } from "antd";
+import {
+  Button,
+  Popconfirm,
+  Card,
+  Form,
+  Input,
+  Select,
+  Table,
+  Tag,
+  Typography,
+  message
+} from "antd";
 import { type ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAdminAuthSession } from "../../services/auth/session";
 import {
+  requestDeleteProductCategory,
   requestDisableProductCategory,
   requestEnableProductCategory,
   requestProductCategories
@@ -71,7 +83,7 @@ export const ProductCategoryManagementPage = () => {
   };
 
   const handleView = (row: ProductCategory) => {
-    message.info(`查看：${row.name}`);
+    message.info([row.gamePlatform === "pc" ? "端游" : "手游", row.gameName, row.name].join(" / "));
   };
 
   const handleEdit = (row: ProductCategory) => {
@@ -80,6 +92,21 @@ export const ProductCategoryManagementPage = () => {
     });
   };
 
+  const [deleting, setDeleting] = useState<string>();
+  const handleDelete = async (row: ProductCategory) => {
+    if (deleting) return;
+    setDeleting(row.id);
+
+    try {
+      await requestDeleteProductCategory(accessToken, row.id);
+      message.success("商品大类已删除");
+      loadCategories(currentQuery);
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : "删除失败");
+    } finally {
+      setDeleting(undefined);
+    }
+  };
   const handleToggleDisabled = (row: ProductCategory) => {
     if (!accessToken) return;
     void (async () => {
@@ -100,7 +127,26 @@ export const ProductCategoryManagementPage = () => {
 
   const columns: ColumnsType<ProductCategory> = [
     {
-      title: "商品大类名称",
+      title: "平台",
+      render: (_, row) => (
+        <Tag color={row.gamePlatform === "pc" ? "geekblue" : "green"}>
+          {row.gamePlatform === "pc" ? "端游" : "手游"}
+        </Tag>
+      ),
+      filters: [
+        { text: "端游", value: "pc" },
+        { text: "手游", value: "mobile" }
+      ],
+      onFilter: (v, r) => v === r.gamePlatform
+    },
+    {
+      title: "游戏",
+      dataIndex: "gameName",
+      filters: [...new Set(rows.map((r) => r.gameName))].map((value) => ({ text: value, value })),
+      onFilter: (v, r) => r.gameName === v
+    },
+    {
+      title: "业务分类",
       dataIndex: "name",
       key: "name",
       render: (_, row) => (
@@ -148,6 +194,26 @@ export const ProductCategoryManagementPage = () => {
           >
             {row.disabled ? "启用" : "禁用"}
           </Button>
+          {session?.profile.permissions.includes("product.write") && (
+            <Popconfirm
+              title={"确认删除「" + row.name + "」？"}
+              description="仅可删除空大类，删除后无法恢复。"
+              okText="确认删除"
+              cancelText="取消"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => void handleDelete(row)}
+            >
+              <Button
+                danger
+                loading={deleting === row.id}
+                disabled={!!deleting}
+                type="text"
+                size="small"
+              >
+                删除
+              </Button>
+            </Popconfirm>
+          )}
         </div>
       )
     }
@@ -176,7 +242,7 @@ export const ProductCategoryManagementPage = () => {
               allowClear
               value={keyword}
               onChange={(event) => setKeyword(event.target.value)}
-              placeholder="请输入商品大类名称或 ID"
+              placeholder="搜索游戏、业务分类或 ID"
             />
           </Form.Item>
           <Form.Item className="mb-0 w-[220px]" label="状态">

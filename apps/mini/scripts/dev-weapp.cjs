@@ -5,6 +5,7 @@ const path = require("path");
 const taroJsPath = path.join(process.cwd(), "dist", "taro.js");
 const patchScriptPath = path.join(process.cwd(), "scripts", "patch-taro-jsx.cjs");
 const ensureVendorsPath = path.join(process.cwd(), "scripts", "ensure-vendors.cjs");
+const ensureCustomTabBarPath = path.join(process.cwd(), "scripts", "ensure-custom-tab-bar.cjs");
 
 let patchInFlight = false;
 let patchPending = false;
@@ -24,10 +25,13 @@ const runPatch = () => {
     child.on("exit", () => {
       const vendors = spawn(process.execPath, [ensureVendorsPath], { stdio: "inherit" });
       vendors.on("exit", () => {
-        patchInFlight = false;
-        if (patchPending) {
-          runPatch();
-        }
+        const tabBar = spawn(process.execPath, [ensureCustomTabBarPath], { stdio: "inherit" });
+        tabBar.on("exit", () => {
+          patchInFlight = false;
+          if (patchPending) {
+            runPatch();
+          }
+        });
       });
     });
   } catch (e) {

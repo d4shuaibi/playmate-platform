@@ -28,6 +28,33 @@ export type Order = {
   note: string;
   rules?: string | null;
   workerName: string;
+  allowReplacement?: boolean;
+  needsChoice?: boolean;
+  waitSeconds?: number;
+  proofCount?: number;
+  deliveryNote?: string;
+  startNudge?: string;
+  startAlert?: number;
+  changeRequest?: { state: string; text: string; extra: number } | null;
+  assessment?: { reason: string; responsibility: string; suggest: string; minutes: number } | null;
+  acceptedAt?: string;
+  startRequestedAt?: string;
+  refundReason?: string | null;
+  autoHours?: number;
+  reminderStep?: number;
+  earnings?: {
+    gross: number;
+    fee: number;
+    deposit: number;
+    net: number;
+    rate: number;
+    held: number;
+  };
+  startedAt?: string;
+  submittedAt?: string;
+  disputeReason?: string;
+  disputeResult?: string;
+  paidTime?: string;
   revision: string;
   dispatchLog?: string | null;
   rating?: number | null;
@@ -39,11 +66,16 @@ export type Order = {
   status: OrderStatus;
   packageTag: string;
   serviceTitle: string;
+  gamePlatform?: "pc" | "mobile";
+  gameName?: string;
+  categoryName?: string;
   amount: number;
   quantityText: string;
   coverImage: string;
   createdAt: string;
   payMethod: string;
+  workerFeePct?: number | null;
+  discountFen?: number;
   paidAmount: number;
   progress: OrderProgressStep[];
   deliveries: OrderDeliveryItem[];
@@ -58,6 +90,22 @@ export type Order = {
   paymentAlert?: string | null;
   refundStatus: RefundStatus;
   /** 接单打手用户 ID（JWT sub）；空串表示未分配 */
+  preferredWorkerName?: string;
+  remind?: number;
+  timer?: {
+    duration: number;
+    elapsed: number;
+    pause: number;
+    paused: boolean;
+    request: string | null;
+    reason: string | null;
+    running: boolean;
+    at: number;
+  };
+  complaintConfirmed?: boolean | null;
+  specSnapshot?: unknown;
+  appointment?: string;
+  nudgedAt?: string;
   assignedWorkerId: string;
   /** 打手接单时间展示文案；未接单为空串 */
   assignedAt: string;

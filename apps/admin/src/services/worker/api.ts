@@ -83,7 +83,7 @@ export const requestWorkerApplications = async (
 export const requestAuditWorkerApplication = async (
   accessToken: string,
   applicationId: string,
-  input: { action: "approve" | "reject"; rejectReason?: string }
+  input: { grade?: string; action: "approve" | "reject"; rejectReason?: string }
 ) => {
   const token = ensureAccessToken(accessToken);
   const res = await fetch(
@@ -94,7 +94,7 @@ export const requestAuditWorkerApplication = async (
       body: JSON.stringify(input)
     }
   );
-  return unwrapEnvelope<{ success: true }>(res);
+  return unwrapEnvelope<{ success: true; workerId?: string }>(res);
 };
 
 export const requestWorkers = async (
@@ -138,6 +138,15 @@ export const requestUpdateWorker = async (
   workerId: string,
   input: {
     idNo?: string;
+    workerNickname?: string;
+    workerAvatar?: string;
+    bio?: string;
+
+    maps?: string;
+    skills?: string;
+    voice?: string;
+    experience?: string;
+    album?: string[];
     address?: string;
     idCardFrontUrl?: string;
     idCardBackUrl?: string;
@@ -169,3 +178,30 @@ export const requestEnableWorker = async (accessToken: string, workerId: string)
   });
   return unwrapEnvelope<{ success: true }>(res);
 };
+
+export async function changeGrade(token: string, id: string, grade: string) {
+  const res = await fetch(buildUrl("/workers/" + encodeURIComponent(id) + "/grade"), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+    body: JSON.stringify({ grade })
+  });
+  return unwrapEnvelope<{ success: true }>(res);
+}
+
+export async function workerServices(token: string, id: string) {
+  return unwrapEnvelope<{ label: string; value: string; selected: boolean }[]>(
+    await fetch(buildUrl("/workers/" + encodeURIComponent(id) + "/services"), {
+      headers: { Authorization: "Bearer " + token }
+    })
+  );
+}
+
+export async function saveServices(token: string, id: string, productIds: string[]) {
+  return unwrapEnvelope<{ success: boolean }>(
+    await fetch(buildUrl("/workers/" + encodeURIComponent(id) + "/services"), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ productIds })
+    })
+  );
+}

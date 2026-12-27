@@ -12,6 +12,7 @@ export type MiniMePayload = {
   avatarUrl: string | null;
   userId: string;
   displayId: string;
+  hasWorkerAccount?: boolean;
   walletBalance: number;
   orderCounts: MiniOrderTabCounts;
   unreadOrderCounts?: MiniOrderTabCounts;
@@ -104,21 +105,27 @@ const toCosAccessUrl = (fileId: string): string =>
  * 把对象存储代理地址还原成 cloud:// 文件 ID。
  * 小程序 image 可直接使用 cloud://，正式版不必再走 downloadFile 域名和 302。
  */
-export const avatarDisplaySrc = (avatarUrl: string): string => {
+export const avatarDisplaySrc = (avatarUrl: string): string => miniImageSrc(avatarUrl);
+
+/** 正式版把对象存储代理地址还原成 cloud://，商品图、订单封面和头像共用。 */
+export const miniImageSrc = (imageUrl: string): string => {
+  if (process.env.TARO_ENV === "h5" && imageUrl.startsWith("cloud://"))
+    return toCosAccessUrl(imageUrl);
+  if (!useCloudUpload) return imageUrl;
   const marker = "/api/files/cos/";
-  const index = avatarUrl.indexOf(marker);
-  if (index < 0) return avatarUrl;
-  const token = avatarUrl.slice(index + marker.length).split(/[?#]/)[0];
-  if (!token) return avatarUrl;
+  const index = imageUrl.indexOf(marker);
+  if (index < 0) return imageUrl;
+  const token = imageUrl.slice(index + marker.length).split(/[?#]/)[0];
+  if (!token) return imageUrl;
   try {
     const padded =
       token.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (token.length % 4)) % 4);
     const bytes = new Uint8Array(Taro.base64ToArrayBuffer(padded));
     let fileId = "";
     for (let i = 0; i < bytes.length; i += 1) fileId += String.fromCharCode(bytes[i]);
-    return fileId.startsWith("cloud://") ? fileId : avatarUrl;
+    return fileId.startsWith("cloud://") ? fileId : imageUrl;
   } catch {
-    return avatarUrl;
+    return imageUrl;
   }
 };
 
@@ -153,14 +160,18 @@ const uploadAvatarViaCloud = async (tempFilePath: string): Promise<string> => {
  * 生产环境走云存储；开发环境优先对象存储直传，不可用时回退本地 multipart。
  */
 export const uploadAvatar = async (tempFilePath: string): Promise<string> => {
+  if (process.env.TARO_ENV === "h5" && !getToken()) throw Error("请先登录");
   if (useCloudUpload) return uploadAvatarViaCloud(tempFilePath);
 
-  const ticket = (
-    await request<AvatarUploadTicket>(apiPaths.miniMeAvatarUploadUrl, {
-      method: "POST",
-      body: { filename: "avatar.png" }
-    })
-  ).data;
+  const ticket: AvatarUploadTicket =
+    process.env.TARO_ENV === "h5"
+      ? { mode: "direct" }
+      : (
+          await request<AvatarUploadTicket>(apiPaths.miniMeAvatarUploadUrl, {
+            method: "POST",
+            body: { filename: "avatar.png" }
+          })
+        ).data;
 
   if (ticket.mode === "cos") {
     const res = await Taro.uploadFile({

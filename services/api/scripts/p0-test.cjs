@@ -24,7 +24,9 @@ for (const key of ["approveRefund", "rejectRefund", "cancel"]) assert.throws(() 
 const db = new PrismaClient();
 async function run() {
   const catalog = new ProductService(db),
-    orders = new OrderService(catalog, db, {});
+    orders = new OrderService(catalog, db, {
+      matchesMerchant: (info) => info.appid === "qa-app" && info.mchid === "qa-merchant"
+    });
   const { AdminAuthService } = require("../dist/modules/auth/admin-auth.service");
   const auth = new AdminAuthService(db);
   const account = {
@@ -47,7 +49,9 @@ async function run() {
     return r.data;
   };
   const denied = (r) => assert.notEqual(r.code, 0);
-  await db.user.createMany({ data: [boss, a, b].map((id, i) => ({ id, nickname: "玩家" + i })) });
+  await db.user.createMany({
+    data: [boss, a, b].map((id, i) => ({ id, wechatOpenId: id, nickname: "玩家" + i }))
+  });
   await db.workerAccount.createMany({
     data: [a, b].map((userId) => ({
       userId,
@@ -55,6 +59,10 @@ async function run() {
       phone: userId,
       assessmentType: "fps"
     }))
+  });
+  const publicName = "打手" + id.slice(0, 8);
+  await db.workerPublicProfile.create({
+    data: { workerNickname: publicName, worker: { connect: { userId: b } } }
   });
   await db.productCategory.create({ data: { id, name: id, createdBy: boss } });
   await db.product.create({
@@ -69,6 +77,11 @@ async function run() {
       soldOut: true
     }
   });
+  for (const userId of [a, b])
+    await db.workerAccount.update({
+      where: { userId },
+      data: { services: { create: { productId: id, gameName: "三角洲行动", gamePlatform: "pc" } } }
+    });
   const input = {
     productId: id,
     price: 99,
@@ -94,7 +107,18 @@ async function run() {
   const fresh = async () => ok(await orders.getOrder(oid));
   const assign = async (w) => orders.assignOrderToWorker(oid, w, (await fresh()).revision);
   denied(await assign(a));
-  await orders.markMiniOrderPaidFromNotify(oid);
+  // 走当前支付回调的订单、付款人、币种和金额校验，不连接微信。
+  const payment = {
+    appid: "qa-app",
+    mchid: "qa-merchant",
+    out_trade_no: oid,
+    transaction_id: randomUUID(),
+    trade_state: "SUCCESS",
+    amount: { total: 9900, currency: "CNY" },
+    payer: { openid: boss }
+  };
+  assert.equal(await orders.applyPaymentResult(payment), true);
+  assert.equal(await orders.applyPaymentResult(payment), true);
   const revision = (await fresh()).revision;
   const race = await Promise.allSettled(
     [a, b].map((w) => orders.assignOrderToWorker(oid, w, revision))
@@ -120,16 +144,40 @@ async function run() {
   ok(await assign(b));
   denied(await orders.workerConfirmComplete(a, oid));
   denied(await orders.getWorkerOrder(a, oid));
-  assert.equal(ok(await orders.getMiniOrder(boss, oid)).workerName, "玩家2");
+  assert.equal(ok(await orders.getMiniOrder(boss, oid)).workerName, publicName);
   ok(await orders.requestRefundMini(boss, oid));
   denied(await assign(a));
   denied(await orders.startWorkerOrder(b, oid));
   ok(await orders.rejectRefundAdmin(oid));
   ok(await orders.startWorkerOrder(b, oid));
+  denied(await orders.workerConfirmComplete(b, oid));
+  await orders.begin(b, oid, false);
+  await orders.begin(boss, oid, true);
   const review = { kind: "review", rating: 5, text: "完成" },
     complaint = { kind: "complaint", text: "反馈" };
   denied(await orders.feedback(boss, oid, review));
-  ok(await orders.workerConfirmComplete(b, oid));
+  denied(await orders.workerConfirmComplete(b, oid));
+  denied(await orders.workerConfirmComplete(b, oid, { note: "无图", images: [] }));
+  ok(
+    await orders.workerConfirmComplete(b, oid, {
+      note: "完成",
+      images: [
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lFoAAAAASUVORK5CYII="
+      ]
+    })
+  );
+  denied(await orders.evidence(oid, "0", a));
+  assert.match(ok(await orders.evidence(oid, "0", boss)), /^data:image/);
+  denied(await orders.dispute(a, oid, "冒用"));
+  ok(await orders.dispute(boss, oid, "交付有误"));
+  denied(await orders.confirmCloseOrderMini(boss, oid));
+  assert.equal((await fresh()).status, "pendingDone");
+  assert.ok(
+    ok(await orders.listOrders({ queue: "disputes", keyword: (await fresh()).orderNo })).items
+      .length
+  );
+  ok(await orders.settleDispute(oid, "已补交"));
+  assert.equal((await fresh()).status, "pendingDone");
   ok(await orders.confirmCloseOrderMini(boss, oid));
   denied(await orders.feedback(a, oid, complaint));
   ok(await orders.feedback(boss, oid, review));

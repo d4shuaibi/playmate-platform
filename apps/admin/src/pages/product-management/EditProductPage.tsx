@@ -1,19 +1,10 @@
+import { ServiceSpecs } from "./ServiceSpecs";
+import { CatalogSelect } from "./CatalogSelect";
 import { Switch as SoldSwitch } from "antd";
 import { ArrowLeftOutlined, CameraOutlined } from "@ant-design/icons";
-import {
-  Button,
-  Card,
-  Form,
-  Input,
-  InputNumber,
-  Select,
-  Spin,
-  Typography,
-  Upload,
-  message
-} from "antd";
+import { Button, Card, Form, Input, InputNumber, Spin, Typography, Upload, message } from "antd";
 import type { UploadFile } from "antd/es/upload/interface";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { getAdminAuthSession } from "../../services/auth/session";
 import { getValidAdminAccessToken } from "../../services/auth/token";
@@ -43,6 +34,7 @@ type EditProductFormValues = {
   imageFiles: UploadFile[];
   heroImageFiles: UploadFile[];
   badgesText?: string;
+  serviceSpecs?: Record<string, string>;
   descriptionText?: string;
   noticesText?: string;
 };
@@ -62,12 +54,6 @@ export const EditProductPage = () => {
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [pageLoading, setPageLoading] = useState(true);
   const [submitLoading, setSubmitLoading] = useState(false);
-
-  const categoryOptions = useMemo(() => {
-    return categories
-      .filter((item) => !item.disabled)
-      .map((item) => ({ label: item.name, value: item.id }));
-  }, [categories]);
 
   const handleGoBack = () => {
     void navigate("/product-management");
@@ -109,6 +95,7 @@ export const EditProductPage = () => {
           stockText: product.stockText,
           titleAccent: product.titleAccent,
           badgesText: joinLines(product.badges),
+          serviceSpecs: product.serviceSpecs,
           descriptionText: joinLines(product.descriptionLines),
           noticesText: formatNoticesText(product.notices),
           imageFiles: [
@@ -151,7 +138,7 @@ export const EditProductPage = () => {
 
         const category = categories.find((item) => item.id === values.categoryId);
         if (!category) {
-          message.error("所属大类无效，请重新选择");
+          message.error("商品分类无效，请重新选择");
           return;
         }
 
@@ -176,6 +163,7 @@ export const EditProductPage = () => {
           soldOut: !!values.soldOut,
           stockText: values.stockText?.trim() ?? "",
           badges,
+          serviceSpecs: values.serviceSpecs,
           descriptionLines,
           notices
         });
@@ -222,11 +210,11 @@ export const EditProductPage = () => {
                 </Form.Item>
 
                 <Form.Item
-                  label="所属大类"
+                  label="商品分类"
                   name="categoryId"
-                  rules={[{ required: true, message: "请选择所属大类" }]}
+                  rules={[{ required: true, message: "请选择商品分类" }]}
                 >
-                  <Select placeholder="请选择所属大类" options={categoryOptions} />
+                  <CatalogSelect categories={categories} />
                 </Form.Item>
 
                 <Form.Item
@@ -253,7 +241,7 @@ export const EditProductPage = () => {
                 </Form.Item>
 
                 <Form.Item
-                  label="商品图片"
+                  label="商品封面（列表和订单）"
                   name="imageFiles"
                   valuePropName="fileList"
                   getValueFromEvent={normalizeUploadFiles}
@@ -284,7 +272,7 @@ export const EditProductPage = () => {
                 </Form.Item>
 
                 <Form.Item
-                  label="轮播图（至少 1 张）"
+                  label="详情页轮播图（至少 1 张）"
                   name="heroImageFiles"
                   valuePropName="fileList"
                   getValueFromEvent={normalizeUploadFiles}
@@ -317,6 +305,7 @@ export const EditProductPage = () => {
                   <Input.TextArea rows={4} placeholder={"例如：\n极速接单\n极速响应\n服务至上"} />
                 </Form.Item>
 
+                <ServiceSpecs />
                 <Form.Item label="商品说明（每行一个，可选）" name="descriptionText">
                   <Input.TextArea rows={4} placeholder={"例如：\n必须打绝密...\n可单护可双护..."} />
                 </Form.Item>

@@ -29,6 +29,58 @@ export class MiniOrderController {
   /**
    * GET /api/mini/orders?keyword=&status=&page=&pageSize=
    */
+  private uid(req: RequestWithMini) {
+    if (!req.miniAuth?.sub) throw new UnauthorizedException();
+    return req.miniAuth.sub;
+  }
+  @Get("game-account/:productId") account(
+    @Req() req: RequestWithMini,
+    @Param("productId") id: string
+  ) {
+    return this.orderService.gameAccount(this.uid(req), id);
+  }
+  @Post("game-account/:productId") saveAccount(
+    @Req() req: RequestWithMini,
+    @Param("productId") id: string,
+    @Body() body: Record<string, unknown>
+  ) {
+    return this.orderService.gameAccount(this.uid(req), id, body);
+  }
+  @Post(":id/dispatch-choice") choose(
+    @Req() req: RequestWithMini,
+    @Param("id") id: string,
+    @Body() body: Record<string, unknown>
+  ) {
+    return this.orderService.changeDispatch(this.uid(req), id, body);
+  }
+  @Post(":id/dispute") dispute(
+    @Req() req: RequestWithMini,
+    @Param("id") id: string,
+    @Body() body: Record<string, unknown>
+  ) {
+    return this.orderService.dispute(this.uid(req), id, body?.reason);
+  }
+  @Get(":id/evidence/:index") proof(
+    @Req() req: RequestWithMini,
+    @Param("id") id: string,
+    @Param("index") index: string
+  ) {
+    return this.orderService.evidence(id, index, this.uid(req));
+  }
+  @Get("available-workers")
+  async available(
+    @Query("productId") productId: string,
+    @Req() req: RequestWithMini,
+    @Query("after") after?: string
+  ) {
+    const uid = req.miniAuth?.sub;
+    if (!uid) throw new UnauthorizedException();
+    return this.orderService.listAvailableWorkers(
+      uid,
+      typeof productId === "string" ? productId : "",
+      typeof after === "string" ? after : ""
+    );
+  }
   @Get()
   async list(
     @Req() req: RequestWithMini,
@@ -63,7 +115,7 @@ export class MiniOrderController {
   async create(@Req() req: RequestWithMini, @Body() body: Record<string, unknown>) {
     const userId = req.miniAuth?.sub;
     if (!userId) throw new UnauthorizedException();
-    return this.orderService.createMiniOrder(userId, body);
+    return this.orderService.createMiniOrder(userId, body, req.miniAuth?.channel === "official");
   }
 
   /**
@@ -73,7 +125,11 @@ export class MiniOrderController {
   async wechatPrepay(@Req() req: RequestWithMini, @Param("id") orderId: string) {
     const userId = req.miniAuth?.sub;
     if (!userId) throw new UnauthorizedException();
-    return this.orderService.requestMiniOrderWechatPrepay(userId, orderId);
+    return this.orderService.requestMiniOrderWechatPrepay(
+      userId,
+      orderId,
+      req.miniAuth?.channel === "official"
+    );
   }
 
   /**
@@ -100,10 +156,14 @@ export class MiniOrderController {
    * POST /api/mini/orders/:id/refund
    */
   @Post(":id/refund")
-  async refund(@Req() req: RequestWithMini, @Param("id") id: string) {
+  async refund(
+    @Body() b: { reason?: string },
+    @Req() req: RequestWithMini,
+    @Param("id") id: string
+  ) {
     const userId = req.miniAuth?.sub;
     if (!userId) throw new UnauthorizedException();
-    return this.orderService.requestRefundMini(userId, id);
+    return this.orderService.requestRefundMini(userId, id, b?.reason);
   }
 
   /**

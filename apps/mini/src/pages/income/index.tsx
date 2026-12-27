@@ -1,10 +1,13 @@
+import { go as openHub } from "../../services/club";
+import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
 import { View, Text, ScrollView } from "@tarojs/components";
 import Taro from "@tarojs/taro";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import "./index.scss";
 import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
 import { getRole } from "../../utils/role";
+import { navigateToPage } from "../../utils/tab-nav";
 import {
   fetchWorkerIncomeLedger,
   fetchWorkerIncomeSummary,
@@ -56,68 +59,79 @@ const mapToUi = (item: WorkerIncomeLedgerItem, index: number): SettlementRecordU
   };
 };
 
-const IncomePage = () => {
+const IncomePage = ({ hideBar = false }: { hideBar?: boolean }) => {
   const role = getRole();
-  const yearMonth = useMemo(() => todayYearMonth(), []);
+  const yearMonth = todayYearMonth();
 
   const [summary, setSummary] = useState<WorkerIncomeSummary | null>(null);
   const [recent, setRecent] = useState<WorkerIncomeLedgerItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
+      const month = todayYearMonth();
       const [sum, ledger] = await Promise.all([
-        fetchWorkerIncomeSummary(yearMonth),
-        fetchWorkerIncomeLedger({ yearMonth, page: 1, pageSize: 10 })
+        fetchWorkerIncomeSummary(month),
+        fetchWorkerIncomeLedger({ yearMonth: month, page: 1, pageSize: 10 })
       ]);
       setSummary(sum);
       setRecent(ledger.items);
     } catch (error: unknown) {
+      if (silent) return false;
       void Taro.showToast({
         title: error instanceof Error ? error.message : "加载失败",
         icon: "none"
       });
+      return false;
     } finally {
       setLoading(false);
     }
-  }, [yearMonth]);
+  }, []);
 
-  useEffect(() => {
-    if (role !== "worker") return;
-    void load();
-  }, [load, role]);
-
+  useWorkerRefresh(load);
   const recordsUi = useMemo(() => recent.map((item, idx) => mapToUi(item, idx)), [recent]);
 
   const heroMainText = summary ? formatMoney(summary.monthEstimateTotal) : loading ? "…" : "¥0.00";
 
   const heroSubText = summary
-    ? `已结算入账 ${formatMoney(summary.settledTotal)} · 订单 ${summary.settledOrderCount} 笔`
+    ? `已结单分成 ${formatMoney(summary.settledTotal)} · 订单 ${summary.settledOrderCount} 笔`
     : "";
 
   const handleOpenRecordDetail = (record: SettlementRecordUi) => {
-    void Taro.navigateTo({
-      url: `/pages/worker-income-detail/index?id=${encodeURIComponent(record.orderId)}`
-    });
+    void navigateToPage(
+      `/pages/worker-income-detail/index?id=${encodeURIComponent(record.orderId)}`
+    );
   };
 
   const handleViewAllHistory = () => {
-    void Taro.navigateTo({
-      url: `/pages/worker-income-history/index?yearMonth=${encodeURIComponent(yearMonth)}`
-    });
+    void navigateToPage(
+      `/pages/worker-income-history/index?yearMonth=${encodeURIComponent(yearMonth)}`
+    );
   };
 
-  if (role !== "worker") {
+  if (!hideBar && role !== "worker") {
     void Taro.showToast({ title: "仅打手可查看收益", icon: "none" });
     void Taro.switchTab({ url: "/pages/home-user/index" });
     return <View className="incomeWorker" />;
   }
 
   return (
-    <View className="incomeWorker">
+    <View className={`incomeWorker ${hideBar ? "incomeWorker--nativeTab" : ""}`}>
       <ScrollView className="incomeWorker__scroll" scrollY enhanced showScrollbar={false}>
         <View className="incomeWorker__body">
+          <View
+            className="incomeWorker__hintCard"
+            style={{ marginBottom: "14px", padding: "16px", background: "#28213e" }}
+            onClick={() => void Taro.navigateTo({ url: "/pages/withdraw/index" })}
+          >
+            <Text style={{ color: "#e1d7ff", fontSize: "17px", fontWeight: "bold" }}>
+              提现与押金 ›
+            </Text>
+            <Text className="incomeWorker__hintDesc">
+              查看可提现余额、逐单核对、申请提现和发放记录
+            </Text>
+          </View>
           <View className="incomeWorker__heroWrap">
             <View className="incomeWorker__heroGlow" />
             <View className="incomeWorker__heroCard">
@@ -185,6 +199,9 @@ const IncomePage = () => {
             </View>
           ) : null}
 
+          <View className="flow-action" onClick={() => openHub("/pages/worker-hub/index")}>
+            月度账单与发放记录 ›
+          </View>
           <View className="incomeWorker__historyBtnWrap">
             <View className="incomeWorker__historyBtn" onClick={handleViewAllHistory}>
               <Text className="incomeWorker__historyBtnText">
@@ -195,7 +212,7 @@ const IncomePage = () => {
         </View>
       </ScrollView>
 
-      <BottomBar role={role} activeKey="income" />
+      {hideBar ? null : <BottomBar role={role} activeKey="income" />}
       <ContactSupportFab from="income" role={role} />
     </View>
   );

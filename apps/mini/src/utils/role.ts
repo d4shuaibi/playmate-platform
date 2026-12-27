@@ -34,6 +34,10 @@ const migrateLegacyTokenIfNeeded = () => {
 
 migrateLegacyTokenIfNeeded();
 
+type RoleListener = (role: AppRole) => void;
+
+const roleListeners = new Set<RoleListener>();
+
 export const getRole = (): AppRole => {
   const tokenFromSession = getToken();
   if (!tokenFromSession) {
@@ -48,8 +52,18 @@ export const getRole = (): AppRole => {
   return "user";
 };
 
+/** 身份写入后通知已缓存的 tab 页立刻切换内容，避免只依赖 useDidShow。 */
+export const subscribeRoleChange = (listener: RoleListener) => {
+  roleListeners.add(listener);
+  return () => {
+    roleListeners.delete(listener);
+  };
+};
+
 export const setRole = (role: AppRole) => {
   Taro.setStorageSync(ROLE_STORAGE_KEY, role);
+  const nextRole = getRole();
+  roleListeners.forEach((listener) => listener(nextRole));
 };
 
 export const getWorkerPermission = () => {

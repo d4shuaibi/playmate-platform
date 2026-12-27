@@ -28,11 +28,13 @@ export class FilesController {
     private readonly cosStorage: CosStorageService
   ) {}
 
-  /**
-   * POST /api/files/upload-url
-   * 返回对象存储直传凭证（mode=cos）；云托管对象存储不可用时返回 mode=direct，
-   * 商品图片走 /api/files/product-image 持久化接口，其他上传保留原流程。
-   */
+  @Post("product-upload-url")
+  @UseGuards(AdminAuthGuard, AdminPermissionGuard)
+  @RequireAdminPermissions("product.write")
+  async productUploadUrl(@Body() body: { filename?: string }, @Req() req: Request) {
+    return this.createUploadUrl(body, req);
+  }
+
   @Post("upload-url")
   @UseGuards(AdminAuthGuard, AdminPermissionGuard)
   @RequireAdminPermissions("customer_service.write")
@@ -56,10 +58,6 @@ export class FilesController {
     };
   }
 
-  /**
-   * GET /api/files/cos/:token
-   * token 为 base64url(cloud fileId)。换取临时下载直链并 302 跳转，作为稳定展示地址。
-   */
   @Post("documents/:ownerId")
   @UseGuards(AdminAuthGuard, AdminPermissionGuard)
   @RequireAdminPermissions("worker.write")
@@ -78,10 +76,17 @@ export class FilesController {
 
   @Get("documents/:id")
   @UseGuards(AdminAuthGuard, AdminPermissionGuard)
-  @RequireAdminPermissions("worker.write")
+  @RequireAdminPermissions("worker.audit")
   @Header("Cache-Control", "private, no-store")
-  async document(@Param("id") id: string, @Res() res: Response) {
-    const doc = await this.filesService.readDocument(id);
+  async document(
+    @Req() req: { adminAuth: { role: string } },
+    @Param("id") id: string,
+    @Res() res: Response
+  ) {
+    const doc =
+      req.adminAuth.role === "customer_service"
+        ? await this.filesService.readReviewDocument(id)
+        : await this.filesService.readDocument(id);
     if (!doc) throw new NotFoundException();
     res.setHeader("Content-Type", doc.mimeType);
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -90,9 +95,16 @@ export class FilesController {
 
   @Get("documents/legacy/:token")
   @UseGuards(AdminAuthGuard, AdminPermissionGuard)
-  @RequireAdminPermissions("worker.write")
-  async legacy(@Param("token") token: string, @Res() res: Response) {
-    if (!(await this.filesService.isLegacyDocument(token))) throw new NotFoundException();
+  @RequireAdminPermissions("worker.audit")
+  async legacy(
+    @Req() req: { adminAuth: { role: string } },
+    @Param("token") token: string,
+    @Res() res: Response
+  ) {
+    if (
+      !(await this.filesService.isLegacyDocument(token, req.adminAuth.role === "customer_service"))
+    )
+      throw new NotFoundException();
     res.setHeader("Cache-Control", "private, no-store");
     res.redirect(
       302,
@@ -100,6 +112,10 @@ export class FilesController {
     );
   }
 
+  /**
+   * GET /api/files/cos/:token
+   * token 为 base64url(cloud fileId)。换取临时下载直链并 302 跳转，作为稳定展示地址。
+   */
   @Get("cos/:token")
   async redirectToCos(@Param("token") token: string, @Res() res: Response) {
     if (
@@ -141,7 +157,7 @@ export class FilesController {
     };
   }
 
-  @Get(["products/:id", "avatars/:id"])
+  @Get(["products/:id", "avatars/:id", "public/:id", ":id"])
   async publicImage(@Param("id") id: string, @Res() res: Response) {
     const image = await this.filesService.readPublicImage(id);
     if (!image) throw new NotFoundException("图片不存在");
@@ -168,57 +184,26 @@ export class FilesController {
       return { code: 400, message: "missing file", data: null };
     }
 
-    const saved = this.filesService.saveFile({
-      buffer: file.buffer,
-      mimeType: file.mimetype || "application/octet-stream",
-      originalName: file.originalname || "file"
-    });
-
-    const url = `${resolvePublicBase(req)}/api/files/${encodeURIComponent(saved.id)}`;
-
+    const saved = await this.filesService.savePublicImage(file.buffer);
     return {
       code: 0,
       message: "ok",
       data: {
-        id: saved.id,
-        url,
-        originalName: saved.originalName,
-        mimeType: saved.mimeType
+        ...saved,
+        originalName: file.originalname || "file",
+        url: resolvePublicBase(req) + "/api/files/public/" + saved.id
       }
     };
   }
 
-  /**
-   * GET /api/files/:id
-   * 这里用于本地联调简单回显上传文件（内存存储），生产环境建议接入对象存储。
-   */
-  @Get(":id")
-  @Header("Cache-Control", "public, max-age=31536000, immutable")
-  async getFile(@Param("id") id: string, @Res() res: Response) {
-    const record = this.filesService.getFile(id);
-    if (!record) {
-      throw new NotFoundException("file not found");
-    }
-    res.setHeader("Content-Type", record.mimeType);
-    res.setHeader("Content-Length", String(record.buffer.length));
-    res.send(record.buffer);
-  }
-
   @Get(":id/meta")
   async getMeta(@Param("id") id: string) {
-    const record = this.filesService.getFile(id);
-    if (!record) {
-      throw new NotFoundException("file not found");
-    }
+    const record = await this.filesService.publicImageMeta(id);
+    if (!record) throw new NotFoundException("file not found");
     return {
       code: 0,
       message: "ok",
-      data: {
-        id: record.id,
-        originalName: record.originalName,
-        mimeType: record.mimeType,
-        createdAt: record.createdAt
-      }
+      data: { ...record, originalName: record.id, createdAt: record.createdAt.getTime() }
     };
   }
 }

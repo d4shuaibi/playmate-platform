@@ -1,3 +1,5 @@
+import { EarningsController, FinanceController } from "./withdrawals.controller";
+import { WithdrawalsService } from "./withdrawals.service";
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
 import { FilesModule } from "../files/files.module";
@@ -13,12 +15,14 @@ import { WorkerService } from "./worker.service";
 @Module({
   imports: [AuthModule, OrderModule, FilesModule],
   controllers: [
+    EarningsController,
+    FinanceController,
     WorkerAdminController,
     WorkerMiniController,
     WorkerWorkbenchMiniController,
     WorkerIncomeMiniController
   ],
-  providers: [WorkerService, WorkerPresenceService, WorkerIncomeService],
+  providers: [WithdrawalsService, WorkerService, WorkerPresenceService, WorkerIncomeService],
   exports: [WorkerService]
 })
 export class WorkerModule {}

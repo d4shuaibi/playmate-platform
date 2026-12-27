@@ -11,8 +11,10 @@ export default defineAppConfig({
     "pages/orders/index",
     "pages/order-detail/index",
     "pages/worker-orders/index",
+    "pages/worker-hub/index",
     "pages/worker-order-detail/index",
     "pages/income/index",
+    "pages/withdraw/index",
     "pages/worker-income-history/index",
     "pages/worker-income-detail/index",
     "pages/worker-join/index",
@@ -20,6 +22,10 @@ export default defineAppConfig({
     "pages/me/index",
     "pages/agreement/index",
     "pages/checkout/index",
+    "pages/worker-picker/index",
+    "pages/workers/index",
+    "pages/club/index",
+    "pages/inbox/index",
     "pages/guide/index",
     "pages/announcements/index",
     "pages/blank/index"
@@ -35,8 +41,9 @@ export default defineAppConfig({
     navigationBarTextStyle: "white",
     handleWebviewPreload: "static"
   },
+  usingComponents: {},
   tabBar: {
-    custom: false,
+    custom: true,
     color: "#9ca3af",
     selectedColor: "#a78bfa",
     backgroundColor: "#090a0e",

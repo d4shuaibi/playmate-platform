@@ -1,0 +1,72 @@
+.wd {
+  padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
+  background: #0b0c10;
+  min-height: 100vh;
+  box-sizing: border-box;
+  color: #f4f3fa;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.wdHero,
+.wdBox {
+  border-radius: 18px;
+  padding: 16px;
+  margin-bottom: 14px;
+  background: #1b1c21;
+}
+.wdHero {
+  background: linear-gradient(125deg, #2f2351, #172833);
+}
+.wdMoney {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  margin: 8px 0;
+}
+.wdPair {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 600;
+}
+.wdPair > text:last-child {
+  flex-shrink: 0;
+  color: #c3afff;
+  font-size: 14px;
+}
+.wdNote {
+  color: #bdbacb;
+  font-size: 13px;
+  margin-top: 6px;
+}
+.wdRow {
+  border-top: 1px solid #34343d;
+  margin-top: 12px;
+  padding-top: 12px;
+  font-size: 14px;
+}
+.wdTrack {
+  height: 7px;
+  border-radius: 6px;
+  background: #393944;
+  margin: 12px 0;
+  overflow: hidden;
+}
+.wdTrack > view {
+  background: #53dbb1;
+  height: 100%;
+}
+.wd .wdButton {
+  width: 100%;
+  margin-top: 16px;
+  border-radius: 12px;
+  background: #bbabff;
+  color: #151324;
+  font-size: 16px;
+  font-weight: 600;
+}
+.wd .wdButton[disabled] {
+  background: #32323c;
+  color: #a2a0af;
+}

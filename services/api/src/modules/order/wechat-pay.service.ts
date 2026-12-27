@@ -1,8 +1,30 @@
+import { officialApp, paymentEnabled } from "../auth/official-config";
 import { Injectable, Logger } from "@nestjs/common";
 import * as crypto from "crypto";
 import * as fs from "fs";
 import type { IncomingHttpHeaders } from "http";
 import * as path from "path";
+
+// 仅携带微信错误码，避免原始响应中的签名、订单明细出现在日志或页面。
+export class RefundApiError extends Error {
+  readonly providerCode: string;
+  constructor(
+    readonly stage: "查询" | "申请",
+    readonly status: number,
+    body: string
+  ) {
+    let code = "UNKNOWN";
+    try {
+      const data = JSON.parse(body) as { code?: unknown };
+      if (typeof data?.code === "string" && /^[A-Z][A-Z0-9_]{1,47}$/.test(data.code))
+        code = data.code;
+    } catch {
+      /* 网关可能返回非 JSON 内容 */
+    }
+    super(`微信退款${stage} HTTP ${status}（${code}）`);
+    this.providerCode = code;
+  }
+}
 
 // 云托管环境变量可能将 PEM 的换行转成空格或字面量 \n。
 function normalizePayPem(value: string): string {
@@ -115,7 +137,7 @@ export class WechatPayService {
   isLiveConfigured(): boolean {
     return Boolean(
       this.mchId &&
-      this.appId &&
+      (this.appId || officialApp()) &&
       this.merchantSerial &&
       this.privateKeyPem &&
       this.apiV3Key &&
@@ -141,15 +163,16 @@ export class WechatPayService {
     /** 单位：分 */
     amountFen: number;
     payerOpenId: string;
+    official?: boolean;
   }): Promise<{ prepayId: string }> {
-    if (!this.isLiveConfigured()) {
+    if (!this.isLiveConfigured() || (params.official ? !this.officialReady() : !this.appId)) {
       throw new Error("微信支付商户参数未配置完整（WECHAT_PAY_*）");
     }
 
     const urlPath = "/v3/pay/transactions/jsapi";
     const host = "https://api.mch.weixin.qq.com";
     const bodyObj = {
-      appid: this.appId,
+      appid: params.official ? officialApp() : this.appId,
       mchid: this.mchId,
       description: params.description.slice(0, 127),
       out_trade_no: params.outTradeNo,
@@ -191,6 +214,7 @@ export class WechatPayService {
       throw new Error(`微信支付下单失败（HTTP ${res.status}）`);
     }
 
+    if (params.official) this.verifyResponse(res, text);
     const parsed = JSON.parse(text) as JsapiCreateResult | { message?: string; code?: string };
     if (!parsed || typeof parsed !== "object" || !("prepay_id" in parsed)) {
       this.logger.warn(`Wechat jsapi unexpected body`);
@@ -250,12 +274,25 @@ export class WechatPayService {
 
     const text = await res.text();
     if (!res.ok) {
-      this.logger.warn(`Wechat refund HTTP ${res.status}`);
-      throw new Error(`微信退款失败（HTTP ${res.status}）`);
+      throw new RefundApiError("申请", res.status, text);
     }
 
-    const parsed = JSON.parse(text) as { refund_id?: string; status?: string };
-    if (!parsed?.refund_id) {
+    this.verifyResponse(res, text);
+    const parsed = JSON.parse(text) as {
+      refund_id?: string;
+      status?: string;
+      out_trade_no?: string;
+      out_refund_no?: string;
+      amount?: { refund?: number; total?: number; currency?: string };
+    };
+    if (
+      !parsed?.refund_id ||
+      parsed.out_trade_no !== params.outTradeNo ||
+      parsed.out_refund_no !== params.outRefundNo ||
+      parsed.amount?.refund !== params.refundFen ||
+      parsed.amount.total !== params.totalFen ||
+      parsed.amount.currency !== "CNY"
+    ) {
       this.logger.warn(`Wechat refund unexpected body`);
       throw new Error("微信退款返回异常");
     }
@@ -272,19 +309,54 @@ export class WechatPayService {
       signal: AbortSignal.timeout(10000)
     });
     if (!res.ok) {
+      const text = await res.text();
       if (
         res.status === 404 &&
-        ((await res.json()) as { code?: string }).code === "RESOURCE_NOT_EXISTS"
+        (JSON.parse(text) as { code?: string })?.code === "RESOURCE_NOT_EXISTS"
       )
         return null;
-      throw new Error("退款查询失败");
+      throw new RefundApiError("查询", res.status, text);
     }
-    return (await res.json()) as Record<string, unknown>;
+    const text = await res.text();
+    const result: unknown = JSON.parse(text);
+    if (!result || typeof result !== "object" || Array.isArray(result))
+      throw new Error("退款查单响应无效");
+    this.verifyResponse(res, text);
+    return result as Record<string, unknown>;
   }
 
-  matchesMerchant(result: Record<string, unknown>) {
+  officialReady() {
+    if (
+      !paymentEnabled() ||
+      this.apiV3Key.length !== 32 ||
+      !this.notifyUrl.startsWith("https://") ||
+      !this.wechatPayPublicKeyIdAllowlist().length
+    )
+      return false;
+    try {
+      if (!this.isLiveConfigured()) return false;
+      this.merchantSigningKey();
+      return (
+        crypto.createPublicKey(this.resolveWechatPayPublicKeyPem() || "").asymmetricKeyType ===
+        "rsa"
+      );
+    } catch {
+      return false;
+    }
+  }
+  private verifyResponse(res: Response, text: string) {
+    if (!this.verifyNotifySignature(Object.fromEntries(res.headers.entries()), text))
+      throw Error("微信支付响应验签失败");
+  }
+
+  matchesMerchant(result: Record<string, unknown>, orderAppId?: string | null) {
     return (
-      !!this.mchId && !!this.appId && result.mchid === this.mchId && result.appid === this.appId
+      !!this.mchId &&
+      result.mchid === this.mchId &&
+      !!result.appid &&
+      (orderAppId
+        ? orderAppId === officialApp() && result.appid === orderAppId
+        : result.appid === this.appId)
     );
   }
 
@@ -317,22 +389,28 @@ export class WechatPayService {
       throw new Error(`微信查单失败（HTTP ${res.status}）`);
     }
 
+    this.verifyResponse(res, text);
     return JSON.parse(text) as Record<string, unknown>;
   }
 
   /**
    * 生成小程序调起支付参数（RSA 签名 paySign）。
    */
-  buildMiniProgramPaymentParams(prepayId: string): MiniProgramPaymentParams {
+  buildMiniProgramPaymentParams(
+    prepayId: string,
+    official = false
+  ): MiniProgramPaymentParams & { appId?: string } {
+    const appId = official ? officialApp() : this.appId;
     const privateKey = this.merchantSigningKey();
     const timeStamp = String(Math.floor(Date.now() / 1000));
     const nonceStr = crypto.randomBytes(16).toString("hex");
     const pkg = `prepay_id=${prepayId}`;
-    const message = `${this.appId}\n${timeStamp}\n${nonceStr}\n${pkg}\n`;
+    const message = `${appId}\n${timeStamp}\n${nonceStr}\n${pkg}\n`;
     const sign = crypto.sign("sha256", Buffer.from(message, "utf8"), privateKey);
     const paySign = sign.toString("base64");
 
     return {
+      ...(official ? { appId } : {}),
       timeStamp,
       nonceStr,
       package: pkg,

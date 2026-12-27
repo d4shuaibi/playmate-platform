@@ -153,7 +153,7 @@ export class AuthService {
       }
 
       const appRole = user.role === "WORKER" ? "worker" : "user";
-      const issued = this.tokenService.issueTokens(user.id, appRole);
+      const issued = this.tokenService.issueTokens(user.id, appRole, payload.channel);
       await this.persistRefreshToken({
         userId: user.id,
         refreshToken: issued.refreshToken,

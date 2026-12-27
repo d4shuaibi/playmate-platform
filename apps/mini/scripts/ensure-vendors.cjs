@@ -63,11 +63,27 @@ const exported =
 module.exports = exported;
 `;
 
+// Taro may move every page rule into common.wxss. DevTools can still
+// request the old page stylesheet when refreshing an existing project.
+const ensurePageStyles = () => {
+  const config = path.join(distDir, "app.json");
+  if (!fs.existsSync(config)) return;
+  const { pages } = JSON.parse(fs.readFileSync(config, "utf8"));
+  for (const page of pages) {
+    const file = path.join(distDir, page + ".wxss");
+    if (!fs.existsSync(path.join(distDir, page + ".wxml")) || fs.existsSync(file)) continue;
+    fs.writeFileSync(file, "/* Page uses shared styles. */\n", { flag: "wx" });
+    console.log("[ensure-page-styles] wrote " + page + ".wxss");
+  }
+};
+
 const run = () => {
   if (!fs.existsSync(distDir)) {
     console.log("[ensure-vendors] skip: dist not found");
     return;
   }
+
+  ensurePageStyles();
 
   const existing = fs.existsSync(vendorsJsPath) ? fs.readFileSync(vendorsJsPath, "utf8") : "";
   const isOurShim = existing.includes(SHIM_MARK) || existing.includes('Icon.displayName = "NutIcon"');

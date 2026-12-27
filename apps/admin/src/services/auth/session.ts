@@ -28,6 +28,17 @@ export const setAdminAuthSession = (session: AdminAuthSession) => {
 };
 
 export const clearAdminAuthSession = () => {
+  for (const key of [
+    "orderList",
+    "deskQuery",
+    "deskFilter",
+    "deskIds",
+    "deskPage",
+    "deskSize",
+    "deskTop",
+    "deskLast"
+  ])
+    sessionStorage.removeItem(key);
   const storage = getStorage();
   if (!storage) return;
   storage.removeItem(ADMIN_AUTH_SESSION_KEY);
@@ -45,15 +56,18 @@ export const hasAdminPermission = (permission: AdminPermission) => {
 
 export const getAdminDefaultPath = (profile: AdminAuthProfile | null | undefined) => {
   if (!profile) return "/login";
+  if (profile.role === "customer_service" && profile.permissions.includes("order.read"))
+    return "/desk";
 
   const navOrder: Array<{
     path: string;
     permission?: AdminPermission;
     roles?: AdminAuthProfile["role"][];
   }> = [
+    { path: "/overview", permission: "system_overview.view", roles: ["owner"] },
     { path: "/admin-management", permission: "admin.manage", roles: ["owner"] },
     { path: "/order-management", permission: "order.read" },
-    { path: "/product-management", permission: "product.read" },
+    { path: "/product-management", permission: "product.write" },
     { path: "/product-category-management", permission: "product.write" },
     { path: "/worker-management", permission: "worker.read" },
     { path: "/customer-service-management", permission: "customer_service.write" }

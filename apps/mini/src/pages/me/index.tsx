@@ -1,11 +1,12 @@
-import { View, Text, ScrollView, Image, Button, Form, Input } from "@tarojs/components";
-import type { BaseEventOrig } from "@tarojs/components";
+import { checkWorkerAccess } from "../../services/worker-access";
+import { setRole } from "../../utils/role";
+import { club, type ReturnHome } from "../../services/club";
+import { View, Text, Image, Button, Form, Input } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import { useCallback, useRef, useState } from "react";
 import "./index.scss";
-import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
-import { openAppPage } from "../../utils/tab-nav";
+import { openAppPage, openRoleHome } from "../../utils/tab-nav";
 import { useTabBarSync } from "../../hooks/useTabBarSync";
 import {
   avatarDisplaySrc,
@@ -17,13 +18,13 @@ import {
   uploadAvatar,
   type MiniMePayload
 } from "../../services";
-import { getRole, setRole } from "../../utils/role";
 import { getToken } from "../../utils/session";
 import { LoginModal } from "../../components/login-modal/LoginModal";
 import { syncOrderReads, waitForOrderReads } from "../../services/refund-inbox";
 import type { MiniOrderTabCounts } from "../../services/orders";
 import WorkerJoinPage, { type WorkerJoinSubmitResult } from "../worker-join/WorkerJoinForm";
 import WorkerJoinProgressPage from "../worker-join-progress/WorkerJoinProgress";
+import { CustomerServicePage } from "../customer-service/index";
 
 type MenuItem = {
   key: string;
@@ -62,18 +63,23 @@ const STATIC_MENUS: MenuItem[] = [{ key: "join", iconSrc: joinIcon, label: "打�
 const formatBalanceText = (amount: number): string =>
   `¥${amount.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+const NICKNAME_LIMIT = 24;
+// 与后端一致，去掉首尾空白后计算长度。
+const nicknameLength = (value: string) => value.trim().length;
 const MePage = () => {
-  useTabBarSync();
-  const [role, setCurrentRole] = useState(() => getRole());
+  const role = useTabBarSync();
+  const [welfare, showClub] = useState(false);
   const [loggedIn, setLoggedIn] = useState(() => Boolean(getToken()));
   const [loginOpen, setLoginOpen] = useState(false);
   const [meData, setMeData] = useState<MiniMePayload | null>(() =>
     getToken() ? peekMiniMe() : null
   );
+  const [draftLength, setDraftLength] = useState(0);
   const [editingNickname, setEditingNickname] = useState(false);
   const [savingNickname, setSavingNickname] = useState(false);
   const [avatarFailure, setAvatarFailure] = useState<{ url: string; src: string } | null>(null);
   const [joinPanel, setJoinPanel] = useState<"loading" | "form" | "progress" | null>(null);
+  const [customerPanelOpen, setCustomerPanelOpen] = useState(false);
   const [joinProgressSeed, setJoinProgressSeed] = useState<WorkerJoinSubmitResult | null>(null);
 
   const loadId = useRef(0);
@@ -96,12 +102,36 @@ const MePage = () => {
     }
   }, []);
 
+  const handled = useRef(false);
   useDidShow(() => {
+    const token = getToken();
+    if (process.env.TARO_ENV === "h5" && !handled.current) {
+      const target = new URLSearchParams(location.hash.split("?")[1]).get("workerOrder");
+      if (target && /^[a-z0-9_-]{1,64}$/i.test(target)) {
+        handled.current = true;
+        if (!token) setLoginOpen(true);
+        else
+          void checkWorkerAccess()
+            .then(() => {
+              if (getToken() !== token || !location.hash.startsWith("#/pages/me/index")) return;
+              setRole("worker");
+              return Taro.navigateTo({
+                url: "/pages/worker-order-detail/index?id=" + encodeURIComponent(target)
+              });
+            })
+            .catch(() => Taro.showToast({ title: "暂时无法打开派单，请查看工作台", icon: "none" }));
+      }
+    }
+    if (token && role === "user")
+      void club<ReturnHome>("home")
+        .then((data) => {
+          if (token === getToken()) showClub(data.welfare);
+        })
+        .catch(() => showClub(false));
+    else showClub(false);
     setAvatarFailure(null);
     const nextLoggedIn = Boolean(getToken());
-    const nextRole = getRole();
     setLoggedIn((prev) => (prev === nextLoggedIn ? prev : nextLoggedIn));
-    setCurrentRole((prev) => (prev === nextRole ? prev : nextRole));
     if (nextLoggedIn) void loadMe();
     else setMeData(null);
   });
@@ -112,29 +142,31 @@ const MePage = () => {
     setJoinPanel(null);
     logoutMiniUser();
     setLoggedIn(false);
-    setCurrentRole("user");
     setMeData(null);
     void Taro.showToast({ title: "已退出登录", icon: "none" });
   };
 
   const handleSwitchToUser = () => {
-    setRole("user");
-    setCurrentRole("user");
-    void openAppPage("/pages/home-user/index");
+    void openRoleHome("user").catch(() => {
+      void Taro.showToast({ title: "切换失败，请重试", icon: "none" });
+    });
   };
 
+  const [checkingWorker, setCheckingWorker] = useState(false);
   const handleSwitchToWorker = () => {
+    if (checkingWorker) return;
     if (!getToken()) {
       setLoginOpen(true);
       return;
     }
     void (async () => {
       try {
+        setCheckingWorker(true);
         const progress = await fetchWorkerJoinProgress();
         if (progress?.status === "approved") {
-          setRole("worker");
-          setCurrentRole("worker");
-          void Taro.reLaunch({ url: "/pages/home-worker/index" });
+          await openRoleHome("worker");
+          setJoinPanel(null);
+          setJoinProgressSeed(null);
           return;
         }
         if (!progress || progress.status === "rejected") {
@@ -162,6 +194,8 @@ const MePage = () => {
           title: error instanceof Error ? error.message : "检查权限失败",
           icon: "none"
         });
+      } finally {
+        setCheckingWorker(false);
       }
     })();
   };
@@ -175,9 +209,7 @@ const MePage = () => {
   };
 
   const handleOpenCustomerService = () => {
-    void Taro.navigateTo({
-      url: `/pages/customer-service/index?from=me&role=${encodeURIComponent(role)}`
-    });
+    setCustomerPanelOpen(true);
   };
 
   const handleOpenWorkerJoin = () => {
@@ -214,8 +246,7 @@ const MePage = () => {
     }
   };
 
-  const handleChooseAvatar = (e: BaseEventOrig<{ avatarUrl?: string }>) => {
-    const tempPath = e.detail?.avatarUrl;
+  const handleChooseAvatar = (tempPath?: string) => {
     if (!tempPath) return;
     void (async () => {
       try {
@@ -244,14 +275,19 @@ const MePage = () => {
 
   const handleStartEditNickname = () => {
     if (!loggedIn) return;
+    setDraftLength(nicknameLength(nickname));
     setEditingNickname(true);
   };
 
   const saveNickname = async (value: string) => {
     if (savingNickname || !loggedIn) return;
     const next = value.trim();
-    if (!next || next.length > 24) {
-      void Taro.showToast({ title: "昵称需为 1~24 个字符", icon: "none" });
+    if (!next || next.length > NICKNAME_LIMIT) {
+      setDraftLength(next.length);
+      void Taro.showToast({
+        title: next ? `昵称最多 ${NICKNAME_LIMIT} 个字符` : "昵称不能为空",
+        icon: "none"
+      });
       return;
     }
     if (next === meData?.nickname) {
@@ -288,15 +324,22 @@ const MePage = () => {
   const counts = meData?.unreadOrderCounts ?? meData?.orderCounts;
 
   return (
-    <View className={`mePage ${role === "worker" ? "mePage--workerBar" : ""}`}>
-      <ScrollView className="mePage__scroll" scrollY enhanced showScrollbar={false}>
+    <View className="mePage">
+      <View className="mePage__scroll">
         <View className="mePage__profileCard">
           <View className="mePage__avatarWrap">
             {loggedIn ? (
               <Button
                 className="mePage__avatarBtn"
-                openType="chooseAvatar"
-                onChooseAvatar={handleChooseAvatar}
+                openType={process.env.TARO_ENV === "h5" ? undefined : "chooseAvatar"}
+                onChooseAvatar={(event) => handleChooseAvatar(event.detail.avatarUrl)}
+                onClick={() => {
+                  if (process.env.TARO_ENV === "h5") {
+                    void Taro.chooseImage({ count: 1 })
+                      .then((result) => handleChooseAvatar(result.tempFilePaths[0]))
+                      .catch(() => undefined);
+                  }
+                }}
                 aria-label="更换头像"
               >
                 <View className="mePage__avatar">
@@ -331,14 +374,29 @@ const MePage = () => {
                 <Input
                   className="mePage__nicknameInput"
                   name="nickname"
-                  type="nickname"
+                  type={process.env.TARO_ENV === "h5" ? "text" : "nickname"}
                   defaultValue={nickname}
                   focus
                   disabled={savingNickname}
-                  placeholder="输入或选择微信昵称"
-                  maxlength={24}
+                  placeholder={process.env.TARO_ENV === "h5" ? "输入昵称" : "输入或选择微信昵称"}
+                  maxlength={-1}
+                  onInput={(e) => setDraftLength(nicknameLength(e.detail.value ?? ""))}
+                  onBlur={(e) => setDraftLength(nicknameLength(e.detail.value ?? ""))}
                   confirmType="done"
                 />
+                <Text
+                  className={
+                    draftLength > NICKNAME_LIMIT
+                      ? "mePage__nicknameHint mePage__nicknameHint--error"
+                      : "mePage__nicknameHint"
+                  }
+                >
+                  {draftLength > NICKNAME_LIMIT
+                    ? `最多 ${NICKNAME_LIMIT} 个字符，已超出 ${draftLength - NICKNAME_LIMIT} 个`
+                    : draftLength === NICKNAME_LIMIT
+                      ? `已达 ${NICKNAME_LIMIT} 个字符上限`
+                      : `${draftLength}/${NICKNAME_LIMIT}`}
+                </Text>
                 <View className="mePage__editActions">
                   <Button
                     className="mePage__editButton"
@@ -391,17 +449,35 @@ const MePage = () => {
             className={`mePage__switchBtn ${role === "worker" ? "mePage__switchBtn--activeWorker" : ""}`}
             onClick={handleSwitchToWorker}
           >
-            <Text className="mePage__switchText">我是打手</Text>
+            <Text className="mePage__switchText">{checkingWorker ? "验证中…" : "我是打手"}</Text>
           </View>
         </View>
 
-        <View className="mePage__balanceCard">
-          <View className="mePage__balanceLeft">
-            <Text className="mePage__balanceLabel">可用余额</Text>
-            <Text className="mePage__balanceAmount">{balanceText}</Text>
+        {role === "user" ? (
+          <View className="mePage__balanceCard">
+            <View className="mePage__balanceLeft">
+              <Text className="mePage__balanceLabel">老板余额</Text>
+              <Text className="mePage__balanceAmount">{balanceText}</Text>
+            </View>
           </View>
-        </View>
+        ) : loggedIn ? (
+          <View
+            className="mePage__balanceCard"
+            onClick={() => void Taro.navigateTo({ url: "/pages/withdraw/index" })}
+          >
+            <Text className="mePage__sectionTitle">打手收益与押金</Text>
+            <Text className="mePage__balanceActionText">查看与提现 ›</Text>
+          </View>
+        ) : null}
 
+        {role === "worker" && (
+          <View
+            className="mePage__sectionCard"
+            onClick={() => void Taro.navigateTo({ url: "/pages/worker-hub/index" })}
+          >
+            打手中心 · 资料、晋级与申诉 ›
+          </View>
+        )}
         <View className="mePage__sectionCard">
           <View
             className="mePage__sectionHeader"
@@ -442,6 +518,37 @@ const MePage = () => {
         </View>
 
         <View className="mePage__sectionCard">
+          {role === "user" &&
+            loggedIn &&
+            [
+              ["我的收藏 · 打手", "workers/index?mode=favorites"],
+              ["收藏商品", "club/index?mode=products"],
+              ["最近合作", "workers/index?mode=recent"],
+              ...(welfare ? [["会员与福利", "club/index"]] : []),
+              ["消息中心", "inbox/index"],
+              ["客服工单", "club/index?mode=tickets"]
+            ].map(([title, path]) => (
+              <View key={path}>
+                <View className="flow-title">
+                  {path.includes("favorites")
+                    ? "收藏与合作"
+                    : path === "club/index"
+                      ? "我的权益"
+                      : path.includes("tickets")
+                        ? "订单支持"
+                        : ""}
+                </View>
+                <View
+                  key={path}
+                  className="mePage__menuRow"
+                  onClick={() => void Taro.navigateTo({ url: "/pages/" + path })}
+                >
+                  <Text className="mePage__menuLabel">{title}</Text>
+                  <Text className="mePage__menuArrow">›</Text>
+                </View>
+              </View>
+            ))}
+          <View className="flow-title">更多服务</View>
           {STATIC_MENUS.map((menu) => (
             <View key={menu.key} className="mePage__menuRow" onClick={() => handleMenuClick(menu)}>
               <View className="mePage__menuLeft">
@@ -470,10 +577,18 @@ const MePage = () => {
             </View>
           </View>
         ) : null}
-      </ScrollView>
+      </View>
 
-      {role === "worker" ? <BottomBar role={role} activeKey="me" /> : null}
-      {joinPanel ? null : <ContactSupportFab from="me" role={role} />}
+      {joinPanel || customerPanelOpen ? null : <ContactSupportFab from="me" role={role} />}
+
+      {customerPanelOpen ? (
+        <CustomerServicePage
+          embedded
+          from="me"
+          role={role}
+          onBack={() => setCustomerPanelOpen(false)}
+        />
+      ) : null}
 
       <View className="mePage__joinPanel" style={{ display: joinPanel ? "block" : "none" }}>
         {joinPanel === "loading" ? (
@@ -502,6 +617,7 @@ const MePage = () => {
             }
             refNo={joinProgressSeed?.refNo}
             onBack={() => setJoinPanel(null)}
+            onSwitchToWorker={handleSwitchToWorker}
             onResubmit={() => {
               setJoinProgressSeed(null);
               setJoinPanel("form");
@@ -515,7 +631,6 @@ const MePage = () => {
         onClose={() => setLoginOpen(false)}
         onLoginSuccess={() => {
           setLoggedIn(true);
-          setCurrentRole(getRole());
           void loadMe();
         }}
       />

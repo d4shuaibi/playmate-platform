@@ -3,7 +3,7 @@ import { request } from "./http";
 import { apiPaths } from "./api-paths";
 import type { MiniOrder } from "./orders";
 
-export type WorkerPresenceMode = "online" | "rest";
+export type WorkerPresenceMode = "online" | "rest" | "away";
 
 export type WorkerOrderBucket = "processing" | "completed" | "all";
 
@@ -87,19 +87,26 @@ export const fetchWorkerOrderDetail = async (orderId: string): Promise<WorkerOrd
 };
 
 /** 接单并开始执行（pendingTake → serving） */
-export const startWorkerOrder = async (orderId: string): Promise<WorkerOrderDetail> => {
+export const startWorkerOrder = async (
+  orderId: string,
+  revision: string
+): Promise<WorkerOrderDetail> => {
   const res = await request<WorkerOrderDetail>(
     `${apiPaths.workerOrders}/${encodeURIComponent(orderId)}/start`,
-    { method: "POST" }
+    { method: "POST", body: { acceptedRules: true, revision } }
   );
   return res.data;
 };
 
 /** 打手确认完成（serving → pendingDone） */
-export const completeWorkerOrder = async (orderId: string): Promise<WorkerOrderDetail> => {
+export const completeWorkerOrder = async (
+  orderId: string,
+  note: string,
+  images: string[]
+): Promise<WorkerOrderDetail> => {
   const res = await request<WorkerOrderDetail>(
     `${apiPaths.workerOrders}/${encodeURIComponent(orderId)}/complete`,
-    { method: "POST" }
+    { method: "POST", body: { note, images } }
   );
   return res.data;
 };

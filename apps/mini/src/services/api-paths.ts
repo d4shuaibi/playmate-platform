@@ -31,6 +31,8 @@ export const apiPaths = {
   miniWorkerJoinIdCardUploadUrl: "/api/mini/worker-join/id-card/upload-url",
   /** POST multipart 本地回退身份证照片直传（无云存储时） */
   miniWorkerJoinIdCardUpload: "/api/mini/worker-join/id-card/upload",
+  /** GET 当前用户已保存的身份证人像面/国徽面预览 */
+  miniWorkerJoinIdCardPreview: "/api/mini/worker-join/id-card/preview",
 
   /** GET 当前登录用户「我的」聚合：昵称头像、余额、订单 Tab 统计；PATCH body `{ nickname?, avatarUrl? }` 更新资料 */
   miniMe: "/api/mini/me",
@@ -46,6 +48,7 @@ export const apiPaths = {
   miniOrders: "/api/mini/orders",
 
   /** GET 打手工作台汇总；PATCH body `{ mode: online | rest }` */
+  workerAccess: "/api/worker/access",
   workerWorkbench: "/api/worker/workbench",
   workerPresence: "/api/worker/presence",
   /** GET 打手订单；详情 `/orders/:id`；接单 POST `/orders/:id/start`；完成 POST `/orders/:id/complete` */

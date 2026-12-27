@@ -1,3 +1,14 @@
+import { OfficialAlerts } from "./official-alerts";
+import { DeskController } from "./desk";
+import { FollowUp } from "./follow-up";
+import { WorkerHub, HubAdmin } from "./worker-hub";
+import { InboxController, OpsController } from "./operations.controller";
+import {
+  PublicServiceController,
+  ClubAdminController,
+  ClubMiniController
+} from "./club.controller";
+import { OrderAlerts } from "./order-alerts";
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
 import { FilesModule } from "../files/files.module";
@@ -8,12 +19,24 @@ import { MiniOrderController } from "./mini-order.controller";
 import { OrderController } from "./order.controller";
 import { OrderService } from "./order.service";
 import { WechatPayNotifyController } from "./wechat-pay-notify.controller";
-import { WechatPayService } from "./wechat-pay.service";
 
 @Module({
   imports: [AuthModule, ProductModule, FilesModule],
-  controllers: [OrderController, MiniOrderController, MiniMeController, WechatPayNotifyController],
-  providers: [OrderService, MiniMeService, WechatPayService],
+  controllers: [
+    DeskController,
+    WorkerHub,
+    HubAdmin,
+    InboxController,
+    OpsController,
+    PublicServiceController,
+    ClubAdminController,
+    ClubMiniController,
+    OrderController,
+    MiniOrderController,
+    MiniMeController,
+    WechatPayNotifyController
+  ],
+  providers: [OfficialAlerts, FollowUp, OrderAlerts, OrderService, MiniMeService],
   exports: [OrderService]
 })
 export class OrderModule {}

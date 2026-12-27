@@ -2,7 +2,7 @@
   min-height: 100vh;
   background: #0b0c10;
   color: #e5e7eb;
-  padding-bottom: 16px;
+  padding-bottom: calc(16px + var(--tab-bar-height));
 }
 
 .userHome__topFixed {
@@ -123,38 +123,50 @@
   z-index: 0;
 }
 
-.userHome__noticeBar {
+.userHome__announcement {
   margin-top: 10px;
-  height: 40px;
+  min-height: 38px;
+  box-sizing: border-box;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.05);
   display: flex;
   align-items: center;
-  padding: 0 12px;
+  padding: 7px 12px;
   gap: 10px;
 }
 
 .userHome__noticeIcon {
   display: block;
+  flex-shrink: 0;
   width: 14px;
   height: 14px;
   color: rgba(229, 231, 235, 0.75);
 }
 
-.userHome__noticeSwiper {
+.userHome__announcementCopy {
   flex: 1;
-  height: 26px;
-}
-
-.userHome__noticeItem {
-  height: 26px;
-  display: flex;
-  align-items: center;
-}
-
-.userHome__noticeText {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  word-break: break-all;
+  line-height: 1.5;
   font-size: 12px;
-  color: rgba(229, 231, 235, 0.75);
+  color: #c7c8ce;
+  animation: announcementEnter 220ms ease-out;
+}
+
+@keyframes announcementEnter {
+  from {
+    opacity: 0.5;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .userHome__bannerOverlay {
@@ -399,6 +411,7 @@
 }
 
 .userHome__serviceCard {
+  min-width: 0;
   border-radius: 18px;
   padding: 12px;
   background: rgba(255, 255, 255, 0.05);
@@ -439,6 +452,11 @@
 }
 
 .userHome__coverChip {
+  max-width: calc(100% - 20px);
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   position: absolute;
   top: 10px;
   left: 10px;
@@ -499,7 +517,7 @@
   top: 0;
   left: 0;
   width: 100%;
-  height: 100%;
+  height: calc(100% - var(--tab-bar-height));
   z-index: 100;
   background: #101115;
   display: flex;
@@ -553,6 +571,7 @@
 }
 
 .userHome__noticePanelCopy {
+  word-break: break-all;
   display: block;
   white-space: pre-wrap;
   color: #c7c4d3;
@@ -589,11 +608,32 @@
   margin-bottom: 10px;
 }
 
+.userHome__guidePanel {
+  bottom: 0;
+  height: auto;
+  box-sizing: border-box;
+}
+.userHome__guidePanel .userHome__noticePanelHeader {
+  flex-shrink: 0;
+}
+.userHome__guidePanel .userHome__noticePanelBody {
+  padding-bottom: 0;
+  min-height: 0;
+}
+.userHome__guideFooter {
+  display: flex;
+  flex-shrink: 0;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #101115;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
 .userHome__guidePanelAction {
-  display: block;
-  margin: 12px 0 4px;
-  padding: 11px;
-  text-align: center;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
   background: #ceb6ff;
   border-radius: 22px;
 }
@@ -602,4 +642,14 @@
   font-size: 14px;
   font-weight: 700;
   color: #281448;
+}
+
+.userHome__guideReturn {
+  background: #26252e;
+  color: #e1d4ff;
+  font-size: 14px;
+  font-weight: 600;
+}
+.userHome__guidePanelAction:active {
+  opacity: 0.8;
 }

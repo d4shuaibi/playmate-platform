@@ -1,10 +1,14 @@
+import { useWorkerRefresh } from "../../hooks/useWorkerRefresh";
+import { orderTitle } from "../../utils/catalog-label";
+import { ListSkeleton, useBatch } from "../../components/ListFeedback";
 import { View, Text, ScrollView } from "@tarojs/components";
-import Taro, { useDidShow } from "@tarojs/taro";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Taro from "@tarojs/taro";
+import { useCallback, useMemo, useRef, useState } from "react";
 import "./index.scss";
 import { BottomBar } from "../../components/bottom-bar/BottomBar";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
 import { getRole } from "../../utils/role";
+import { navigateToPage } from "../../utils/tab-nav";
 import type { MiniOrder, MiniOrderStatus } from "../../services/orders";
 import {
   fetchWorkerOrders,
@@ -78,10 +82,17 @@ const mapToCard = (order: MiniOrder): WorkerOrderCard => {
   return {
     id: order.id,
     statusKey: order.status,
-    statusLabel: workerRowStatusLabel(order.status),
-    serviceTitle: order.serviceTitle,
+    statusLabel:
+      order.refundStatus === "pending"
+        ? "退款处理中"
+        : order.status === "serving" && !order.startedAt
+          ? "待开始"
+          : workerRowStatusLabel(order.status),
+    serviceTitle: orderTitle(order),
     targetText: order.deliveries[0]?.text ?? order.packageTag,
-    amountText: formatMoney(order.amount),
+    amountText: order.earnings
+      ? formatMoney((order.earnings.gross - order.earnings.fee) / 100)
+      : "—",
     dueText: formatDueLine(order),
     actionLabel: "查看详情",
     isCompleted
@@ -98,61 +109,71 @@ const formatTabLabel = (tab: WorkerOrderTab, counts: WorkerOrderTabCounts): stri
   return `${tab.label} (${n})`;
 };
 
-const WorkerOrdersPage = () => {
+const WorkerOrdersPage = ({ hideBar = false }: { hideBar?: boolean }) => {
   const role = getRole();
   const [workerActiveTab, setWorkerActiveTab] = useState<WorkerOrderBucket>("processing");
   const [orders, setOrders] = useState<MiniOrder[]>([]);
   const [counts, setCounts] = useState<WorkerOrderTabCounts>(EMPTY_COUNTS);
   const [loading, setLoading] = useState(false);
-  const skipDidShowOnceRef = useRef(true);
 
   const cards = useMemo(() => orders.map(mapToCard), [orders]);
+  const batch = useBatch(workerActiveTab, cards.length);
 
-  const loadOrders = useCallback(async () => {
-    try {
-      setLoading(true);
-      const data = await fetchWorkerOrders({
-        bucket: workerActiveTab,
-        page: 1,
-        pageSize: 50
-      });
-      setOrders(data.items);
-      setCounts(data.counts);
-    } catch (error: unknown) {
-      void Taro.showToast({
-        title: error instanceof Error ? error.message : "加载失败",
-        icon: "none"
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [workerActiveTab]);
+  const latest = useRef(0);
+  const [nextPage, setNextPage] = useState<number | null>(null);
+  const [appending, setAppending] = useState(false);
 
-  useEffect(() => {
-    void loadOrders();
-  }, [loadOrders]);
+  const loadOrders = useCallback(
+    async (page = 1, silent = false) => {
+      const id = ++latest.current;
+      try {
+        setLoading(page === 1 && !silent);
+        setAppending(page > 1);
+        const data = await fetchWorkerOrders({
+          bucket: workerActiveTab,
+          page,
+          pageSize: 50
+        });
+        if (id !== latest.current) return;
+        setOrders((previous) =>
+          page === 1
+            ? data.items
+            : Array.from(
+                new Map([...previous, ...data.items].map((item) => [item.id, item])).values()
+              )
+        );
+        setNextPage(data.items.length > 0 && page * 50 < data.total ? page + 1 : null);
+        setCounts(data.counts);
+      } catch (error: unknown) {
+        if (id !== latest.current || silent) return false;
+        void Taro.showToast({
+          title: error instanceof Error ? error.message : "加载失败",
+          icon: "none"
+        });
+        return false;
+      } finally {
+        if (id === latest.current) {
+          setLoading(false);
+          setAppending(false);
+        }
+      }
+    },
+    [workerActiveTab]
+  );
 
-  useDidShow(() => {
-    if (skipDidShowOnceRef.current) {
-      skipDidShowOnceRef.current = false;
-      return;
-    }
-    void loadOrders();
-  });
+  useWorkerRefresh((silent) => loadOrders(1, silent), workerActiveTab);
 
   const handleWorkerOrderAction = (order: WorkerOrderCard) => {
-    void Taro.navigateTo({
-      url: `/pages/worker-order-detail/index?id=${encodeURIComponent(order.id)}`
-    });
+    void navigateToPage(`/pages/worker-order-detail/index?id=${encodeURIComponent(order.id)}`);
   };
 
-  if (role !== "worker") {
+  if (!hideBar && role !== "worker") {
     void Taro.switchTab({ url: "/pages/orders/index" });
     return <View className="ordersWorker" />;
   }
 
   return (
-    <View className="ordersWorker">
+    <View className={`ordersWorker ${hideBar ? "ordersWorker--nativeTab" : ""}`}>
       <ScrollView className="ordersWorker__scroll" scrollY enhanced showScrollbar={false}>
         <View className="ordersWorker__body">
           <ScrollView className="ordersWorker__tabs" scrollX enhanced showScrollbar={false}>
@@ -163,7 +184,15 @@ const WorkerOrdersPage = () => {
                   <View
                     key={tab.key}
                     className={`ordersWorker__tab ${isActive ? "ordersWorker__tab--active" : ""}`}
-                    onClick={() => setWorkerActiveTab(tab.key)}
+                    onClick={() => {
+                      if (!isActive) {
+                        latest.current++;
+                        setOrders([]);
+                        setNextPage(null);
+                        setLoading(true);
+                        setWorkerActiveTab(tab.key);
+                      }
+                    }}
                     aria-label={`筛选${tab.label}订单`}
                   >
                     <Text
@@ -177,15 +206,11 @@ const WorkerOrdersPage = () => {
             </View>
           </ScrollView>
 
-          {loading ? (
-            <View className="ordersWorker__empty">
-              <Text className="ordersWorker__emptyText">加载中…</Text>
-            </View>
-          ) : null}
+          {loading ? <ListSkeleton /> : null}
 
           <View className="ordersWorker__list">
             {!loading &&
-              cards.map((order) => (
+              cards.slice(0, batch.size).map((order) => (
                 <View
                   key={order.id}
                   className={`ordersWorker__card ${order.isCompleted ? "ordersWorker__card--completed" : ""}`}
@@ -214,7 +239,7 @@ const WorkerOrdersPage = () => {
                       <Text className="ordersWorker__target">{order.targetText}</Text>
                     </View>
                     <View className="ordersWorker__amountBox">
-                      <Text className="ordersWorker__blockLabel">收益金额</Text>
+                      <Text className="ordersWorker__blockLabel">抽成后所得</Text>
                       <Text
                         className={`ordersWorker__amount ${order.isCompleted ? "ordersWorker__amount--completed" : ""}`}
                       >
@@ -234,6 +259,17 @@ const WorkerOrdersPage = () => {
                 </View>
               ))}
 
+            {!loading && batch.footer}
+            {!loading && batch.size >= cards.length && nextPage !== null && (
+              <View
+                className="batchMore"
+                onClick={() => {
+                  if (!appending) void loadOrders(nextPage);
+                }}
+              >
+                {appending ? "加载中…" : "加载更多"}
+              </View>
+            )}
             {!loading && cards.length === 0 ? (
               <View className="ordersWorker__empty">
                 <Text className="ordersWorker__emptyText">暂无订单</Text>
@@ -243,7 +279,7 @@ const WorkerOrdersPage = () => {
         </View>
       </ScrollView>
 
-      <BottomBar role={role} activeKey="orders" />
+      {hideBar ? null : <BottomBar role={role} activeKey="orders" />}
       <ContactSupportFab from="worker-orders" role={role} />
     </View>
   );

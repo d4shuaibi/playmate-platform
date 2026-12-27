@@ -32,6 +32,7 @@ model User {
   phone     String? @unique
 
   workerProfile WorkerProfile?
+  officialAccount OfficialIdentity?
   refreshTokens  RefreshToken[]
   orders         BizOrder[]
 }
@@ -109,7 +110,14 @@ enum WorkerAssessmentKind {
   all_around
 }
 
+enum GamePlatform {
+ pc
+ mobile
+}
 model ProductCategory {
+ gamePlatform GamePlatform @default(pc)
+ gameName String @default("三角洲行动") @db.VarChar(60)
+ @@index([gamePlatform, gameName,name])
   id        String   @id
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -141,6 +149,8 @@ model ProductImage {
 }
 
 model Product {
+  serviceSpecs Json?
+  providers WorkerCapability[]
   soldOut Boolean @default(false)
   id        String               @id
   createdAt DateTime             @default(now())
@@ -194,6 +204,9 @@ model WorkerIdentityClaim {
 }
 
 model WorkerJoinApplication {
+  workerNickname String?
+  workerAvatar String? @db.Text
+  bio String?
   claims WorkerIdentityClaim[]
   cardReview String?
   id        String   @id @default(cuid())
@@ -222,6 +235,19 @@ model WorkerJoinApplication {
 
 /// 已通过审核的打手账号（工作台接单用 JWT sub = userId；与 WorkerProfile 不同）
 model WorkerAccount {
+ shift Json?
+ withdrawFrozen Boolean @default(false)
+ exitState String @default("")
+ refundedDeposit Int @default(0)
+ pushAt DateTime?
+ pushStatus String?
+ certifications Json?
+ acceptedJobs Int @default(0)
+ declinedJobs Int @default(0)
+  services WorkerCapability[]
+  publicProfile WorkerPublicProfile?
+  ledgerRevision Int @default(0)
+  grade String @default("normal")
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -244,6 +270,21 @@ model WorkerAccount {
 
   @@index([joinStatus])
   @@index([status])
+}
+
+model WorkerPublicProfile {
+ serviceHours String?
+ skills String?
+ maps String?
+ voice String?
+ experience String?
+ album Json?
+  serial Int @id @default(autoincrement())
+  workerId String @unique
+  worker WorkerAccount @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  workerNickname String? @unique
+  workerAvatar String? @db.Text
+  bio String?
 }
 
 enum AdminManagerRole {
@@ -276,9 +317,96 @@ model AdminAccount {
   @@index([status])
 }
 
+model WorkerCapability {
+ workerId String
+ productId String
+ gameName String
+ gamePlatform GamePlatform
+ worker WorkerAccount @relation(fields:[workerId],references:[id],onDelete:Cascade)
+ product Product @relation(fields:[productId],references:[id],onDelete:Cascade)
+ @@id([workerId,productId])
+ @@index([productId])
+}
+
+model GameAccount {
+ userId String
+ gameName String @db.VarChar(60)
+ gamePlatform GamePlatform
+ region String
+ gameId String
+ @@id([userId,gameName,gamePlatform])
+}
+
+model OrderEvidence {
+ orderId String
+ position Int
+ mime String
+ content Bytes @db.LongBlob
+ order BizOrder @relation(fields:[orderId],references:[id],onDelete:Cascade)
+ @@id([orderId,position])
+}
+
 model BizOrder {
+ @@index([updatedAt])
+ startAlert Int @default(0)
+ startNudge DateTime?
+ missedAt DateTime?
+ changeRequest Json?
+ assessment Json?
+ @@index([status,startRequestedAt,startAlert])
+ acceptedAt DateTime?
+ startRequestedAt DateTime?
+ refundReason String? @db.Text
+ autoHours Int @default(0)
+ reminderStep Int @default(0)
+ @@index([status,submittedAt,reminderStep])
+ specSnapshot Json?
+ durationMin Int @default(0)
+ pauseBy String?
+ pauseReason String? @db.VarChar(200)
+ pausedAt DateTime?
+ pausedMs Int @default(0)
+ carriedMs Int @default(0)
+ complaintConfirmed Boolean?
+ checkedBy String?
+ @@index([assignedWorkerId,status,createdAt])
+ @@index([assignedWorkerId,completedAt])
+ @@index([status,assignedWorkerId,waitSince])
+ @@index([userId,createdAt])
+ appointment DateTime?
+ nudgedAt DateTime?
+ couponId String?
+ discountFen Int @default(0)
+ clubSettledAt DateTime?
+ @@index([clubSettledAt,status])
+
+ evidence OrderEvidence[]
+ proofCount Int @default(0)
+ deliveryNote String? @db.Text
+ startedAt DateTime?
+ submittedAt DateTime?
+ disputedAt DateTime?
+ disputeReason String? @db.Text
+ disputeResult String? @db.Text
+ allowReplacement Boolean @default(true)
+ needsChoice Boolean @default(false)
+ waitSince DateTime?
+ @@index([status, waitSince])
+
+  gamePlatform GamePlatform?
+  gameName String?
+  categoryName String?
+  workerGrade String?
+  workerFeePct Int?
   buyerReadState String? @db.VarChar(48)
   refundNo String?
+  refundPhase String?
+  refundError String?
+  refundRetries Int @default(0)
+  refundNextAt DateTime?
+  refundLease String?
+  refundLeaseUntil DateTime?
+  @@index([refundStatus,refundNextAt])
   refundProviderId String?
   paymentAlert String?
   gameId String @default("")
@@ -317,10 +445,18 @@ model BizOrder {
   product   Product?  @relation(fields: [productId], references: [id], onDelete: SetNull)
 
   refundStatus     BizRefundStatus @default(none)
+  preferredWorkerId String?
+  preferredWorkerName String?
   assignedWorkerId String?
   assignedAt       String          @default("")
   completedAt      String          @default("")
   wxTransactionId  String?
+  payAppId String?
+  paidAt DateTime?
+  refundedAt DateTime?
+
+  @@index([paidAt])
+  @@index([refundedAt])
 
   @@index([userId, status])
   @@index([status])
@@ -359,4 +495,257 @@ model HomeNotice {
   createdBy  String
 
   @@index([enabled, sortOrder])
+}
+
+// 金额以分存储。订单、实缴凭证各自唯一，原始分摊不随打手调档重算。
+model WorkerCredit {
+  id String @id @default(cuid())
+  userId String
+  orderId String @unique
+  orderNo String
+  title String
+  grade String
+  feePct Int
+  gross Decimal @db.Decimal(14,0)
+  fee Decimal @db.Decimal(14,0)
+  deposit Decimal @db.Decimal(14,0)
+  net Decimal @db.Decimal(14,0)
+  state String @default("valid")
+  withdrawalId String?
+  createdAt DateTime @default(now())
+  reversedAt DateTime?
+  @@index([userId,state,withdrawalId])
+  @@index([withdrawalId])
+}
+
+model WorkerDeposit {
+  id String @id @default(cuid())
+  userId String
+  amount Int
+  reference String @unique
+  operatorId String
+  createdAt DateTime @default(now())
+  @@index([userId])
+}
+
+model WorkerWithdrawal {
+  id String @id @default(cuid())
+  userId String
+  amount Decimal @db.Decimal(16,0)
+  lines Json
+  status String @default("pending")
+  reason String?
+  createdAt DateTime @default(now())
+  reviewedAt DateTime?
+  reviewedBy String?
+  scheduledDay String?
+  paidAt DateTime?
+  paidBy String?
+  recovery Decimal @default(0) @db.Decimal(16,0)
+  proof WorkerPayoutProof?
+  @@index([userId,status])
+  @@index([status,scheduledDay])
+}
+
+model WorkerPayoutProof {
+ withdrawalId String @id
+ withdrawal WorkerWithdrawal @relation(fields:[withdrawalId],references:[id])
+ content Bytes @db.MediumBlob
+}
+
+model ClubConfig {
+ id String @id
+ rules Json
+ updatedAt DateTime @updatedAt
+ operator String
+}
+model ClubMember {
+ userId String @id
+ code String @unique
+ inviter String?
+ firstOrder String? @unique
+ points Int @default(0)
+ spendFen BigInt @default(0)
+}
+model ClubMovement {
+ id String @id @default(cuid())
+ userId String
+ event String
+ reference String
+ points Int
+ createdAt DateTime @default(now())
+ @@unique([event, reference])
+ @@index([userId,createdAt])
+}
+model ClubCoupon {
+ id String @id @default(cuid())
+ userId String
+ source String
+ label String
+ amount Int
+ minimum Int
+ expiresAt DateTime
+ orderId String? @unique
+ createdAt DateTime @default(now())
+ @@unique([userId,source])
+ @@index([userId,expiresAt])
+}
+model ClubFavorite {
+ priceFen Int?
+ userId String
+ kind String
+ target String
+ createdAt DateTime @default(now())
+ @@id([userId,kind,target])
+ @@index([userId,createdAt])
+}
+model ServiceTicket {
+ @@index([updatedAt])
+ @@index([createdAt])
+ @@index([orderId])
+ id String @id @default(cuid())
+ userId String
+ orderId String
+ subject String
+ state String @default("open")
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ messages TicketMessage[]
+ @@index([userId,updatedAt])
+ @@index([state,updatedAt])
+}
+model TicketMessage {
+ id String @id @default(cuid())
+ ticketId String
+ ticket ServiceTicket @relation(fields:[ticketId],references:[id],onDelete:Cascade)
+ staff Boolean
+ author String
+ text String @db.Text
+ createdAt DateTime @default(now())
+ @@index([ticketId,createdAt])
+}
+model OrderAlert {
+ milestone String @default("next")
+ observedAt DateTime?
+ orderId String @id
+ userId String
+ templateId String
+ baseline String
+ state String @default("waiting")
+ tries Int @default(0)
+ nextAt DateTime @default(now())
+ result String?
+ @@index([state,nextAt])
+}
+
+model ServiceNote {
+ id String @id @default(cuid())
+ orderId String
+ workerId String
+ author String
+ body String @db.VarChar(500)
+ createdAt DateTime @default(now())
+ @@index([orderId,workerId,createdAt])
+}
+
+model OpsEvent {
+ pushState String?
+ pushAfter DateTime?
+ pushAttempts Int @default(0)
+ pushResult String?
+ @@index([pushState,pushAfter])
+ id String @id @default(cuid())
+ userId String
+ side String
+ category String
+ title String
+ target String
+ createdAt DateTime @default(now())
+ readAt DateTime?
+ @@index([userId,side,createdAt])
+ @@index([userId,side,readAt])
+ @@index([target,category])
+}
+model OperationsAudit {
+ id String @id @default(cuid())
+ actor String
+ kind String
+ target String
+ detail Json
+ createdAt DateTime @default(now())
+ @@index([kind,target,createdAt])
+}
+
+model WorkerCase {
+ id String @id @default(cuid())
+ userId String
+ orderId String?
+ kind String
+ activeKey String? @unique
+ payload Json
+ status String @default("pending")
+ result String? @db.Text
+ actor String?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@index([userId,createdAt])
+ @@index([status,kind,createdAt])
+ @@index([orderId,status])
+}
+model WorkerCaseProof {
+ id String @id @default(cuid())
+ caseId String
+ picture Bytes @db.MediumBlob
+ @@index([caseId])
+}
+
+model DeskTask {
+ @@index([updatedAt])
+ id String @id
+ owner String?
+ recipient String?
+ stage String @default("跟进中")
+ nextAt DateTime?
+ revision Int @default(0)
+ updatedAt DateTime @updatedAt
+ @@index([owner,nextAt])
+ @@index([recipient])
+}
+model DeskLog {
+ id String @id @default(cuid())
+ orderId String
+ actor String
+ kind String
+ text String @db.Text
+ createdAt DateTime @default(now())
+ @@index([orderId,createdAt])
+ @@index([createdAt,actor])
+}
+model DeskStaff {
+ id String @id
+ seen DateTime?
+ duty Boolean @default(false)
+ shift String @default("")
+}
+model DeskRead {
+ actor String
+ event String
+ createdAt DateTime @default(now())
+ @@id([actor,event])
+}
+
+// Opaque identifiers are case-sensitive. Use a digest for MySQL's default CI collation.
+model OfficialIdentity {
+  key String @id
+  appId String
+  openId String
+  userId String @unique
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model WebLoginState {
+  state String @id
+  proof String
+  expiresAt DateTime
+  @@index([expiresAt])
 }

@@ -1,3 +1,4 @@
+import { createSecretKey, randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 
@@ -6,12 +7,14 @@ type AppRole = "user" | "worker";
 type AccessTokenPayload = JwtPayload & {
   sub: string;
   role: AppRole;
+  channel?: "official";
   typ: "access";
 };
 
 type RefreshTokenPayload = JwtPayload & {
   sub: string;
   role: AppRole;
+  channel?: "official";
   typ: "refresh";
 };
 
@@ -37,6 +40,8 @@ const parseExpireToSeconds = (value: string) => {
 
 @Injectable()
 export class AuthTokenService {
+  // 复用解析后的签名密钥，每个请求仍独立验证签名和过期时间。
+  private readonly signingKey;
   private readonly tokenSecret: string =
     process.env.JWT_SECRET?.trim() ||
     (process.env.NODE_ENV === "production"
@@ -44,6 +49,7 @@ export class AuthTokenService {
       : process.env.WECHAT_MINI_SECRET?.trim() || "dev-playmate-jwt");
   constructor() {
     if (!this.tokenSecret) throw new Error("请配置 JWT_SECRET");
+    this.signingKey = createSecretKey(Buffer.from(this.tokenSecret));
   }
 
   private readonly accessExpiresInRaw = process.env.JWT_ACCESS_EXPIRES_IN?.trim() || "2h";
@@ -56,22 +62,25 @@ export class AuthTokenService {
     return this.refreshExpiresInSec;
   }
 
-  issueTokens(userId: string, role: AppRole): IssuedTokenBundle {
+  issueTokens(userId: string, role: AppRole, channel?: "official"): IssuedTokenBundle {
     const accessPayload: Omit<AccessTokenPayload, "iat" | "exp"> = {
       sub: userId,
+      channel,
       role,
       typ: "access"
     };
     const refreshPayload: Omit<RefreshTokenPayload, "iat" | "exp"> = {
       sub: userId,
+      channel,
       role,
       typ: "refresh"
     };
 
-    const accessToken = jwt.sign(accessPayload, this.tokenSecret, {
+    const accessToken = jwt.sign(accessPayload, this.signingKey, {
       expiresIn: this.accessExpiresInSec
     });
-    const refreshToken = jwt.sign(refreshPayload, this.tokenSecret, {
+    const refreshToken = jwt.sign(refreshPayload, this.signingKey, {
+      jwtid: randomUUID(),
       expiresIn: this.refreshExpiresInSec
     });
 
@@ -84,7 +93,7 @@ export class AuthTokenService {
   }
 
   verifyAccessToken(token: string): AccessTokenPayload {
-    const payload = jwt.verify(token, this.tokenSecret) as AccessTokenPayload;
+    const payload = jwt.verify(token, this.signingKey) as AccessTokenPayload;
     if (payload.typ !== "access" || typeof payload.sub !== "string") {
       throw new Error("Invalid access token");
     }
@@ -95,7 +104,7 @@ export class AuthTokenService {
   }
 
   verifyRefreshToken(token: string): RefreshTokenPayload {
-    const payload = jwt.verify(token, this.tokenSecret) as RefreshTokenPayload;
+    const payload = jwt.verify(token, this.signingKey) as RefreshTokenPayload;
     if (payload.typ !== "refresh" || typeof payload.sub !== "string") {
       throw new Error("Invalid refresh token");
     }

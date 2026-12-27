@@ -9,6 +9,8 @@ export type ProductNotice = {
 };
 
 export type Product = {
+  gamePlatform: "pc" | "mobile";
+  gameName: string;
   id: string;
   name: string;
   imageUrl: string;
@@ -23,6 +25,7 @@ export type Product = {
   rules: string;
   stockText: string;
   badges: string[];
+  serviceSpecs?: Record<string, string>;
   descriptionLines: string[];
   notices: ProductNotice[];
   status: ProductStatus;

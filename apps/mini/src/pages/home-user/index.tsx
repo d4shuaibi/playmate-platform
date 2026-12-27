@@ -1,7 +1,16 @@
+import { InboxBadge } from "../../components/InboxBadge";
+import { club, go, type ReturnHome } from "../../services/club";
+import {
+  CatalogScope,
+  useCatalogScope,
+  platformLabel,
+  matchesScope
+} from "../../components/catalog-scope";
+import { ListSkeleton, useBatch } from "../../components/ListFeedback";
 import { QueryParams } from "../../utils/query-params";
 import { View, Text, Swiper, SwiperItem, ScrollView, Input, Image } from "@tarojs/components";
-import Taro from "@tarojs/taro";
-import React, { useEffect, useMemo, useState } from "react";
+import Taro, { useDidHide, useDidShow } from "@tarojs/taro";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./index.scss";
 import { ContactSupportFab } from "../../components/contact-support/ContactSupportFab";
 import { AppIconFont } from "../../components/icon-font/IconFont";
@@ -10,13 +19,25 @@ import noticeIcon from "../../assets/font/ui-notice.svg";
 import starIcon from "../../assets/font/ui-star.svg";
 import heartFillIcon from "../../assets/font/ui-heartfill.svg";
 import { LoginModal } from "../../components/login-modal/LoginModal";
-import { getRole } from "../../utils/role";
 import { getToken } from "../../utils/session";
 import { openAppPage } from "../../utils/tab-nav";
 import { useTabBarSync } from "../../hooks/useTabBarSync";
-import { prefetchUserTabData } from "../../utils/tab-prefetch";
-import { fetchMiniProductCategories, fetchMiniProducts } from "../../services/products";
+import WorkerHomePage from "../home-worker/index";
+import { CustomerServicePage } from "../customer-service/index";
+
 import {
+  fetchMiniProductCategories,
+  fetchMiniProducts,
+  peekMiniProducts,
+  peekMiniProductCategories,
+  productCoverUrl,
+  type MiniProductCard,
+  type MiniProductCategory
+} from "../../services/products";
+import { miniImageSrc } from "../../services/mini-me";
+import {
+  peekMiniBanners,
+  peekMiniNotices,
   fetchMiniBanners,
   fetchMiniNotices,
   MiniBanner,
@@ -27,6 +48,8 @@ import { GUIDE_SECTIONS } from "../guide/guide-content";
 type ServiceTab = { key: string; label: string };
 
 type ServiceItem = {
+  gamePlatform: string;
+  gameName: string;
   id: string;
   categoryKey: string;
   categoryName: string;
@@ -44,127 +67,206 @@ type ServiceItem = {
 
 const DEFAULT_TABS: ServiceTab[] = [{ key: "all", label: "全部类型" }];
 
+const mapTabs = (cats: MiniProductCategory[]) => [
+  ...DEFAULT_TABS,
+  ...cats.map((c) => ({ key: c.id, label: c.name }))
+];
+const mapServices = (items: MiniProductCard[]): ServiceItem[] =>
+  items.map((item, index) => {
+    const coverClassName =
+      index % 4 === 0
+        ? "userHome__serviceCover--a"
+        : index % 4 === 1
+          ? "userHome__serviceCover--b"
+          : index % 4 === 2
+            ? "userHome__serviceCover--c"
+            : "userHome__serviceCover--d";
+    const resolvedImageUrl = miniImageSrc(productCoverUrl(item));
+    return {
+      id: item.id,
+      categoryKey: item.categoryId,
+      gamePlatform: item.gamePlatform,
+      gameName: item.gameName,
+      categoryName: item.categoryName,
+      title: item.name,
+      subtitle: item.descriptionLines?.[0] ?? item.stockText ?? "",
+      old:
+        item.originPrice && item.originPrice > item.price ? "¥" + item.originPrice.toFixed(2) : "",
+      amount: item.price,
+      sales: item.sales,
+      price: `¥${item.price.toFixed(2)}`,
+      coverClassName,
+      chip: [platformLabel(item.gamePlatform), item.soldOut ? "已售罄" : item.categoryName]
+        .filter(Boolean)
+        .join(" · "),
+      chipClassName: "userHome__coverChip--brand",
+      imageUrl: resolvedImageUrl
+    };
+  });
+function HomeNotices({
+  notices,
+  play,
+  onOpen
+}: {
+  notices: MiniNotice[];
+  play: boolean;
+  onOpen: (id: string) => void;
+}) {
+  const [index, setIndex] = useState(0);
+  const count = notices.length;
+  useEffect(() => {
+    if (!play || count < 2) return;
+    const timer = setInterval(() => setIndex((current) => (current + 1) % count), 3000);
+    return () => clearInterval(timer);
+  }, [count, play]);
+
+  const notice = notices[index] ?? notices[0];
+  if (!notice) return null;
+  return (
+    <View className="userHome__announcement" onClick={() => onOpen(notice.id)}>
+      <Image src={noticeIcon} mode="aspectFit" className="userHome__noticeIcon" />
+      <View className="userHome__announcementCopy" key={notice.id}>
+        {notice.content}
+      </View>
+    </View>
+  );
+}
+
+function HomeBanners({
+  banners,
+  play,
+  openPage
+}: {
+  banners: MiniBanner[];
+  play: boolean;
+  openPage: (url?: string | null) => void;
+}) {
+  const [slide, setSlide] = useState(0);
+  // 循环轮播只挂载当前图片与前后相邻图片，保留所有滑块占位。
+  const near = (index: number) => {
+    const distance = Math.abs(index - (slide < banners.length ? slide : 0));
+    return distance <= 1 || distance === banners.length - 1;
+  };
+  if (process.env.TARO_ENV === "h5" && !banners.length)
+    return <View className="userHome__bannerSwiper" />;
+  return (
+    <Swiper
+      className="userHome__bannerSwiper"
+      onChange={(event) => setSlide(event.detail.current)}
+      indicatorDots
+      circular={process.env.TARO_ENV !== "h5" || banners.length > 1}
+      autoplay={play && banners.length > 1}
+      interval={3500}
+      duration={500}
+      indicatorColor="rgba(255,255,255,0.30)"
+      indicatorActiveColor="#a78bfa"
+    >
+      {banners.map((banner, index) => (
+        <SwiperItem key={banner.id}>
+          <View className="userHome__banner" onClick={() => openPage(banner.linkUrl)}>
+            {banner.imageUrl && near(index) ? (
+              <Image className="userHome__bannerImage" src={banner.imageUrl} mode="aspectFill" />
+            ) : null}
+            <View className="userHome__bannerOverlay">
+              <Text className="userHome__bannerTitle">{banner.title}</Text>
+              <Text className="userHome__bannerSubTitle">{banner.subtitle}</Text>
+            </View>
+          </View>
+        </SwiperItem>
+      ))}
+    </Swiper>
+  );
+}
 const UserHomePage = () => {
-  useTabBarSync();
-  const role = getRole();
-  const [tabs, setTabs] = useState<ServiceTab[]>(DEFAULT_TABS);
+  const role = useTabBarSync();
+  const [catalog, setCatalog] = useState(() => peekMiniProductCategories() ?? []);
+  const { scope, games, categories, choose } = useCatalogScope(catalog);
+  const tabs = mapTabs(categories);
   const [activeTypeKey, setActiveTypeKey] = useState<string>("all");
-  const [services, setServices] = useState<ServiceItem[]>([]);
+  const snapshot = useRef(peekMiniProducts());
+  const [services, setServices] = useState<ServiceItem[]>(() =>
+    mapServices(peekMiniProducts() ?? [])
+  );
   const [loginOpen, setLoginOpen] = useState(false);
   /** 搜索框草稿，确认后跳转分类页并带上 keyword / categoryId */
   const [searchDraft, setSearchDraft] = useState("");
-  const [banners, setBanners] = useState<MiniBanner[]>([]);
-  const [notices, setNotices] = useState<MiniNotice[]>([]);
+  const [banners, setBanners] = useState<MiniBanner[]>(() => peekMiniBanners() ?? []);
+  const [notices, setNotices] = useState<MiniNotice[]>(() => peekMiniNotices() ?? []);
   const [noticePanelOpen, setNoticePanelOpen] = useState(false);
   const [noticeFocusId, setNoticeFocusId] = useState<string | undefined>();
   const [guidePanelOpen, setGuidePanelOpen] = useState(false);
+  const [customerPanelOpen, setCustomerPanelOpen] = useState(false);
 
-  useEffect(() => {
-    prefetchUserTabData();
-  }, []);
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        const categories = await fetchMiniProductCategories();
-        setTabs([
-          { key: "all", label: "全部类型" },
-          ...categories.map((c) => ({ key: c.id, label: c.name }))
-        ]);
-      } catch (error) {
-        console.error(
-          "[home] categories error:",
-          error instanceof Error ? error.message : JSON.stringify(error)
-        );
-        void Taro.showToast({
-          title: error instanceof Error ? error.message : "加载类型失败",
-          icon: "none"
-        });
-      }
-    })();
-  }, []);
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        const [bannersData, noticesData] = await Promise.all([
-          fetchMiniBanners(),
-          fetchMiniNotices()
-        ]);
-        setBanners(bannersData);
-        setNotices(noticesData);
-      } catch (error) {
-        console.error(
-          "[home] home content error:",
-          error instanceof Error ? error.message : JSON.stringify(error)
-        );
-      }
-    })();
-  }, []);
-
+  const [home, personalize] = useState<ReturnHome>();
   const [retry, reload] = useState(0);
-  const [loadState, load] = useState("loading");
+  const [loadState, load] = useState(peekMiniProducts() ? "ready" : "loading");
+
+  const [shown, setShown] = useState(true);
+  useDidHide(() => setShown(false));
+  const play = shown && !guidePanelOpen && !noticePanelOpen;
+  useDidShow(() => {
+    setShown(true);
+    const token = getToken();
+    if (role === "user" && token)
+      void club<ReturnHome>("home")
+        .then((data) => {
+          if (token === getToken()) personalize(data);
+        })
+        .catch(() => personalize(undefined));
+    else personalize(undefined);
+    if (role === "user" && (!peekMiniProducts() || snapshot.current !== peekMiniProducts()))
+      reload((n) => n + 1);
+  });
   useEffect(() => {
+    if (role !== "user") return;
     let current = true;
-    load("loading");
-    setServices([]);
-    void (async () => {
-      try {
-        const items = await fetchMiniProducts({
-          categoryId: activeTypeKey === "all" ? undefined : activeTypeKey
-        });
+    // 各区独立更新，公告异常不影响轮播图和商品。
+    void fetchMiniProductCategories()
+      .then((items) => {
+        if (current) {
+          setCatalog(items);
+          setActiveTypeKey((key) => (items.some((c) => c.id === key) ? key : "all"));
+        }
+      })
+      .catch(() => {
+        if (current) void Taro.showToast({ title: "分类加载失败", icon: "none" });
+      });
+    void fetchMiniBanners()
+      .then((items) => {
+        if (current) setBanners(items);
+      })
+      .catch(() => console.warn("轮播图加载失败"));
+    void fetchMiniNotices()
+      .then((items) => {
+        if (current) setNotices(items);
+      })
+      .catch(() => console.warn("公告加载失败"));
+    if (!peekMiniProducts()) load("loading");
+    void fetchMiniProducts()
+      .then((items) => {
         if (!current) return;
+        if (snapshot.current !== items) {
+          snapshot.current = items;
+          setServices(mapServices(items));
+        }
         load("ready");
-        setServices(
-          items.map((item, index) => {
-            const coverClassName =
-              index % 4 === 0
-                ? "userHome__serviceCover--a"
-                : index % 4 === 1
-                  ? "userHome__serviceCover--b"
-                  : index % 4 === 2
-                    ? "userHome__serviceCover--c"
-                    : "userHome__serviceCover--d";
-            const resolvedImageUrl = item.heroImages?.[0] ?? item.imageUrl ?? "";
-            return {
-              id: item.id,
-              categoryKey: item.categoryId,
-              categoryName: item.categoryName,
-              title: item.name,
-              subtitle: item.descriptionLines?.[0] ?? item.stockText ?? "",
-              old:
-                item.originPrice && item.originPrice > item.price
-                  ? "¥" + item.originPrice.toFixed(2)
-                  : "",
-              amount: item.price,
-              sales: item.sales,
-              price: `¥${item.price.toFixed(2)}`,
-              coverClassName,
-              chip: item.soldOut ? "已售罄" : item.categoryName,
-              chipClassName: "userHome__coverChip--brand",
-              imageUrl: resolvedImageUrl
-            };
-          })
-        );
-      } catch (error) {
-        if (!current) return;
-        load("error");
-        void Taro.showToast({
-          title: error instanceof Error ? error.message : "加载服务失败",
-          icon: "none"
-        });
-      }
-    })();
+      })
+      .catch(() => {
+        if (current) load("error");
+      });
     return () => {
       current = false;
     };
-  }, [activeTypeKey, retry]);
+  }, [role, retry]);
 
   const [sort, sortBy] = useState("综合");
   const visibleServices = useMemo(
     () =>
       services
-        .filter((s) => activeTypeKey === "all" || s.categoryKey === activeTypeKey)
+        .filter(
+          (s) =>
+            matchesScope(s, scope) && (activeTypeKey === "all" || s.categoryKey === activeTypeKey)
+        )
         .sort((x, y) =>
           sort === "销量"
             ? y.sales - x.sales
@@ -174,7 +276,12 @@ const UserHomePage = () => {
                 ? y.amount - x.amount
                 : 0
         ),
-    [activeTypeKey, services, sort]
+    [activeTypeKey, services, sort, scope]
+  );
+  const batch = useBatch(
+    JSON.stringify([activeTypeKey, sort, scope]),
+    visibleServices.length,
+    true
   );
 
   const handleSelectTypeTab = (typeKey: string) => {
@@ -184,6 +291,8 @@ const UserHomePage = () => {
   /** 构造分类页路径，与列表筛选参数一致 */
   const buildCategoryListUrl = () => {
     const query = new QueryParams();
+    if (scope.gamePlatform) query.set("gamePlatform", scope.gamePlatform);
+    if (scope.gameName) query.set("gameName", scope.gameName);
     const trimmedKeyword = searchDraft.trim();
     if (trimmedKeyword.length > 0) {
       query.set("keyword", trimmedKeyword);
@@ -206,7 +315,7 @@ const UserHomePage = () => {
   };
 
   const handleServiceCardClick = (serviceId: string) => {
-    if (!getToken()) {
+    if (process.env.TARO_ENV !== "h5" && !getToken()) {
       setLoginOpen(true);
       return;
     }
@@ -238,6 +347,14 @@ const UserHomePage = () => {
     ? notices.filter((notice) => notice.id === noticeFocusId)
     : notices;
 
+  if (role === "worker") {
+    return (
+      <View className="roleHome">
+        <WorkerHomePage hideBar />
+      </View>
+    );
+  }
+
   return (
     <View className="userHome">
       <View className="userHome__topFixed">
@@ -247,8 +364,13 @@ const UserHomePage = () => {
             <Text className="userHome__brandName">澜动电竞</Text>
           </View>
           <View className="userHome__brandRight">
-            <View className="userHome__iconBtn" aria-label="通知" onClick={() => openNoticePanel()}>
+            <View
+              className="userHome__iconBtn"
+              aria-label="通知"
+              onClick={() => (getToken() ? go("/pages/inbox/index") : openNoticePanel())}
+            >
               <AppIconFont className="userHome__iconText" name="notice" />
+              <InboxBadge />
             </View>
           </View>
         </View>
@@ -270,54 +392,13 @@ const UserHomePage = () => {
 
       <View className="userHome__content">
         <View className="userHome__header">
-          <Swiper
-            className="userHome__bannerSwiper"
-            indicatorDots
-            circular
-            autoplay
-            interval={3500}
-            duration={500}
-            indicatorColor="rgba(255,255,255,0.30)"
-            indicatorActiveColor="#a78bfa"
-          >
-            {banners.map((banner) => (
-              <SwiperItem key={banner.id}>
-                <View className="userHome__banner" onClick={() => openPage(banner.linkUrl)}>
-                  {banner.imageUrl ? (
-                    <Image
-                      className="userHome__bannerImage"
-                      src={banner.imageUrl}
-                      mode="aspectFill"
-                    />
-                  ) : null}
-                  <View className="userHome__bannerOverlay">
-                    <Text className="userHome__bannerTitle">{banner.title}</Text>
-                    <Text className="userHome__bannerSubTitle">{banner.subtitle}</Text>
-                  </View>
-                </View>
-              </SwiperItem>
-            ))}
-          </Swiper>
+          <HomeBanners banners={banners} play={play} openPage={openPage} />
 
-          <View className="userHome__noticeBar">
-            <Image src={noticeIcon} mode="aspectFit" className="userHome__noticeIcon" />
-            <Swiper
-              className="userHome__noticeSwiper"
-              circular
-              vertical
-              autoplay
-              interval={3000}
-              duration={450}
-            >
-              {notices.map((notice) => (
-                <SwiperItem key={notice.id}>
-                  <View className="userHome__noticeItem" onClick={() => openNoticePanel(notice.id)}>
-                    <Text className="userHome__noticeText">{notice.content}</Text>
-                  </View>
-                </SwiperItem>
-              ))}
-            </Swiper>
-          </View>
+          <HomeNotices
+            notices={notices}
+            play={play && !customerPanelOpen}
+            onOpen={openNoticePanel}
+          />
 
           <View className="userHome__quickGrid">
             <View
@@ -343,6 +424,100 @@ const UserHomePage = () => {
           </View>
         </View>
 
+        <View
+          className="flow-links"
+          style={{
+            margin: "12px 16px",
+            padding: "16px",
+            background: "#211e2e",
+            color: "#ded2ff",
+            borderRadius: "16px"
+          }}
+          onClick={() => void Taro.navigateTo({ url: "/pages/workers/index" })}
+        >
+          <Text>找打手</Text>
+          <Text style={{ fontSize: "13px" }}>看评价 · 选服务 ›</Text>
+        </View>
+        {home &&
+        (home.active.length > 0 ||
+          home.partner ||
+          home.online > 0 ||
+          home.deals > 0 ||
+          home.expiring > 0 ||
+          home.frequent.length > 0) ? (
+          <View className="flow-card" style={{ margin: "12px 16px" }}>
+            <View className="flow-title">我的服务</View>
+            {home.active.map((o) => (
+              <View
+                className="flow-links"
+                key={o.id}
+                onClick={() =>
+                  go("/pages/order-detail/index?id=" + encodeURIComponent(o.id) + "&from=orders")
+                }
+              >
+                {o.serviceTitle}
+                <Text>
+                  {o.refundStatus === "pending"
+                    ? "退款中"
+                    : o.status === "pendingPay"
+                      ? "待付款"
+                      : o.status === "pendingDone"
+                        ? "待验收"
+                        : o.status === "serving"
+                          ? "服务中"
+                          : "待接单"}{" "}
+                  ›
+                </Text>
+              </View>
+            ))}
+            {home.partner && (
+              <View className="flow-links">
+                <Text onClick={() => go("/pages/workers/index?id=" + home.partner?.id)}>
+                  上次合作 · {home.partner.name} {home.partner.online ? "在线" : "休息中"}
+                </Text>
+                {home.partner.productId && (
+                  <Text
+                    onClick={() =>
+                      go(
+                        "/pages/checkout/index?id=" +
+                          home.partner?.productId +
+                          "&again=" +
+                          home.partner?.order
+                      )
+                    }
+                  >
+                    再次下单 ›
+                  </Text>
+                )}
+              </View>
+            )}
+            {home.frequent.map((p) => (
+              <View
+                key={p.id}
+                className="flow-links"
+                onClick={() => go("/pages/goods-detail/index?id=" + encodeURIComponent(p.id))}
+              >
+                常买 · {p.name}
+                <Text>¥{Number(p.price).toFixed(2)} ›</Text>
+              </View>
+            ))}
+            {home.online > 0 && (
+              <View onClick={() => go("/pages/workers/index?mode=favorites")}>
+                收藏打手 {home.online} 人在线 ›
+              </View>
+            )}
+            {home.deals > 0 && (
+              <View onClick={() => go("/pages/club/index?mode=products")}>
+                {home.deals} 件收藏商品降价 ›
+              </View>
+            )}
+            {home.expiring > 0 && (
+              <View onClick={() => go("/pages/club/index")}>
+                {home.expiring} 张券将在 3 天内过期 ›
+              </View>
+            )}
+          </View>
+        ) : null}
         <View className="userHome__sectionHeader">
           <Text className="userHome__sectionTitle">精英服务</Text>
           <View
@@ -355,6 +530,16 @@ const UserHomePage = () => {
           </View>
         </View>
 
+        <View style={{ padding: "6px 16px 0" }}>
+          <CatalogScope
+            scope={scope}
+            games={games}
+            onChange={(v) => {
+              choose(v);
+              setActiveTypeKey("all");
+            }}
+          />
+        </View>
         <ScrollView className="userHome__tabsScroll" scrollX enhanced showScrollbar={false}>
           <View className="userHome__tabs">
             {tabs.map((tab) => {
@@ -411,7 +596,7 @@ const UserHomePage = () => {
           })}
         </View>
         <View className="userHome__cardGrid">
-          {visibleServices.map((service) => (
+          {visibleServices.slice(0, batch.size).map((service, index) => (
             <View
               key={service.id}
               className="userHome__serviceCard"
@@ -422,6 +607,7 @@ const UserHomePage = () => {
                 {service.imageUrl ? (
                   <Image
                     className="userHome__serviceImage"
+                    lazyLoad={index >= 4}
                     src={service.imageUrl}
                     onError={() =>
                       setServices((list) =>
@@ -439,6 +625,7 @@ const UserHomePage = () => {
                   {service.chip}
                 </Text>
               </View>
+              {games.length > 1 && <Text className="catalogPath">{service.gameName}</Text>}
               <Text className="userHome__serviceName">{service.title}</Text>
               <Text className="userHome__serviceSub">{service.subtitle}</Text>
               <View className="userHome__serviceBottom">
@@ -448,7 +635,10 @@ const UserHomePage = () => {
               </View>
             </View>
           ))}
-          {visibleServices.length === 0 ? (
+          {batch.footer}
+          {visibleServices.length === 0 && loadState === "loading" ? (
+            <ListSkeleton grid={true} />
+          ) : visibleServices.length === 0 ? (
             <View className="userHome__emptyState">
               <Text
                 className="userHome__emptyStateText"
@@ -467,7 +657,7 @@ const UserHomePage = () => {
         </View>
       </View>
 
-      <ContactSupportFab from="home-user" role={role} />
+      {customerPanelOpen ? null : <ContactSupportFab from="home-user" role={role} />}
 
       <LoginModal visible={loginOpen} onClose={() => setLoginOpen(false)} />
 
@@ -508,15 +698,11 @@ const UserHomePage = () => {
       ) : null}
 
       {guidePanelOpen ? (
-        <View className="userHome__noticePanel">
+        <View
+          className="userHome__noticePanel userHome__guidePanel"
+          style={{ paddingBottom: "calc(48px + env(safe-area-inset-bottom))" }}
+        >
           <View className="userHome__noticePanelHeader">
-            <View
-              className="userHome__noticePanelBack"
-              aria-label="返回"
-              onClick={() => setGuidePanelOpen(false)}
-            >
-              <Text className="userHome__noticePanelBackText">返回</Text>
-            </View>
             <Text className="userHome__noticePanelTitle">下单必看</Text>
           </View>
           <ScrollView className="userHome__noticePanelBody" scrollY enhanced showScrollbar={false}>
@@ -526,18 +712,36 @@ const UserHomePage = () => {
                 <Text className="userHome__noticePanelCopy">{section.text}</Text>
               </View>
             ))}
-            <View
-              className="userHome__guidePanelAction"
-              onClick={() =>
-                void openAppPage("/pages/customer-service/index?from=guide").catch(() =>
-                  Taro.showToast({ title: "页面暂不可用", icon: "none" })
-                )
-              }
-            >
-              <Text className="userHome__guidePanelActionText">联系客服</Text>
-            </View>
           </ScrollView>
+          <View className="userHome__guideFooter">
+            <View
+              className="userHome__guidePanelAction userHome__guideReturn"
+              role="button"
+              onClick={() => setGuidePanelOpen(false)}
+            >
+              <Text>返回</Text>
+            </View>
+            <View
+              role="button"
+              className="userHome__guidePanelAction"
+              onClick={() => {
+                setGuidePanelOpen(false);
+                setCustomerPanelOpen(true);
+              }}
+            >
+              <Text className="userHome__guidePanelActionText">联系客服1</Text>
+            </View>
+          </View>
         </View>
+      ) : null}
+
+      {customerPanelOpen ? (
+        <CustomerServicePage
+          embedded
+          from="guide"
+          role={role}
+          onBack={() => setCustomerPanelOpen(false)}
+        />
       ) : null}
     </View>
   );

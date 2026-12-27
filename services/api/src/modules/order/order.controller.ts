@@ -1,3 +1,4 @@
+import { DeskGuard } from "./desk";
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { AdminAuthGuard } from "../auth/admin-auth.guard";
 import { AdminPermissionGuard } from "../auth/admin-permission.guard";
@@ -6,7 +7,7 @@ import { OrderStatus } from "./order.types";
 import { OrderService } from "./order.service";
 
 @Controller("orders")
-@UseGuards(AdminAuthGuard, AdminPermissionGuard)
+@UseGuards(AdminAuthGuard, AdminPermissionGuard, DeskGuard)
 export class OrderController {
   constructor(private readonly orderService: OrderService) {}
 
@@ -37,6 +38,18 @@ export class OrderController {
   @Get("dispatch-workers") @RequireAdminPermissions("order.dispatch") async workers() {
     return this.orderService.dispatchWorkers();
   }
+  @Get(":id/evidence/:index") @RequireAdminPermissions("order.read") proof(
+    @Param("id") id: string,
+    @Param("index") index: string
+  ) {
+    return this.orderService.evidence(id, index, null);
+  }
+  @Post(":id/dispute-result") @RequireAdminPermissions("order.dispatch") settle(
+    @Param("id") id: string,
+    @Body() body: Record<string, unknown>
+  ) {
+    return this.orderService.settleDispute(id, body?.result);
+  }
   @Get(":id")
   @RequireAdminPermissions("order.read")
   async detail(@Param("id") id: string) {
@@ -44,8 +57,20 @@ export class OrderController {
   }
 
   /**
-   * POST /api/orders/:id/refund/approve  通过退款申请（退款 + 取消订单）
+   * 核对原退款单状态，不发起退款。
    */
+  @Post(":id/refund/query")
+  @RequireAdminPermissions("order.write")
+  queryRefund(@Param("id") id: string) {
+    return this.orderService.approveRefundAdmin(id, "query");
+  }
+
+  @Post(":id/refund/retry")
+  @RequireAdminPermissions("order.write")
+  retryRefund(@Param("id") id: string) {
+    return this.orderService.approveRefundAdmin(id, "retry");
+  }
+
   @Post(":id/refund/approve")
   @RequireAdminPermissions("order.write")
   async approveRefund(@Param("id") id: string) {
@@ -58,7 +83,7 @@ export class OrderController {
   @Post(":id/refund/reject")
   @RequireAdminPermissions("order.write")
   async rejectRefund(@Param("id") id: string) {
-    return this.orderService.rejectRefundAdmin(id);
+    return this.orderService.rejectRefundAdmin(id, true);
   }
 
   /**

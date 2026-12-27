@@ -8,6 +8,10 @@
   padding-bottom: 92px;
 }
 
+.incomeWorker--nativeTab {
+  padding-bottom: calc(16px + var(--tab-bar-height));
+}
+
 .incomeWorker__topBar {
   position: fixed;
   top: 0;

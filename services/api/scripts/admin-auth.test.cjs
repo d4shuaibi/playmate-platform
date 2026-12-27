@@ -9,6 +9,7 @@ process.env.ADMIN_AUTH_ACCOUNTS_JSON = JSON.stringify([
 ]);
 const account = {
   id: "db",
+  sessionVersion: 0,
   username,
   displayName: "DB",
   role: "customer_service",

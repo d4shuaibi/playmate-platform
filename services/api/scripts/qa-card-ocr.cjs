@@ -51,6 +51,7 @@ async function run() {
       b = await photo(u, "back", back);
     users.push({
       userId: u,
+      workerNickname: "北辰" + users.length,
       realName: front.Name,
       idNo,
       age: 1,
