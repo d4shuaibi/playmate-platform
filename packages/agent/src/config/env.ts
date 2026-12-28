@@ -18,7 +18,7 @@ export type AgentEnv = {
     /** 向量模型，如 text-embedding-v3（第3周 RAG 用） */
     embeddingModel: string;
   };
-  /** DeepSeek（对照评测 + 第7周降级备用） */
+  /** DeepSeek（商品客服） */
   deepseek: {
     apiKey: string;
     baseUrl: string;
@@ -53,18 +53,14 @@ export type AgentEnv = {
 
 /** 环境变量原始结构：先做格式校验，再做业务默认值填充。 */
 const envSchema = z.object({
-  QWEN_API_KEY: z
-    .string()
-    .default(
-      "sk-ws-H.XYDHIHP.EeFe.MEUCIHgRuyB2JT5ZAkqTqdHXNxEnx9RgYYQprdDKU03clMEUAiEAuvku9RDiBfXh0Lr9ZZsIYmtq55c6JAb-f5qPeoOVWEc"
-    ),
+  QWEN_API_KEY: z.string().default(""),
   QWEN_BASE_URL: z.string().default("https://dashscope.aliyuncs.com/compatible-mode/v1"),
   QWEN_MODEL: z.string().default("qwen-plus"),
   QWEN_VL_MODEL: z.string().default("qwen-vl-plus"),
   QWEN_EMBEDDING_MODEL: z.string().default("text-embedding-v3"),
   DEEPSEEK_API_KEY: z.string().default(""),
   DEEPSEEK_BASE_URL: z.string().default("https://api.deepseek.com/v1"),
-  DEEPSEEK_MODEL: z.string().default("deepseek-chat"),
+  DEEPSEEK_MODEL: z.string().default("deepseek-v4-pro"),
   PGVECTOR_URL: z.string().default(""),
   REDIS_URL: z.string().default("redis://127.0.0.1:6379"),
   LANGFUSE_PUBLIC_KEY: z.string().default(""),
@@ -81,21 +77,41 @@ const envSchema = z.object({
 /** 环境变量原始结构（zod 推断类型，便于单测构造 fixture）。 */
 export type RawAgentEnv = z.infer<typeof envSchema>;
 
-/**
- * 读取并校验环境变量，生成全局唯一配置。
- * 实现步骤：
- * 1. 用 `envSchema.parse(process.env)` 解析（非法值直接抛错，启动期暴露问题）。
- * 2. 按 `AgentEnv` 结构组装嵌套对象。
- * 3. 生产环境（NODE_ENV=production）下校验 QWEN_API_KEY 非空，缺失即抛错。
- * 4. 缓存结果到模块级变量，避免每次请求重复 parse。
- */
-export const loadAgentEnv = (): AgentEnv => {
-  // 第一步（已实现）：解析并校验原始环境变量；后续步骤按上方注释完成嵌套组装与缓存。
-  const raw = envSchema.parse(process.env);
-  throw new Error("Not implemented: loadAgentEnv", { cause: raw });
-};
+/** 命令行先加载 .env.local，部署环境直接读取进程变量。 */
+export function loadAgentEnv(): AgentEnv {
+  const v = envSchema.parse(process.env);
+  return {
+    deepseek: {
+      apiKey: v.DEEPSEEK_API_KEY.trim(),
+      baseUrl: v.DEEPSEEK_BASE_URL,
+      model: v.DEEPSEEK_MODEL
+    },
+    qwen: {
+      apiKey: v.QWEN_API_KEY.trim(),
+      baseUrl: v.QWEN_BASE_URL,
+      model: v.QWEN_MODEL,
+      vlModel: v.QWEN_VL_MODEL,
+      embeddingModel: v.QWEN_EMBEDDING_MODEL
+    },
+    pgvectorUrl: v.PGVECTOR_URL,
+    redisUrl: v.REDIS_URL,
+    langfuse: {
+      publicKey: v.LANGFUSE_PUBLIC_KEY,
+      secretKey: v.LANGFUSE_SECRET_KEY,
+      baseUrl: v.LANGFUSE_BASE_URL
+    },
+    tencentAsr: {
+      secretId: v.TENCENT_ASR_SECRET_ID,
+      secretKey: v.TENCENT_ASR_SECRET_KEY,
+      appId: v.TENCENT_ASR_APP_ID
+    },
+    runtime: {
+      maxSteps: v.AGENT_MAX_STEPS,
+      timeoutMs: v.AGENT_TIMEOUT_MS,
+      historyLimit: v.AGENT_HISTORY_LIMIT
+    }
+  };
+}
 
-/** 判断 Langfuse 是否已配置（未配置时 observability 模块走 no-op）。 */
-export const isLangfuseEnabled = (env: AgentEnv): boolean => {
-  throw new Error("Not implemented: isLangfuseEnabled", { cause: env });
-};
+export const isLangfuseEnabled = ({ langfuse }: AgentEnv): boolean =>
+  Boolean(langfuse.publicKey && langfuse.secretKey);

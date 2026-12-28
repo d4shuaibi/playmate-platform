@@ -1,15 +1,42 @@
 import type { AgentEnv } from "../config/env";
-import type { ChatMessage, ChatRequestOptions, LLMProvider, ToolCall } from "../llm/types";
+import type {
+  ChatCompletionResult,
+  ChatMessage,
+  ChatRequestOptions,
+  LLMProvider,
+  ToolCall
+} from "../llm/types";
 import type { ToolRegistry } from "../tools/registry";
 import type { ToolContext } from "../tools/types";
 import type { AgentStep, AgentEvent, AgentRunOptions, AgentRunResult } from "./types";
 import { TimeoutError, withTimeout } from "./timeout";
 import { withRetry } from "./retry";
-import { MaxStepsExceededError } from "./errors";
+import { IncompleteReplyError, requireCompleteReply, MaxStepsExceededError } from "./errors";
 
 type RunState = Pick<AgentRunResult, "messages" | "steps" | "usage">;
 type RunContext = ToolContext & { signal: AbortSignal };
 const elapsed = (start: number) => Math.round(performance.now() - start);
+
+function createState(options: AgentRunOptions): RunState {
+  return {
+    messages: [...options.messages],
+    steps: [],
+    usage: { llmCalls: 0, toolCalls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0 }
+  };
+}
+
+/** 用户关闭会话和上层业务取消任务，都应中断本次对话。 */
+function parentSignal(options: AgentRunOptions, context: ToolContext) {
+  return AbortSignal.any([options.signal, context.signal].filter((s): s is AbortSignal => !!s));
+}
+
+/** 非流式调用只关心生成器的 return 值，跳过中间进度。 */
+async function finish(loop: AsyncGenerator<AgentEvent, string>): Promise<string> {
+  // for await 会忽略生成器最终的 return 值，这里手动调用 next 来保留它。
+  let next = await loop.next();
+  while (!next.done) next = await loop.next();
+  return next.value;
+}
 
 /** 每轮用完整消息历史请求模型，直到模型回答或耗尽步数。 */
 export class AgentRuntime {
@@ -28,26 +55,21 @@ export class AgentRuntime {
    */
   async run(options: AgentRunOptions, context: ToolContext): Promise<AgentRunResult> {
     const { maxSteps, timeoutMs } = this.deps.env;
-    const state: RunState = {
-      messages: [...options.messages],
-      steps: [],
-      usage: { llmCalls: 0, toolCalls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0 }
-    };
-    const signals = [options.signal, context.signal].filter(
-      (s): s is AbortSignal => s !== undefined
-    );
-    const outer = AbortSignal.any(signals);
-
+    const state = createState(options);
+    const outer = parentSignal(options, context);
     // 整次运行共用一个截止时间。异常时仍返回已完成的步骤，方便追踪和恢复会话。
     try {
       const answer = await withTimeout(
-        (signal) => this.loop(state, { ...context, signal }, options.maxSteps ?? maxSteps),
+        (signal) =>
+          finish(this.loop(state, { ...context, signal }, options.maxSteps ?? maxSteps, false)),
         options.timeoutMs ?? timeoutMs,
         outer
       );
       return { ...state, finishReason: "completed", answer };
     } catch (error) {
       if (outer.aborted) return { ...state, finishReason: "error", answer: "本次对话已取消。" };
+      if (error instanceof IncompleteReplyError)
+        return { ...state, finishReason: "error", answer: error.message };
       if (error instanceof MaxStepsExceededError)
         return {
           ...state,
@@ -69,12 +91,21 @@ export class AgentRuntime {
   }
 
   /** 核心循环只做一次判断：模型已经给出答案，还是需要先执行工具？ */
-  private async loop(state: RunState, context: RunContext, maxSteps: number): Promise<string> {
+  private async *loop(
+    state: RunState,
+    context: RunContext,
+    maxSteps: number,
+    streaming: boolean
+  ): AsyncGenerator<AgentEvent, string> {
     const { messages, steps, usage } = state;
     const tools = this.deps.tools.toLLMToolSpecs(context.role);
 
     for (let step = 1; step <= maxSteps; step++) {
-      const { reply, trace } = await this.requestStep(
+      context.signal.throwIfAborted();
+      yield { type: "step_start", step };
+      context.signal.throwIfAborted();
+      const { reply, trace } = yield* this.requestStep(
+        streaming,
         step,
         {
           messages: [...messages],
@@ -93,7 +124,7 @@ export class AgentRuntime {
 
       // 整组写入历史。若中途取消，trace 仍能显示已执行的工具，
       // 下一次对话却不会带上缺少配对结果的 tool_calls。
-      const results = await this.executeTools(reply.toolCalls, context, trace, usage);
+      const results = yield* this.executeTools(reply.toolCalls, context, trace, usage);
       context.signal.throwIfAborted();
       messages.push(
         { role: "assistant", content: reply.text, tool_calls: reply.toolCalls },
@@ -104,15 +135,27 @@ export class AgentRuntime {
   }
 
   /** 一步可以包含多次网络尝试。只重试模型请求，避免重放已经执行的业务操作。 */
-  private async requestStep(step: number, request: ChatRequestOptions, usage: RunState["usage"]) {
+  private async *requestStep(
+    streaming: boolean,
+    step: number,
+    request: ChatRequestOptions,
+    usage: RunState["usage"]
+  ) {
     const started = performance.now();
-    const reply = await withRetry(
-      () => {
-        usage.llmCalls++;
-        return this.deps.llm.chat(request);
-      },
-      { signal: request.signal }
-    );
+    // 流式请求已有部分内容送达用户时，重试会重复输出。此处仅为非流式开启自动重试。
+    let reply: ChatCompletionResult;
+    if (streaming) {
+      usage.llmCalls++;
+      reply = yield* this.streamReply(request);
+    } else {
+      reply = await withRetry(
+        () => {
+          usage.llmCalls++;
+          return this.deps.llm.chat(request);
+        },
+        { signal: request.signal }
+      );
+    }
     request.signal?.throwIfAborted();
 
     if (reply.usage) {
@@ -120,6 +163,8 @@ export class AgentRuntime {
       usage.completionTokens += reply.usage.completionTokens;
       usage.totalTokens += reply.usage.totalTokens;
     }
+    // 截断的回答也消耗 Token，先记账，再决定是否可以写入历史或执行工具。
+    requireCompleteReply(reply);
     const trace: AgentStep = {
       step,
       assistantText: reply.text,
@@ -130,7 +175,7 @@ export class AgentRuntime {
   }
 
   /** 按模型给出的顺序执行。即使同名工具调用多次，也能通过 call.id 匹配各自的结果。 */
-  private async executeTools(
+  private async *executeTools(
     calls: ToolCall[],
     context: RunContext,
     trace: AgentStep,
@@ -139,13 +184,19 @@ export class AgentRuntime {
     const results: ChatMessage[] = [];
     for (const call of calls) {
       context.signal.throwIfAborted();
+      const { name, arguments: args } = call.function;
+      const info = { step: trace.step, toolName: name, callId: call.id };
+      yield { type: "tool_call_start" as const, ...info };
+      // 外部可能在看到进度后就取消了，真正发起业务请求前再检查一次。
+      context.signal.throwIfAborted();
       const started = performance.now();
       usage.toolCalls++;
-      const { name, arguments: args } = call.function;
       const result = await this.deps.tools.execute({ id: call.id, name, arguments: args }, context);
       // 底层可能在取消后才返回。此时不能再修改已经交还调用方的 trace。
       context.signal.throwIfAborted();
-      trace.toolCalls.push({ step: trace.step, call, result, durationMs: elapsed(started) });
+      const durationMs = elapsed(started);
+      trace.toolCalls.push({ step: trace.step, call, result, durationMs });
+      yield { type: "tool_call_end" as const, ...info, ok: result.ok, durationMs };
 
       // 注册表把工具错误转为可读的失败结果，模型可以据此纠正参数。
       // 只回传 content，卡片数据 data 留在 trace 中供业务层读取。
@@ -155,20 +206,54 @@ export class AgentRuntime {
   }
 
   /**
-   * 流式执行 Loop（小程序打字机效果 + 工具调用状态提示）。
-   * 与 run 的差异：
-   * 1. LLM 调用改为 llm.chatStream，把 content_delta 透传为 text_delta 事件；
-   *    工具分片用 ToolCallAccumulator 聚合，注意「带 tool_calls 的步骤不要提前把文本当最终答案」。
-   * 2. 工具执行前后分别发 tool_call_start / tool_call_end。
-   * 3. 最终发 done（AgentRunResult）；异常发 error 事件后结束迭代。
+   * 同一个 loop 有两种消费者。run 只取最终答案，runStream 还向外转发每一步进度。
+   * yield* 把内部 yield 的事件逐条交给调用方，表达式的值则是内部 return 的答案。
    */
-  async *runStream(options: AgentRunOptions, context: ToolContext): AsyncIterable<AgentEvent> {
-    // 骨架占位：以 error 事件终止流，待实现后替换为真实 Loop 事件序列。
-    yield { type: "error", error: new Error("Not implemented: AgentRuntime.runStream") };
-    void options;
-    void context;
+  async *runStream(options: AgentRunOptions, context: ToolContext): AsyncGenerator<AgentEvent> {
+    const state = createState(options);
+    const timeoutMs = options.timeoutMs ?? this.deps.env.timeoutMs;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new TimeoutError(timeoutMs)), timeoutMs);
+    const signal = AbortSignal.any([parentSignal(options, context), controller.signal]);
+    try {
+      signal.throwIfAborted();
+      const answer = yield* this.loop(
+        state,
+        { ...context, signal },
+        options.maxSteps ?? this.deps.env.maxSteps,
+        true
+      );
+      yield { type: "done", result: { ...state, answer, finishReason: "completed" } };
+    } catch (error) {
+      const cause = signal.aborted ? signal.reason : error;
+      yield { type: "error", error: cause instanceof Error ? cause : new Error("本次对话已取消") };
+    } finally {
+      // break、异常、正常结束都释放本轮计时器，取消尚未完成的子任务。
+      clearTimeout(timer);
+      controller.abort();
+    }
   }
 
+  /** 增量文字仅代表当前步骤。是否进入下一轮，始终由本轮完整结果决定。 */
+  private async *streamReply(
+    request: ChatRequestOptions
+  ): AsyncGenerator<AgentEvent, ChatCompletionResult> {
+    for await (const event of this.deps.llm.chatStream(request)) {
+      request.signal?.throwIfAborted();
+      switch (event.type) {
+        case "content_delta":
+          yield { type: "text_delta", delta: event.delta };
+          break;
+        case "tool_call_delta":
+          break; // Provider 已按 index 累加，不能边接收边执行。
+        case "error":
+          throw event.error;
+        case "done":
+          return event.result;
+      }
+    }
+    throw new Error("模型流缺少最终结果");
+  }
   /**
    * 组装最终 system prompt（业务人设 + 工具使用约束 + 安全约束）。
    * 建议内容：

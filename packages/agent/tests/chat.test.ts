@@ -37,6 +37,7 @@ for (const Provider of [QwenProvider, DeepSeekProvider]) {
       });
       expect(JSON.parse(init.body)).toEqual({
         ...options,
+        ...(client.name === "deepseek" ? { thinking: { type: "disabled" } } : {}),
         model: "test",
         temperature: 0,
         max_tokens: 12,

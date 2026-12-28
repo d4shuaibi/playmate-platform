@@ -1,3 +1,5 @@
+import { parseEventStream, toChatStreamEvents } from "./stream";
+import type { ChatStreamEvent } from "./types";
 import { z } from "zod";
 import { LLMRequestError } from "./types";
 import type { ChatRequestOptions, ChatCompletionResult } from "./types";
@@ -40,27 +42,30 @@ function errorCode(body: string, key: string) {
   return "";
 }
 
-export async function completeChat(
+/** 两种模式共用请求参数与错误脱敏。成功的流式响应必须原样交给读取器。 */
+async function requestChat(
   provider: string,
   apiKey: string,
   baseUrl: string,
   model: string,
-  options: ChatRequestOptions
-): Promise<ChatCompletionResult> {
+  options: ChatRequestOptions,
+  stream: boolean
+): Promise<Response> {
   const key = apiKey.trim();
   if (!key) throw new LLMRequestError("请配置 " + provider.toUpperCase() + "_API_KEY", provider);
   const { messages, tools, toolChoice, temperature, maxTokens, signal } = options;
   signal?.throwIfAborted();
-  let response: Response;
-  let body: string;
   try {
-    response = await fetch(baseUrl.replace(/\/+$/, "") + "/chat/completions", {
+    const response = await fetch(baseUrl.replace(/\/+$/, "") + "/chat/completions", {
       method: "POST",
       headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
       body: JSON.stringify({
         model,
         messages,
-        stream: false,
+        stream,
+        stream_options: stream ? { include_usage: true } : undefined,
+        // 商品客服使用非思考模式，工具调用后只需回传标准消息。
+        thinking: provider === "deepseek" ? { type: "disabled" } : undefined,
         tools,
         tool_choice: toolChoice,
         temperature,
@@ -68,20 +73,33 @@ export async function completeChat(
       }),
       signal
     });
-    body = await response.text();
+    if (!response.ok) {
+      const body = await response.text();
+      throw new LLMRequestError(
+        provider + " HTTP " + response.status + errorCode(body, key),
+        provider,
+        response.status
+      );
+    }
+    return response;
   } catch (error) {
     signal?.throwIfAborted();
-    if (error instanceof Error && error.name === "AbortError") throw error;
+    if (error instanceof LLMRequestError || (error instanceof Error && error.name === "AbortError"))
+      throw error;
     throw new LLMRequestError(provider + " 请求失败", provider);
   }
-  if (!response.ok)
-    throw new LLMRequestError(
-      provider + " HTTP " + response.status + errorCode(body, key),
-      provider,
-      response.status
-    );
+}
+
+export async function completeChat(
+  provider: string,
+  apiKey: string,
+  baseUrl: string,
+  model: string,
+  options: ChatRequestOptions
+): Promise<ChatCompletionResult> {
+  const response = await requestChat(provider, apiKey, baseUrl, model, options, false);
   try {
-    const { choices, usage } = completion.parse(JSON.parse(body));
+    const { choices, usage } = completion.parse(await response.json());
     const { message, finish_reason } = choiceSchema.parse(choices[0]);
     const toolCalls = message.tool_calls ?? [];
     if (message.content == null && !toolCalls.length && finish_reason !== "content_filter")
@@ -99,6 +117,31 @@ export async function completeChat(
         : undefined
     };
   } catch {
+    options.signal?.throwIfAborted();
     throw new LLMRequestError(provider + " 返回的对话数据格式异常", provider, response.status);
+  }
+}
+
+/** yield* 逐条转发事件，外层退出迭代时，内层读取器也会进入 finally。 */
+export async function* streamChat(
+  provider: string,
+  apiKey: string,
+  baseUrl: string,
+  model: string,
+  options: ChatRequestOptions
+): AsyncGenerator<ChatStreamEvent> {
+  try {
+    const response = await requestChat(provider, apiKey, baseUrl, model, options, true);
+    if (!response.body) throw new LLMRequestError(provider + " 响应为空", provider);
+    yield* toChatStreamEvents(parseEventStream(response.body, options.signal));
+  } catch (error) {
+    options.signal?.throwIfAborted();
+    yield {
+      type: "error",
+      error:
+        error instanceof LLMRequestError
+          ? error
+          : new LLMRequestError(provider + " 流式响应中断或格式异常", provider)
+    };
   }
 }

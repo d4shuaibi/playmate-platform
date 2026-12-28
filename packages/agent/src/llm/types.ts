@@ -68,10 +68,18 @@ export type TokenUsage = {
   totalTokens: number;
 };
 
+/** 后续分片通常只有 arguments，所以 function 内部的字段也允许缺省。 */
+export type ToolCallDelta = {
+  index: number;
+  id?: string;
+  type?: "function";
+  function?: Partial<ToolCall["function"]>;
+};
+
 /** 流式输出事件（第1周 SSE）：content_delta 逐步拼文本，tool_calls 需要按 index 聚合分片。 */
 export type ChatStreamEvent =
   | { type: "content_delta"; delta: string }
-  | { type: "tool_call_delta"; toolCall: Partial<ToolCall> & { index: number } }
+  | { type: "tool_call_delta"; toolCall: ToolCallDelta }
   | { type: "done"; result: ChatCompletionResult }
   | { type: "error"; error: Error };
 

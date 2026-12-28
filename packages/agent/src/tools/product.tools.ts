@@ -31,10 +31,13 @@ const listCategoriesArgs = z.object({});
 
 // ② 服务端响应：TypeScript 类型无法检查网络数据。Zod 校验必需字段，
 // 同时剔除未声明的字段，避免把 createdBy 等内部信息传给模型或前端。
-const category = z.object({ id: z.string().min(1), name: z.string() });
-const product = z.object({
+const catalogItem = z.object({
   id: z.string().min(1),
   name: z.string(),
+  gameName: z.string(),
+  gamePlatform: z.enum(["pc", "mobile"])
+});
+const product = catalogItem.extend({
   price: z.number(),
   originPrice: z.number().nullable(),
   sales: z.number(),
@@ -98,6 +101,8 @@ function summary(item: Omit<z.infer<typeof product>, "sales">) {
   return {
     id: item.id,
     name: item.name,
+    gameName: item.gameName,
+    gamePlatform: item.gamePlatform,
     price: item.price,
     originPrice: item.originPrice,
     soldOut: item.soldOut,
@@ -176,7 +181,7 @@ export const listProductCategoriesTool: ToolDefinition<z.infer<typeof listCatego
   execute: async (_args, context) => {
     const result = await readCatalog(
       "product-categories",
-      z.object({ items: z.array(category) }),
+      z.object({ items: z.array(catalogItem) }),
       context.signal
     );
     if (!result) throw new Error("商品分类接口不可用");

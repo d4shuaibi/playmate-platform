@@ -1,72 +1,217 @@
-import type { ChatCompletionResult, ChatStreamEvent, ToolCall } from "./types";
+import { z } from "zod";
+import type {
+  ChatCompletionResult,
+  ChatStreamEvent,
+  ToolCall,
+  ToolCallDelta,
+  TokenUsage
+} from "./types";
+
+export type ServerSentEvent = { data: string; event?: string };
+
+// 单个事件或一轮的工具参数超过上限时直接报错，防止缺失分隔符导致无限缓存。
+const LIMIT = 1024 * 1024;
 
 /**
- * SSE（Server-Sent Events）流解析工具（第1周：流式输出）。
- * 只负责协议解析，不关心具体模型厂商。
+ * 第一层只理解 SSE。网络包、UTF-8 字符、文本行和事件的边界互不相同。
+ * decoder 保留半个字符，line 保留半行，data 收集一个事件中的多行数据。
+ * 普通注释心跳不产生事件，模型专用的 [DONE] 留给下一层处理。
  */
-
-/** SSE 原始事件：OpenAI 兼容端点每行形如 `data: {...}\n\n`，结束标记 `data: [DONE]`。 */
-export type ServerSentEvent = {
-  /** 事件数据（JSON 字符串或 [DONE]） */
-  data: string;
-  /** 可选事件名（部分厂商会带 event: 行） */
-  event?: string;
-};
-
-/**
- * 将 Response.body 的字节流解析为 SSE 事件序列。
- * 实现步骤：
- * 1. 校验 response.body 非空，用 TextDecoder 按 stream:true 增量解码（处理多字节字符跨 chunk）。
- * 2. 维护字符串缓冲区，以 `\n\n`（兼容 `\r\n\r\n`）切分完整事件块。
- * 3. 每个事件块内按行解析 `data:` / `event:` 前缀，多行 data 用 `\n` 连接。
- * 4. 流结束时 flush 缓冲区残留内容。
- * 5. signal 中止时调用 reader.cancel() 并退出迭代。
- */
-export const parseEventStream = (
+export async function* parseEventStream(
   body: ReadableStream<Uint8Array>,
   signal?: AbortSignal
-): AsyncIterable<ServerSentEvent> => {
-  throw new Error("Not implemented: parseEventStream", { cause: { body, signal } });
-};
+): AsyncGenerator<ServerSentEvent> {
+  if (!body) throw new Error("响应缺少可读流");
+  const reader = body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let line = "",
+    event = "",
+    size = 0;
+  let data: string[] = [];
+  let skipLF = false;
+  let ended = false;
 
-/**
- * tool_calls 分片聚合器。
- * 背景：流式返回中工具调用被拆成多个 delta（index 定位第几个工具调用，
- * id/name 只在首个分片出现，arguments 以字符串片段逐步追加）。
- * 用法：每个 tool_call_delta 调用一次 push()，流结束后调用 build() 得到完整 ToolCall[]。
- */
-export class ToolCallAccumulator {
-  /** key = 分片 index；value = 已累积的部分调用 */
-  private readonly parts = new Map<number, { id: string; name: string; arguments: string }>();
-
-  /** 追加一个分片：按 index 合并 id/name/arguments（arguments 为追加拼接，其余为覆盖）。 */
-  push(delta: { index: number } & Partial<ToolCall>): void {
-    throw new Error("Not implemented: ToolCallAccumulator.push", { cause: delta });
+  // 只有空行才提交当前事件。data: 后最多去掉一个空格，保留正文中的缩进。
+  function consume(value: string): ServerSentEvent | undefined {
+    if (!value) {
+      const record = data.length ? { data: data.join("\n"), ...(event && { event }) } : undefined;
+      data = [];
+      event = "";
+      size = 0;
+      return record;
+    }
+    const colon = value.indexOf(":");
+    const field = colon < 0 ? value : value.slice(0, colon);
+    const text = colon < 0 ? "" : value.slice(colon + 1).replace(/^ /, "");
+    if (field === "data") data.push(text);
+    if (field === "event") event = text;
   }
 
-  /** 输出按 index 升序排列的完整 ToolCall 数组（type 固定为 "function"）。 */
-  build(): ToolCall[] {
-    throw new Error("Not implemented: ToolCallAccumulator.build");
+  // pending read() 不会自行检查 signal。cancel 负责唤醒它，finally 负责释放锁。
+  const cancel = () => {
+    void reader.cancel().catch(() => undefined);
+  };
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    while (!ended) {
+      signal?.throwIfAborted();
+      // 每次 read 可能得到半个汉字，也可能包含多条事件。末尾无参数 decode 刷新解码器。
+      const { done, value } = await reader.read();
+      ended = done;
+      signal?.throwIfAborted();
+      const text = done ? decoder.decode() : decoder.decode(value, { stream: true });
+      for (const char of text) {
+        // CR、LF 都可结束一行。CRLF 即使被拆在两个网络包里也只能算一次。
+        const paired = skipLF && char === "\n";
+        skipLF = char === "\r";
+        if (paired) continue;
+        if (++size > LIMIT) throw new Error("SSE 事件过大");
+        if (char !== "\r" && char !== "\n") {
+          line += char;
+          continue;
+        }
+        const record = consume(line);
+        line = "";
+        if (record) {
+          yield record;
+          signal?.throwIfAborted();
+        }
+      }
+    }
+    // 部分兼容接口在最后一个事件后直接关闭连接，没有补空行。
+    if (line) consume(line);
+    const last = consume("");
+    if (last) yield last;
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+    // 消费者 break 或上层读到 [DONE] 后提前返回，也应停止读取上游。
+    if (!ended) cancel();
+    reader.releaseLock();
   }
 }
 
-/**
- * 将解析后的 SSE 事件流翻译成统一的 ChatStreamEvent 流。
- * 实现步骤：
- * 1. 跳过心跳/空 data；`[DONE]` 时聚合文本 + ToolCallAccumulator 产出 done 事件。
- * 2. JSON.parse 失败的事件忽略并记录（厂商可能插入非 JSON 注释行）。
- * 3. 提取 choices[0].delta 的 content / tool_calls 分别产出 content_delta / tool_call_delta。
- * 4. finish_reason 与 usage 暂存，合并进最终 done.result（ChatCompletionResult）。
- */
-export const toChatStreamEvents = (
-  events: AsyncIterable<ServerSentEvent>
-): AsyncIterable<ChatStreamEvent> => {
-  throw new Error("Not implemented: toChatStreamEvents", { cause: events });
-};
+/** 同一轮可以交错返回多个工具，index 标识位置，id 用来配对后续工具结果。 */
+export class ToolCallAccumulator {
+  private readonly parts = new Map<number, { id: string; name: string; arguments: string }>();
+  private size = 0;
 
-/** 便捷方法：消费整个流式事件序列，返回最终结果（非流式场景复用流式实现时使用）。 */
-export const collectStreamResult = (
+  push(delta: ToolCallDelta) {
+    const { index, id, function: fn } = delta;
+    const part = this.parts.get(index) ?? { id: "", name: "", arguments: "" };
+    if ((id && part.id && id !== part.id) || (fn?.name && part.name && fn.name !== part.name))
+      throw new Error("工具分片标识冲突");
+    this.size += (fn?.arguments?.length ?? 0) + (id?.length ?? 0) + (fn?.name?.length ?? 0);
+    if (this.size > LIMIT || !Number.isSafeInteger(index) || index < 0 || index >= 128)
+      throw new Error("工具分片超出限制");
+    part.id ||= id ?? "";
+    part.name ||= fn?.name ?? "";
+    // 参数是 JSON 字符串的片段。完整拼接后才由 ToolRegistry 解析并校验参数。
+    part.arguments += fn?.arguments ?? "";
+    this.parts.set(index, part);
+  }
+
+  build(): ToolCall[] {
+    const ids = new Set<string>();
+    return Array.from({ length: this.parts.size }, (_, i) => {
+      const part = this.parts.get(i);
+      if (!part?.id || !part.name || ids.has(part.id)) throw new Error("工具调用缺失或重复");
+      ids.add(part.id);
+      return {
+        id: part.id,
+        type: "function",
+        function: { name: part.name, arguments: part.arguments }
+      };
+    });
+  }
+}
+
+// 只提取客服需要的字段。流式接口可能单独发送 choices 为空的用量事件。
+const count = z.number().int().nonnegative();
+const fragment = z.object({
+  index: count,
+  id: z.string().optional(),
+  type: z.literal("function").optional(),
+  function: z.object({ name: z.string().optional(), arguments: z.string().optional() }).optional()
+});
+const chunk = z.object({
+  choices: z.array(
+    z.object({
+      finish_reason: z.string().nullish(),
+      delta: z
+        .object({ content: z.string().nullish(), tool_calls: z.array(fragment).nullish() })
+        .nullish()
+    })
+  ),
+  usage: z.object({ prompt_tokens: count, completion_tokens: count, total_tokens: count }).nullish()
+});
+
+/**
+ * 第二层将模型协议翻译成业务事件。文字可以立即展示，工具只能在完整收尾后执行。
+ * finish_reason 只代表本轮生成结束，还要继续读取 usage 和 [DONE]。
+ */
+export async function* toChatStreamEvents(
+  events: AsyncIterable<ServerSentEvent>
+): AsyncGenerator<ChatStreamEvent> {
+  const calls = new ToolCallAccumulator();
+  let text = "",
+    finishReason = "";
+  let usage: TokenUsage | undefined;
+  for await (const event of events) {
+    const raw = event.data.trim();
+    if (event.event === "error") throw new Error("模型返回流式错误");
+    if (!raw || event.event === "ping") continue;
+    if (raw === "[DONE]") {
+      // 截断时工具标识也可能缺失。丢弃这些片段，保留原始结束原因用于诊断。
+      const toolCalls =
+        finishReason === "tool_calls" || finishReason === "stop" ? calls.build() : [];
+      if (!finishReason || (finishReason === "tool_calls") !== Boolean(toolCalls.length))
+        throw new Error("模型结束原因与工具调用不匹配");
+      yield { type: "done", result: { text, toolCalls, finishReason, usage } };
+      return;
+    }
+    // 不能跳过损坏的 JSON，否则可能悄悄丢掉金额等关键参数。错误中不回显原文。
+    const result = chunk.safeParse(parseJson(raw));
+    if (!result.success) throw new Error("模型流式事件格式异常");
+    const { choices, usage: tokens } = result.data;
+    if (tokens)
+      usage = {
+        promptTokens: tokens.prompt_tokens,
+        completionTokens: tokens.completion_tokens,
+        totalTokens: tokens.total_tokens
+      };
+    // 用量包没有候选回答。先记录 usage，再跳过空的 choices。
+    const choice = choices[0];
+    if (!choice) continue;
+    if (finishReason) throw new Error("模型结束后仍返回内容");
+    const delta = choice.delta;
+    if (delta?.content) {
+      text += delta.content;
+      yield { type: "content_delta", delta: delta.content };
+    }
+    for (const toolCall of delta?.tool_calls ?? []) {
+      calls.push(toolCall);
+      yield { type: "tool_call_delta", toolCall };
+    }
+    finishReason = choice.finish_reason ?? "";
+  }
+  throw new Error("模型连接提前关闭，未收到 [DONE]");
+}
+
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error("模型流式响应 JSON 不完整");
+  }
+}
+
+/** 只需要最终结果时直接消费 done，避免再拼一遍文字和参数。 */
+export async function collectStreamResult(
   events: AsyncIterable<ChatStreamEvent>
-): Promise<ChatCompletionResult> => {
-  throw new Error("Not implemented: collectStreamResult", { cause: events });
-};
+): Promise<ChatCompletionResult> {
+  for await (const event of events) {
+    if (event.type === "error") throw event.error;
+    if (event.type === "done") return event.result;
+  }
+  throw new Error("流式响应缺少最终结果");
+}

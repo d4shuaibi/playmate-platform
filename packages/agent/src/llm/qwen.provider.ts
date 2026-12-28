@@ -1,4 +1,4 @@
-import { completeChat } from "./complete-chat";
+import { completeChat, streamChat } from "./complete-chat";
 import type { AgentEnv } from "../config/env";
 import type {
   ChatCompletionResult,
@@ -50,10 +50,8 @@ export class QwenProvider implements LLMProvider {
    * 4. 迭代结束后聚合所有分片，产出完整 ChatCompletionResult 并 yield done 事件。
    * 5. AbortSignal 触发时取消 reader 并抛出中止错误。
    */
-  async *chatStream(options: ChatRequestOptions): AsyncIterable<ChatStreamEvent> {
-    // 骨架占位：以 error 事件终止流，待实现后替换为真实 SSE 事件序列。
-    yield { type: "error", error: new Error("Not implemented: QwenProvider.chatStream") };
-    options.signal?.throwIfAborted();
+  chatStream(options: ChatRequestOptions): AsyncIterable<ChatStreamEvent> {
+    return streamChat(this.name, this.apiKey, this.baseUrl, this.model, options);
   }
 
   /**

@@ -1,3 +1,4 @@
+import type { ChatCompletionResult } from "../llm/types";
 /**
  * Agent Runtime 统一错误类型（第2周）。
  * 每类错误对应不同的对客策略：可重试、可恢复、必须转人工。
@@ -40,4 +41,30 @@ export class ToolPermissionError extends Error {
     super(`无权执行工具: ${toolName}`);
     this.name = "ToolPermissionError";
   }
+}
+
+const reasons = new Map([
+  ["length", "回答达到输出或上下文长度上限，内容不完整。请缩小问题范围或检查输出上限"],
+  ["content_filter", "回答被模型内容过滤，请调整问题或联系人工客服"],
+  ["insufficient_system_resource", "模型服务资源不足，请稍后重试"],
+  ["stop", "模型结束原因与工具调用不匹配"],
+  ["tool_calls", "模型缺少完整的工具调用"]
+]);
+
+/** [DONE] 只说明传输结束。异常时只显示状态码和用量，不直接记录服务端返回的原文。 */
+export class IncompleteReplyError extends Error {
+  constructor(reason: string, tokens?: number) {
+    const code = /^[a-zA-Z0-9_-]{1,64}$/.test(reason) ? reason : "unknown";
+    const usage = tokens === undefined ? "" : "，本轮输出 " + tokens + " Token";
+    const detail = reasons.get(reason) ?? "模型提前停止，请检查结束原因";
+    super(detail + "（finish_reason=" + code + usage + "）");
+    this.name = "IncompleteReplyError";
+  }
+}
+
+/** 两种调用模式使用同一判断，尤其不能把中途截断的参数交给业务工具。 */
+export function requireCompleteReply({ finishReason, toolCalls, usage }: ChatCompletionResult) {
+  if (finishReason === "stop" && !toolCalls.length) return;
+  if (finishReason === "tool_calls" && toolCalls.length) return;
+  throw new IncompleteReplyError(finishReason, usage?.completionTokens);
 }

@@ -270,5 +270,69 @@ describe("AgentRuntime.run 非流式对话", () => {
     expect(http).toHaveBeenCalledTimes(1);
   });
 
-  it.todo("runStream：待流式 Loop 实现后验证事件顺序");
+  it("runStream 先聚合参数，再回传工具结果，最后展示第二轮文字", async () => {
+    const { runtime, http, execute, request } = setup();
+    function response(...choices: unknown[]) {
+      const events = choices.map(
+        (choice) => "data: " + JSON.stringify({ choices: [choice] }) + "\n\n"
+      );
+      return new Response(events.join("") + "data: [DONE]\n\n");
+    }
+    http
+      .mockResolvedValueOnce(
+        response(
+          {
+            delta: {
+              tool_calls: [{ index: 0, id: "c1", function: { name: "lookup", arguments: '{"key' } }]
+            }
+          },
+          {
+            delta: { tool_calls: [{ index: 0, function: { arguments: 'word":"上分"}' } }] },
+            finish_reason: "tool_calls"
+          }
+        )
+      )
+      .mockResolvedValueOnce(
+        response(
+          { delta: { content: "查询" } },
+          { delta: { content: "完成" }, finish_reason: "stop" }
+        )
+      );
+    const events = [];
+    for await (const event of runtime.runStream({ messages: [question] }, context))
+      events.push(event);
+    expect(events.map((e) => e.type)).toEqual([
+      "step_start",
+      "tool_call_start",
+      "tool_call_end",
+      "step_start",
+      "text_delta",
+      "text_delta",
+      "done"
+    ]);
+    expect(execute).toHaveBeenCalledOnce();
+    expect(request(1).messages.at(-1)).toMatchObject({
+      role: "tool",
+      tool_call_id: "c1",
+      content: "上分-c1"
+    });
+    expect(events.at(-1)).toMatchObject({
+      result: { answer: "查询完成", usage: { llmCalls: 2, toolCalls: 1 } }
+    });
+  });
+
+  it("参数看似完整但未收到 DONE 时不执行工具", async () => {
+    const { runtime, http, execute } = setup();
+    const delta = { tool_calls: [{ index: 0, ...call("c1") }] };
+    http.mockResolvedValueOnce(
+      new Response(
+        "data: " + JSON.stringify({ choices: [{ delta, finish_reason: "tool_calls" }] }) + "\n\n"
+      )
+    );
+    const events = [];
+    for await (const event of runtime.runStream({ messages: [question] }, context))
+      events.push(event.type);
+    expect(events).toEqual(["step_start", "error"]);
+    expect(execute).not.toHaveBeenCalled();
+  });
 });
