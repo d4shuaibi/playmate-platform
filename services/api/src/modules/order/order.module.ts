@@ -1,3 +1,4 @@
+import { SalesController, OfferController } from "./sales.controller";
 import { OfficialAlerts } from "./official-alerts";
 import { DeskController } from "./desk";
 import { FollowUp } from "./follow-up";
@@ -23,6 +24,8 @@ import { WechatPayNotifyController } from "./wechat-pay-notify.controller";
 @Module({
   imports: [AuthModule, ProductModule, FilesModule],
   controllers: [
+    SalesController,
+    OfferController,
     DeskController,
     WorkerHub,
     HubAdmin,

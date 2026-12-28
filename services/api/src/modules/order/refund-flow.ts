@@ -41,7 +41,7 @@ export async function runRefund(
     const existing = row.refundNo ? await pay.queryRefund(no) : null;
     if (existing) {
       if (
-        existing.out_trade_no !== row.id ||
+        existing.out_trade_no !== (row.merchantTradeNo || row.id) ||
         existing.out_refund_no !== no ||
         !matchesRefundAmount(row, existing) ||
         typeof existing.refund_id !== "string" ||
@@ -61,7 +61,7 @@ export async function runRefund(
       if (action === "auto" && !["unknown", "insufficient"].includes(row.refundPhase ?? ""))
         return manual("CHECK_REQUIRED");
       result = await pay.refund({
-        outTradeNo: row.id,
+        outTradeNo: row.merchantTradeNo || row.id,
         outRefundNo: no,
         refundFen: Math.round(Number(row.paidAmount) * 100),
         totalFen: Math.round(Number(row.amount) * 100),

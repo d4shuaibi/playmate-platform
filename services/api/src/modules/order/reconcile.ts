@@ -152,6 +152,7 @@ export async function reconcile(db: PrismaService, actor: string, b: Record<stri
       paidAt: true,
       refundedAt: true,
       paidAmount: true,
+      merchantTradeNo: true,
       wxTransactionId: true,
       refundNo: true,
       refundProviderId: true
@@ -163,7 +164,7 @@ export async function reconcile(db: PrismaService, actor: string, b: Record<stri
       ["退款", o.refundedAt]
     ] as const)
       if (time && chinaDay(+time) === day)
-        expected.set(prefix + ":" + o.id, {
+        expected.set(prefix + ":" + (o.merchantTradeNo || o.id), {
           fen: o.paidAmount.times(100).toNumber(),
           tx: o.wxTransactionId ?? "",
           refund: o.refundNo ?? "",

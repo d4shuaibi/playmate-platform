@@ -22,6 +22,7 @@ export default defineAppConfig({
     "pages/me/index",
     "pages/agreement/index",
     "pages/checkout/index",
+    ...(process.env.TARO_ENV === "h5" ? ["pages/offer/index"] : []),
     "pages/worker-picker/index",
     "pages/workers/index",
     "pages/club/index",

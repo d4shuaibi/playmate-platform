@@ -38,7 +38,7 @@ export const AppLayout = () => {
   const navItems: NavItem[] = [
     {
       key: "finance",
-      label: "打手财务",
+      label: "财务中心",
       icon: <WalletOutlined />,
       path: "/finance",
       permission: "worker.write"

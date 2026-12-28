@@ -1,0 +1,76 @@
+.offer {
+  background: #0c0e14;
+  min-height: 100vh;
+  color: #c8c5d3;
+  padding: 22px 16px 56px;
+  font-size: 14px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+  &__tag {
+    letter-spacing: 2px;
+    color: #c4b5fd;
+    margin: 0 4px 18px;
+  }
+  &__box {
+    margin: 12px 0;
+    padding: 18px;
+    background: #191b24;
+    border: 1px solid #2c303d;
+    border-radius: 18px;
+  }
+  &__title {
+    font-size: 19px;
+    color: #fff;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  &__amount {
+    font-size: 25px;
+    font-weight: 700;
+    color: #62e6bd;
+  }
+  &__qr {
+    display: block;
+    margin: 18px auto;
+    width: 230px;
+    height: 230px;
+    max-width: 100%;
+  }
+  &__error {
+    color: #ffc19f;
+    padding: 12px;
+  }
+  input,
+  textarea,
+  taro-input-core,
+  taro-textarea-core {
+    color: white;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  taro-input-core,
+  taro-textarea-core {
+    display: block;
+    margin: 12px 0;
+    border-bottom: 1px solid #444455;
+    min-height: 40px;
+  }
+  taro-textarea-core {
+    height: 75px;
+  }
+  button,
+  taro-button-core {
+    margin: 15px 0 0;
+    background: #c1a9ff;
+    color: #1c1233;
+    font-size: 15px;
+    font-weight: 700;
+    border-radius: 30px;
+  }
+  taro-checkbox-group-core {
+    display: block;
+    margin-top: 14px;
+    color: #ede8ff;
+  }
+}

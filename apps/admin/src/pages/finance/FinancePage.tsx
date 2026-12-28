@@ -119,6 +119,7 @@ function Lines({ rows }: { rows: Line[] }) {
   );
 }
 const notify = (e: unknown) => message.error(e instanceof Error ? e.message : "操作失败");
+import { TradeFinance } from "../Sales";
 export function FinancePage() {
   const [data, set] = useState<Data>(),
     [tab, change] = useState("pending"),
@@ -228,6 +229,7 @@ export function FinancePage() {
   return (
     <div style={{ padding: 24 }}>
       <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <TradeFinance />
         <Space>
           <Typography.Title level={3} style={{ margin: 0 }}>
             打手财务

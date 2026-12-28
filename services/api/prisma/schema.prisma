@@ -347,6 +347,16 @@ model OrderEvidence {
 }
 
 model BizOrder {
+  reportedTx String?
+  codePayment Boolean @default(false)
+  merchantTradeNo String?
+  paymentReceipt PaymentReceipt?
+  @@index([merchantTradeNo])
+  cashier String?
+  dispatchBy String?
+  refundBy String?
+  deskQuote DeskQuote?
+  saleCosts SaleCost[]
  @@index([updatedAt])
  startAlert Int @default(0)
  startNudge DateTime?
@@ -748,4 +758,60 @@ model WebLoginState {
   proof String
   expiresAt DateTime
   @@index([expiresAt])
+}
+
+model DeskQuote {
+  id String @id @default(cuid())
+  token String @unique
+  actor String
+  requestKey String @unique
+  source String
+  productId String
+  title String
+  rules String @db.LongText
+  priceFen Int
+  discountFen Int
+  worker String?
+  workerName String?
+  note String @db.VarChar(300)
+  channel String
+  state String
+  reviewer String?
+  reviewedAt DateTime?
+  buyer String?
+  orderId String? @unique
+  order BizOrder? @relation(fields:[orderId],references:[id])
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  @@index([actor,createdAt])
+  @@index([state,createdAt])
+}
+model SaleCost {
+  id String @id
+  actor String
+  kind String
+  memo String @db.VarChar(300)
+  fen Int
+  day String
+  orderId String?
+  order BizOrder? @relation(fields:[orderId],references:[id])
+  createdAt DateTime @default(now())
+  reversalOf String? @unique
+  @@index([day])
+  @@index([orderId])
+}
+model CompanyCode {
+  id String @id
+  image String @db.MediumText
+  actor String
+  updatedAt DateTime @updatedAt
+}
+
+// 新流水在独立表内保证一单一付，避免给已有历史订单直接添加唯一约束。
+model PaymentReceipt {
+  orderId String @id
+  order BizOrder @relation(fields:[orderId],references:[id])
+  trade String @unique
+  tx String @unique
+  verifiedAt DateTime @default(now())
 }

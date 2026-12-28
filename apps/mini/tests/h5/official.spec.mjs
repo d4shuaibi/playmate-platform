@@ -201,3 +201,65 @@ test("服务号派单消息打开前先核验打手权限", async ({ page }) => 
   await expect(page).toHaveURL(/worker-order-detail.*id=demo/);
   expect(requests.some((r) => r.path === "/api/worker/access")).toBeTruthy();
 });
+
+for (const channel of ["jsapi", "code"])
+  test("客服专属链接 " + channel, async ({ page }) => {
+    await page.addInitScript((s) => {
+      localStorage.setItem("playmate.wechat.user", JSON.stringify({ data: s }));
+      window.WeixinJSBridge = {
+        invoke(name, args, done) {
+          done({ err_msg: "get_brand_wcpay_request:ok" });
+        }
+      };
+    }, session);
+    let claim,
+      reported = false;
+    await page.route("**/api/mini/club/offer/**", async (route) => {
+      const req = route.request(),
+        body = req.postDataJSON(),
+        action = req.url().split("/").pop();
+      if (action === "claim") {
+        claim = body;
+        paid = channel === "jsapi";
+      }
+      if (action === "report") reported = body.tx === "123456789012345678";
+      await route.fulfill({
+        json: {
+          code: 0,
+          data:
+            action === "claim"
+              ? { id: "demo" }
+              : action === "read"
+                ? {
+                    channel,
+                    priceFen: 10000,
+                    discountFen: 1000,
+                    title: "开单测试",
+                    rules: "QA规则",
+                    hours: 24,
+                    expiresAt: new Date().toISOString(),
+                    reported,
+                    ...(claim ? { orderId: "demo", status: "pendingPay", orderNo: "QA" } : {})
+                  }
+                : true
+        }
+      });
+    });
+    await page.goto("/#/pages/offer/index?token=test");
+    await expect(page.getByText("开单测试")).toBeVisible();
+    await page.getByRole("textbox", { name: "游戏 ID（必填）" }).fill("player");
+    await page.getByRole("textbox", { name: "区服（必填）" }).fill("微信区");
+    await page.locator("taro-checkbox-core").first().click();
+    await page.getByText(/确认订单并查看公司收款码|确认并微信支付/).click({ timeout: 3000 });
+    await expect.poll(() => claim?.total).toBe(9000);
+    expect(claim.token).toBe("test");
+    if (channel === "code") {
+      await page
+        .getByRole("textbox", { name: "微信账单详情里的交易单号" })
+        .fill("123456789012345678");
+      await page.getByText("我已付款，提交核对").click();
+      await expect(page.getByText(/已申报/)).toBeVisible();
+      expect(requests.some((x) => x.path.endsWith("wechat-prepay"))).toBeFalsy();
+    } else
+      await expect.poll(() => requests.some((x) => x.path.endsWith("sync-pay-state"))).toBeTruthy();
+  });

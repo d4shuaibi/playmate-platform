@@ -73,8 +73,8 @@ export class OrderController {
 
   @Post(":id/refund/approve")
   @RequireAdminPermissions("order.write")
-  async approveRefund(@Param("id") id: string) {
-    return this.orderService.approveRefundAdmin(id);
+  async approveRefund(@Req() req: { adminAuth: { sub: string } }, @Param("id") id: string) {
+    return this.orderService.approveRefundAdmin(id, "approve", req.adminAuth.sub);
   }
 
   /**
@@ -82,8 +82,8 @@ export class OrderController {
    */
   @Post(":id/refund/reject")
   @RequireAdminPermissions("order.write")
-  async rejectRefund(@Param("id") id: string) {
-    return this.orderService.rejectRefundAdmin(id, true);
+  async rejectRefund(@Req() req: { adminAuth: { sub: string } }, @Param("id") id: string) {
+    return this.orderService.rejectRefundAdmin(id, true, req.adminAuth.sub);
   }
 
   /**

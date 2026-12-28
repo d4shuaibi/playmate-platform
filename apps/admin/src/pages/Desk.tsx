@@ -415,6 +415,7 @@ function Logs({ logs }: { logs: Log[] }) {
   );
 }
 
+import { Sales } from "./Sales";
 export function DeskPage() {
   const { board: b, send, refresh, offline } = useDesk(),
     [filter, pick] = useState(sessionStorage.getItem("deskFilter") || "全部"),
@@ -671,6 +672,7 @@ export function DeskPage() {
       <Tabs
         items={[
           { key: "queue", label: "优先处理", children: queue },
+          { key: "sales", label: "客服开单与收款", children: <Sales /> },
           { key: "kb", label: "知识库与话术", children: <Library b={b} /> },
           ...(b.manager ? [{ key: "team", label: "排班与质检", children: team }] : [])
         ]}

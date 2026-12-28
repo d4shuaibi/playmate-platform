@@ -330,6 +330,10 @@ const OrderDetailPage = () => {
 
   /** 微信支付：服务端 JSAPI 下单 + 小程序 requestPayment（见微信支付商户文档） */
   const handleWechatPay = async () => {
+    if (detail?.payMethod === "公司收款码待核销") {
+      await navigateToPage("/pages/offer/index?orderId=" + encodeURIComponent(detail.id));
+      return;
+    }
     if (!detail || detail.status !== "pendingPay") return;
     const confirmed = await Taro.showModal({
       title: "支付确认",
@@ -794,7 +798,9 @@ const OrderDetailPage = () => {
               onClick={() => void handleWechatPay()}
               aria-label="微信支付"
             >
-              <Text className="orderDetail__payBtnText">微信支付</Text>
+              <Text className="orderDetail__payBtnText">
+                {detail.payMethod === "公司收款码待核销" ? "公司收款 / 核销" : "微信支付"}
+              </Text>
             </View>
           </View>
         ) : null}

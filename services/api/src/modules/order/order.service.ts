@@ -1,3 +1,6 @@
+import { checkReceipt, check } from "./sales.logic";
+import { mapRowToProduct } from "../product/product.service";
+import type { DeskQuote } from "@prisma/client";
 import { officialApp, paymentEnabled } from "../auth/official-config";
 import { canReceive, windowOf } from "./shifts";
 import { workerPolicy } from "./worker-policy";
@@ -1134,12 +1137,27 @@ ORDER BY w.id LIMIT 21`;
       dispatchLog: logDispatch(row, "老板自选，支付后指派给 " + worker.userId)
     };
   }
+  officialSalesEnabled() {
+    return paymentEnabled() && this.wechatPayService.officialReady();
+  }
+  async quoteWorker(productId: string, id: string) {
+    const [worker] = await this.prisma.$queryRaw<{ name: string }[]>(
+      this.availableWorkers("", productId, id)
+    );
+    if (!worker) throw new ConflictException("该打手暂不可选");
+    return worker.name;
+  }
   public async createMiniOrder(
     userId: string,
     input: Record<string, unknown>,
-    official = false
+    official = false,
+    quote?: DeskQuote
   ): Promise<ApiEnvelope<Order>> {
-    if (official && (!paymentEnabled() || !this.wechatPayService.officialReady()))
+    if (
+      official &&
+      quote?.channel !== "code" &&
+      (!paymentEnabled() || !this.wechatPayService.officialReady())
+    )
       return { code: 403, message: "服务号收款暂未开放", data: null };
     const hours = input?.autoHours ? (await workerPolicy(this.prisma)).hours : 0;
     if (input?.autoHours && input.autoHours !== hours)
@@ -1295,6 +1313,63 @@ ORDER BY w.id LIMIT 21`;
         const previous = await existing();
         if (previous) return previous;
       }
+      if (quote) {
+        // 一份报价只能原子绑定一次。折扣取自后台已审批快照，客户端没有定价权。
+        const booked = await this.prisma.$transaction(async (tx) => {
+          const claim = await tx.deskQuote.updateMany({
+            where: {
+              id: quote.id,
+              state: "ready",
+              buyer: null,
+              orderId: null,
+              expiresAt: { gt: new Date() }
+            },
+            data: { state: "claimed", buyer: userId }
+          });
+          if (!claim.count) throw new ConflictException("链接已使用或已过期，请查看我的订单");
+          await tx.$queryRaw(
+            Prisma.sql`SELECT p.id FROM Product p JOIN ProductCategory c ON p.categoryId=c.id WHERE p.id=${trimmedId} FOR UPDATE`
+          );
+          const fresh = await tx.product.findUniqueOrThrow({
+            where: { id: trimmedId },
+            include: { category: true }
+          });
+          const current = mapRowToProduct(fresh);
+          if (
+            current.categoryDisabled ||
+            current.soldOut ||
+            current.status !== "enabled" ||
+            current.rules !== quote.rules ||
+            current.price !== quote.priceFen / 100 ||
+            [current.name, current.titleAccent].filter(Boolean).join(" ") !== quote.title ||
+            (quote.discountFen > 0 && !quote.reviewer) ||
+            quote.workerName !== (selected?.name ?? null)
+          )
+            throw new ConflictException("报价或打手已变化，请联系重新开单");
+          const codePayment = quote.channel === "code";
+          const order = await tx.bizOrder.create({
+            data: {
+              ...data,
+              codePayment,
+              payMethod: codePayment ? "公司收款码待核销" : "待支付",
+              amount: (quote.priceFen - quote.discountFen) / 100,
+              discountFen: quote.discountFen,
+              note: [quote.note, note].filter(Boolean).join(" / ").slice(0, 300)
+            }
+          });
+          await tx.deskQuote.update({ where: { id: quote.id }, data: { orderId: order.id } });
+          await tx.deskLog.create({
+            data: {
+              actor: quote.actor,
+              orderId: order.id,
+              kind: "开单",
+              text: quote.source + " · " + quote.title
+            }
+          });
+          return order;
+        });
+        return { code: 0, message: "ok", data: mapRowToOrder(booked) };
+      }
       const row = couponId
         ? await this.prisma.$transaction(async (db) => {
             const discountFen = await reserve(
@@ -1410,7 +1485,8 @@ ORDER BY w.id LIMIT 21`;
 
   public async approveRefundAdmin(
     orderId: string,
-    action: RefundAction = "approve"
+    action: RefundAction = "approve",
+    operator?: string
   ): Promise<ApiEnvelope<Order>> {
     const row = await this.prisma.bizOrder.findUnique({ where: { id: orderId } });
     const conflict = (message: string) => ({ code: 409, message, data: null });
@@ -1450,6 +1526,7 @@ ORDER BY w.id LIMIT 21`;
       },
       data: {
         refundLease: lease,
+        ...(action === "approve" ? { refundBy: operator } : {}),
         refundLeaseUntil: until,
         refundNo: no,
         ...(action === "query"
@@ -1528,9 +1605,12 @@ ORDER BY w.id LIMIT 21`;
       !info.refund_id
     )
       return false;
-    const row = await this.prisma.bizOrder.findUnique({ where: { id: info.out_trade_no } });
+    const row =
+      (await this.prisma.bizOrder.findUnique({ where: { id: info.out_trade_no } })) ??
+      (await this.prisma.bizOrder.findFirst({ where: { merchantTradeNo: info.out_trade_no } }));
     if (
       !row ||
+      (row.merchantTradeNo || row.id) !== info.out_trade_no ||
       !row.refundNo ||
       row.refundNo !== info.out_refund_no ||
       (row.refundProviderId && row.refundProviderId !== info.refund_id) ||
@@ -1547,7 +1627,8 @@ ORDER BY w.id LIMIT 21`;
    */
   public async rejectRefundAdmin(
     orderId: string,
-    requireAssessment = false
+    requireAssessment = false,
+    operator?: string
   ): Promise<ApiEnvelope<Order>> {
     const row = await this.prisma.bizOrder.findUnique({ where: { id: orderId } });
     if (!row) return { code: 404, message: "order not found", data: null };
@@ -1565,6 +1646,7 @@ ORDER BY w.id LIMIT 21`;
         where: { id: orderId, updatedAt: row.updatedAt, refundStatus: "pending", refundNo: null },
         data: {
           refundStatus: "rejected",
+          refundBy: operator,
           buyerReadState: null,
           ...(row.pauseBy === "refund" && row.pausedAt
             ? {
@@ -1595,6 +1677,7 @@ ORDER BY w.id LIMIT 21`;
     if (!row) return { code: 404, message: "order not found", data: null };
     const found = mapRowToOrder(row);
 
+    if (row.codePayment && row.reportedTx) throw new ConflictException("已有付款申报，请先核实");
     if (found.status !== "pendingPay") {
       return { code: 400, message: "仅待付款订单可取消", data: null };
     }
@@ -1614,6 +1697,7 @@ ORDER BY w.id LIMIT 21`;
         | "status"
         | "completedAt"
         | "updatedAt"
+        | "dispatchBy"
         | "dispatchLog"
         | "refundStatus"
         | "buyerReadState"
@@ -1960,6 +2044,7 @@ ORDER BY w.id LIMIT 21`;
       workerName:
         profile?.workerNickname ||
         "认证打手 · " + (profile ? workerCode(profile.serial) : worker.id.slice(-6)),
+      dispatchBy: operator,
       dispatchLog: logDispatch(row, operator + " 指派给 " + targetUserId),
       assignedAt: formatCreatedAtFromDate(new Date()),
       updatedAt: new Date()
@@ -2060,6 +2145,7 @@ ORDER BY w.id LIMIT 21`;
     if (
       !row ||
       row.id !== id ||
+      row.codePayment ||
       !this.wechatPayService.matchesMerchant(info, row.payAppId) ||
       (row.payAppId && info.trade_type !== "JSAPI") ||
       !expectedPayer ||
@@ -2072,17 +2158,62 @@ ORDER BY w.id LIMIT 21`;
     return this.recordPayment(id, tx);
   }
 
-  private async recordPayment(id: string, tx: string): Promise<boolean> {
+  async verifyCompanyPayment(id: string, trade: string, tx: string, actor: string) {
+    check(/^[a-zA-Z0-9_*-]{1,32}$/.test(trade) && /^\d{18,40}$/.test(tx), "单号格式错误");
+    const row = await this.prisma.bizOrder.findUnique({ where: { id } });
+    if (!row?.codePayment || row.reportedTx !== tx || row.status !== "pendingPay")
+      throw new ConflictException("请先由顾客提交匹配的微信交易单号，或刷新核对状态");
+    const result = await this.wechatPayService.queryOrderByOutTradeNo(trade).catch(() => {
+      throw new ConflictException("未能向微信确认，保持待核实，请稍后重试");
+    });
+    const time = checkReceipt(result, row, trade, tx, process.env.WECHAT_PAY_MCH_ID || "");
+    try {
+      if (!(await this.recordPayment(id, tx, { actor, trade, time })))
+        throw new ConflictException("状态或流水已变化，请刷新核对");
+    } catch (e) {
+      if ((e as { code?: string }).code === "P2002") throw new ConflictException("流水已被核销");
+      throw e;
+    }
+    return { code: 0, message: "ok", data: true };
+  }
+  private async recordPayment(
+    id: string,
+    tx: string,
+    manual?: { actor: string; trade: string; time: Date }
+  ): Promise<boolean> {
     return this.prisma.$transaction(async (db) => {
       await db.$queryRaw`SELECT id FROM biz_orders WHERE id = ${id} FOR UPDATE`;
       const row = await db.bizOrder.findUnique({ where: { id } });
       if (!row) return false;
-      if (row.wxTransactionId) return row.wxTransactionId === tx;
+      if (!!manual !== !!row.codePayment) return false;
+      if (row.wxTransactionId)
+        return row.wxTransactionId === tx && (!manual || row.merchantTradeNo === manual.trade);
+      if (manual) {
+        if (
+          row.status !== "pendingPay" ||
+          row.reportedTx !== tx ||
+          (await db.bizOrder.count({
+            where: { OR: [{ id: manual.trade }, { wxTransactionId: tx }] }
+          }))
+        )
+          return false;
+        await db.operationsAudit.create({
+          data: {
+            actor: manual.actor,
+            kind: "company-payment",
+            target: id,
+            detail: { trade: manual.trade, tx, fen: row.amount.times(100).toNumber() }
+          }
+        });
+      }
+      const paymentReceipt =
+        tx === "SIMULATED" ? undefined : { create: { tx, trade: manual?.trade ?? id } };
       if (row.status === "cancelled") {
         await db.bizOrder.update({
           where: { id },
           data: {
             wxTransactionId: tx,
+            paymentReceipt,
             paidAmount: row.amount,
             paidAt: new Date(),
             payMethod: "微信支付",
@@ -2100,8 +2231,11 @@ ORDER BY w.id LIMIT 21`;
           waitSince: new Date(),
           ...(await this.dispatchSelection(db, row)),
           paidAmount: row.amount,
-          paidAt: new Date(),
-          payMethod: "微信支付",
+          paidAt: manual?.time ?? new Date(),
+          payMethod: manual ? "公司收款码" : "微信支付",
+          cashier: manual?.actor,
+          merchantTradeNo: manual?.trade,
+          paymentReceipt,
           wxTransactionId: tx
         }
       });
@@ -2131,6 +2265,8 @@ ORDER BY w.id LIMIT 21`;
       return { code: 400, message: "订单状态不可支付", data: null };
     }
 
+    if (row.codePayment)
+      return { code: 409, message: "该订单仅支持公司收款码，请在原链接提交交易单号", data: null };
     if ((row.payAppId || null) !== (official ? officialApp() : null))
       return { code: 409, message: "请从原下单渠道支付", data: null };
     if (official && !this.wechatPayService.officialReady())
@@ -2188,7 +2324,11 @@ ORDER BY w.id LIMIT 21`;
 
     const found = mapRowToOrder(row);
     // 已不是待付款（回调可能已处理）或未配置真实支付（模拟）时，直接返回当前状态
-    if (found.status !== "pendingPay" || this.wechatPayService.shouldSimulateImmediatePay()) {
+    if (
+      row.codePayment ||
+      found.status !== "pendingPay" ||
+      this.wechatPayService.shouldSimulateImmediatePay()
+    ) {
       return { code: 0, message: "ok", data: found };
     }
 

@@ -113,7 +113,7 @@ const statusToApi = (s: CatalogProductStatus): ProductStatus =>
 const statusToDb = (s: ProductStatus): CatalogProductStatus =>
   s === "enabled" ? CatalogProductStatus.enabled : CatalogProductStatus.disabled;
 
-const mapRowToProduct = (row: {
+export const mapRowToProduct = (row: {
   category: { name: string; gameName: string; gamePlatform: "pc" | "mobile"; disabled: boolean };
   id: string;
   name: string;
