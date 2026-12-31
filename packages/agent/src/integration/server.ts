@@ -28,3 +28,5 @@ export function createCustomerServer() {
     close: () => knowledge.close()
   };
 }
+
+export { inspectAgent, probeModel, publishCatalog } from "./management";

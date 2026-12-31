@@ -1,3 +1,4 @@
+import { AgentManagementController } from "./agent-customer.controller";
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
 import { CustomerServiceController } from "./customer-service.controller";
@@ -7,7 +8,11 @@ import { AgentCustomerService } from "./agent-customer.service";
 
 @Module({
   imports: [AuthModule],
-  controllers: [CustomerServiceController, MiniCustomerServiceController],
+  controllers: [
+    AgentManagementController,
+    CustomerServiceController,
+    MiniCustomerServiceController
+  ],
   providers: [CustomerServiceService, AgentCustomerService],
   exports: [CustomerServiceService]
 })

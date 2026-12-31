@@ -88,11 +88,37 @@ export class PgVectorStore {
 
   // 提供 documentId 时整篇替换，普通 upsert 则只更新指定块。
   async upsert(chunks: KnowledgeChunk[], embeddings: number[][], documentId?: string) {
+    return this.write(chunks, embeddings, documentId ? [documentId] : []);
+  }
+
+  async replaceCatalog(chunks: KnowledgeChunk[], embeddings: number[][]) {
+    return this.write(
+      chunks,
+      embeddings,
+      [...new Set(chunks.map((c) => c.documentId))].sort(),
+      true
+    );
+  }
+
+  private async write(
+    chunks: KnowledgeChunk[],
+    embeddings: number[][],
+    ids: string[],
+    catalog = false
+  ) {
     if (chunks.length !== embeddings.length) throw new Error("条款与向量数量不一致");
     const db = await this.pool.connect(); // 事务内所有语句必须走同一个数据库连接。
     try {
       await db.query("BEGIN");
-      if (documentId) {
+      if (catalog) {
+        // 只清理上次由本入口管理的编号，不能误删其他来源和另行导入的资料。
+        await db.query("CREATE TABLE IF NOT EXISTS agent_catalog_ids (id text primary key)");
+        const old = await db.query<{ id: string }>("SELECT id FROM agent_catalog_ids");
+        await db.query("DELETE FROM agent_catalog_ids");
+        await db.query("INSERT INTO agent_catalog_ids SELECT unnest($1::text[])", [ids]);
+        ids = [...new Set([...ids, ...old.rows.map((r) => r.id)])].sort();
+      }
+      for (const documentId of ids) {
         // 同一篇文档并发重建时排队，避免两次导入互相留下尾块。
         await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [documentId]);
         await db.query(`DELETE FROM ${this.table} WHERE document_id=$1`, [documentId]);

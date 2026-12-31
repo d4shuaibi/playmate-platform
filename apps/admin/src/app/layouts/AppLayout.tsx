@@ -1,6 +1,7 @@
 import { DeskBar, DeskProvider } from "../../pages/Desk";
 import { PasswordDialog } from "../../pages/PasswordDialog";
 import {
+  RobotOutlined,
   WalletOutlined,
   DashboardOutlined,
   AppstoreOutlined,
@@ -106,6 +107,13 @@ export const AppLayout = () => {
       label: "客服管理",
       icon: <UserSwitchOutlined />,
       path: "/customer-service-management",
+      permission: "customer_service.write"
+    },
+    {
+      key: "agent",
+      label: "AI 客服管理",
+      icon: <RobotOutlined />,
+      path: "/ai-customer-service",
       permission: "customer_service.write"
     },
     {

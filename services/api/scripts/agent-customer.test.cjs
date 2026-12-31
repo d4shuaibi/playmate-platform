@@ -135,3 +135,44 @@ test('客服服务使用百炼检索和 DeepSeek 回答，数据库检查不调�
   ]);
   assert.match(JSON.stringify(calls[1][2].messages), /联系客服核实/);
 });
+
+const { AgentManagementController } = require('../dist/modules/customer-service/agent-customer.controller');
+const manager = {adminAuth:{sub:'staff',role:'admin'}};
+test('管理接口同时要求管理登录、客服管理权限和管理角色',async()=>{
+ const controller=new AgentManagementController({});
+ assert.deepEqual(Reflect.getMetadata('__guards__',AgentManagementController).map(g=>g.name),['AdminAuthGuard','AdminPermissionGuard']);
+ for(const method of ['status','preview','publish','probe']){
+   const handler=controller[method];
+   assert.ok(Reflect.getMetadataKeys(handler).map(k=>Reflect.getMetadata(k,handler)).flat().includes('customer_service.write'));
+   await assert.rejects(controller[method]({adminAuth:{role:'customer_service',sub:'cs'}},{}),e=>e.getStatus()===403);
+ }
+ await assert.rejects(controller.publish(manager,{}),e=>e.getStatus()===400);
+ await assert.rejects(controller.probe(manager,{target:'unknown'}),e=>e.getStatus()===400);
+});
+test('后台试问复用客服入口，忽略提交者伪造的身份',async()=>{
+ const controller=new AgentManagementController({answer:async(id)=>id});
+ assert.equal((await controller.preview(manager,{userId:'guest'})).data,'admin:staff');
+});
+test('模型检测分离凭据，仅返回耗时和模型信息，拒绝重复检测',async(t)=>{
+ const before=process.env;
+ process.env={...before,DEEPSEEK_API_KEY:'fake-chat',AGENT_EMBEDDING_KEY:'fake-vector',AGENT_EMBEDDING_DIMENSIONS:'1024',PGVECTOR_URL:''};
+ t.after(()=>{process.env=before});
+ const controller=new AgentManagementController({});
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(url,init)=>{
+   calls.push(init.headers.Authorization);
+   if(url.endsWith('/embeddings'))return Response.json({data:[{index:0,embedding:Array(1024).fill(1)}]});
+   return Response.json({choices:[{finish_reason:'stop',message:{content:'OK'}}]});
+ });
+ const status=await controller.status(manager);
+ assert.equal(status.data.database,false);
+ assert.ok(status.data.bundled>0);
+ assert.equal(calls.length,0);
+ const first=controller.probe(manager,{target:'embedding'});
+ await assert.rejects(controller.probe(manager,{target:'embedding'}),e=>e.getStatus()===429);
+ assert.equal((await first).data.dimensions,1024);
+ const response=await controller.probe(manager,{target:'deepseek'});
+ assert.ok(response.data.model);
+ assert.ok(!JSON.stringify(response).includes('fake-'));
+ assert.deepEqual(calls,['Bearer fake-vector','Bearer fake-chat']);
+});

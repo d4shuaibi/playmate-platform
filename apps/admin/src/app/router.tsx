@@ -1,3 +1,4 @@
+import { AgentManagement } from "../pages/AgentManagement";
 import { DeskPage } from "../pages/Desk";
 import { ClubPage } from "../pages/ClubPage";
 import { FinancePage } from "../pages/finance/FinancePage";
@@ -56,6 +57,14 @@ export const AppRouter = () => {
                   <OverviewPage />
                 </RequireAdminPermission>
               </RequireAdminRole>
+            }
+          />
+          <Route
+            path="/ai-customer-service"
+            element={
+              <RequireAdminPermission permission="customer_service.write">
+                <AgentManagement />
+              </RequireAdminPermission>
             }
           />
           <Route

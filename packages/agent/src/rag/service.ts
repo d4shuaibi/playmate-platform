@@ -65,9 +65,8 @@ async function rerank(query: string, hits: RetrievalResult[]) {
     .map((row) => hits[row.index].chunk.id);
 }
 
-export function openKnowledge() {
-  const { qwen, pgvectorUrl } = loadAgentEnv();
-  if (!pgvectorUrl) throw new Error("未配置独立知识库 PGVECTOR_URL");
+export function createEmbeddings() {
+  const { qwen } = loadAgentEnv();
   // 对话模型仍是 DeepSeek。向量模型可单独换成兼容接口，切换时必须重建索引和向量。
   const dimensions = z.coerce
     .number()
@@ -83,6 +82,17 @@ export function openKnowledge() {
     model: process.env.AGENT_EMBEDDING_MODEL ?? qwen.embeddingModel,
     dimensions
   });
+  return {
+    embeddings,
+    embeddingKey,
+    dimensions,
+    model: process.env.AGENT_EMBEDDING_MODEL ?? qwen.embeddingModel
+  };
+}
+export function openKnowledge() {
+  const { pgvectorUrl } = loadAgentEnv();
+  if (!pgvectorUrl) throw Error("未配置独立知识库 PGVECTOR_URL");
+  const { embeddings, embeddingKey, dimensions } = createEmbeddings();
   const minSimilarity = z.coerce
     .number()
     .min(-1)

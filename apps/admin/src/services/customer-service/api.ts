@@ -248,3 +248,18 @@ export const requestEnableCustomerServiceAgent = async (accessToken: string, age
 
   return unwrapEnvelope<{ success: true }>(response);
 };
+
+export async function agentRequest<T>(
+  action: "status" | "probe" | "publish" | "preview",
+  body?: object
+) {
+  const res = await fetch(buildUrl("/customer-service/agent/" + action), {
+    method: body ? "POST" : "GET",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json", ...buildAuthHeader(ensureAccessToken()) },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (res.status === 429) throw Error("操作过快，请稍后再试");
+  if (res.status === 504) throw Error("请求超时，请先刷新核对结果");
+  return unwrapEnvelope<T>(res);
+}
