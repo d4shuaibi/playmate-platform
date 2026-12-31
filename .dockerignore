@@ -11,3 +11,5 @@
 
 apps/mini/dist-h5/
 apps/mini/test-results/
+
+**/dist-server

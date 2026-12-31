@@ -15,7 +15,7 @@ export type AgentEnv = {
     model: string;
     /** 多模态模型，如 qwen-vl-plus（第5周图片理解用） */
     vlModel: string;
-    /** 向量模型，如 text-embedding-v3（第3周 RAG 用） */
+    /** 向量模型，如 text-embedding-v4（第3周 RAG 用） */
     embeddingModel: string;
   };
   /** DeepSeek（商品客服） */
@@ -57,7 +57,7 @@ const envSchema = z.object({
   QWEN_BASE_URL: z.string().default("https://dashscope.aliyuncs.com/compatible-mode/v1"),
   QWEN_MODEL: z.string().default("qwen-plus"),
   QWEN_VL_MODEL: z.string().default("qwen-vl-plus"),
-  QWEN_EMBEDDING_MODEL: z.string().default("text-embedding-v3"),
+  QWEN_EMBEDDING_MODEL: z.string().default("text-embedding-v4"),
   DEEPSEEK_API_KEY: z.string().default(""),
   DEEPSEEK_BASE_URL: z.string().default("https://api.deepseek.com/v1"),
   DEEPSEEK_MODEL: z.string().default("deepseek-v4-pro"),

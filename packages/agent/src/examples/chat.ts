@@ -1,3 +1,4 @@
+import { openKnowledge, prepareRules, handoff, isPolicyQuestion } from "../rag/service";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { DeepSeekProvider } from "../llm/deepseek.provider";
@@ -19,7 +20,7 @@ const loop = args.includes("--loop");
 const streaming = args.includes("--stream");
 const question =
   args
-    .filter((arg) => arg !== "--loop" && arg !== "--stream")
+    .filter((arg) => arg !== "--rag" && arg !== "--loop" && arg !== "--stream")
     .join(" ")
     .trim() || "请查询搜撤协作目前有哪些商品，告诉我商品名称、现价和是否售罄。";
 const tools = new ToolRegistry().registerAll(productTools);
@@ -98,19 +99,48 @@ async function main() {
     throw new Error("AGENT_CHAT_MAX_TOKENS 必须是正整数");
   const llm = new CliDeepSeek(deepseek, maxTokens);
   console.log("模型", llm.model, "问题", question);
+  // 明确指定规则问题，或为已配置知识库的常见政策问题自动检索。
+  // 和纯商品咨询分开，防止把商品文案中的“包退”误当成全店承诺。
+  const policy = isPolicyQuestion(question);
+  const useRules = args.includes("--rag") || policy;
+  let rules: Awaited<ReturnType<typeof prepareRules>> = null;
+  if (useRules) {
+    if (!process.env.PGVECTOR_URL) {
+      console.log(handoff);
+      return;
+    }
+    const knowledge = openKnowledge();
+    try {
+      rules = await prepareRules(knowledge.base, question);
+    } catch {
+      console.warn("规则服务不可用");
+    } finally {
+      await knowledge.close();
+    }
+    if (!rules) {
+      console.log(handoff);
+      return;
+    }
+    console.log("检索到的条款", rules.citations);
+  }
   const user: ChatMessage = { role: "user", content: question };
-  if (!loop) {
-    const rows = await catalog();
+  if (!loop || rules) {
+    const rows = rules ? [] : await catalog();
     const request: ChatRequestOptions = {
-      messages: [
-        {
-          role: "system",
-          content:
-            system +
-            "以下为公开商品目录节选（最多 10 个分类，每类最多 10 条），只回答节选能确认的信息。"
-        },
-        { role: "user", content: JSON.stringify({ catalog: rows, question }) }
-      ],
+      messages: rules
+        ? [
+            { role: "system", content: system + rules.instruction },
+            { role: "user", content: rules.content }
+          ]
+        : [
+            {
+              role: "system",
+              content:
+                system +
+                "以下为公开商品目录节选（最多 10 个分类，每类最多 10 条），只回答节选能确认的信息。"
+            },
+            { role: "user", content: JSON.stringify({ catalog: rows, question }) }
+          ],
       signal: AbortSignal.any([session.signal, AbortSignal.timeout(30000)])
     };
     // --stream 仍然只请求一次模型，便于先观察纯文本分片。

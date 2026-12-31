@@ -29,6 +29,7 @@ export type AgentStep = {
 export type AgentRunResult = {
   /** 最终对客回答文本 */
   answer: string;
+  knowledgeHits?: import("../rag/types").RetrievalResult[];
   /** 追加后的完整消息序列（含 assistant/tool 消息），调用方负责写入会话存储 */
   messages: ChatMessage[];
   steps: AgentStep[];
@@ -69,4 +70,6 @@ export type AgentRunOptions = {
   timeoutMs?: number;
   /** 外部中止（用户关闭页面/请求被取消） */
   signal?: AbortSignal;
+  /** 由服务端决定本轮允许读取的资料，未指定时只查公开店规。 */
+  knowledgeSource?: string;
 };

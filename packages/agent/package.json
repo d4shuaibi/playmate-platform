@@ -9,11 +9,28 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist-server/integration/server.d.ts",
+      "require": "./dist-server/integration/server.js"
     }
   },
+  "typesVersions": {
+    "*": {
+      "server": [
+        "dist-server/integration/server.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist",
+    "dist-server"
+  ],
   "scripts": {
+    "rag:ingest": "tsx src/rag/ingest.ts",
     "chat": "tsx src/examples/chat.ts",
     "build": "tsc -p tsconfig.build.json",
+    "build:server": "node build-server.cjs clean && tsc -p tsconfig.server.json && node build-server.cjs manifest",
     "lint": "eslint . --ext ts --max-warnings 0",
     "type-check": "tsc --noEmit",
     "test": "vitest run",

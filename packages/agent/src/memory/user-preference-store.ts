@@ -31,9 +31,18 @@ export class UserPreferenceStore {
     private readonly options?: { ttlSeconds?: number }
   ) {}
 
+  private key(id: string) {
+    if (!id) throw new Error("匿名用户不保存长期偏好");
+    return "agent:prefs:" + id;
+  }
+
   /** 读取偏好；不存在返回 userPreferenceSchema 的默认值（空对象解析结果）。 */
   async get(userId: string): Promise<UserPreference> {
-    throw new Error("Not implemented: UserPreferenceStore.get", { cause: userId });
+    const fields = await this.redis.hgetall(this.key(userId));
+    // 每个字段独立编码，预算 0 是有效数字，不能用真假判断把它扔掉。
+    return userPreferenceSchema.parse(
+      Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, JSON.parse(v)]))
+    );
   }
 
   /**
@@ -43,12 +52,29 @@ export class UserPreferenceStore {
    * 2. 合并结果再过一次 schema 校验，写回 Hash 并续 TTL。
    */
   async merge(userId: string, patch: Partial<UserPreference>): Promise<UserPreference> {
-    throw new Error("Not implemented: UserPreferenceStore.merge", { cause: { userId, patch } });
+    const old = await this.get(userId);
+    const fields = Object.fromEntries(
+      Object.entries(patch).filter(([, value]) => value !== undefined)
+    );
+    // 这里只允许偏好字段。疑似手机号或身份证的补丁整次舍弃，避免落进长期记忆。
+    if (/\d{11,}/.test(JSON.stringify(fields).replace(/[\s-]/g, ""))) return old;
+    const next = userPreferenceSchema.parse({ ...old, ...fields });
+    for (const k of ["favoriteGames", "serviceGoals"] as const)
+      next[k] = [...new Set([...old[k], ...next[k]])];
+    if ((next.budgetMin ?? 0) > (next.budgetMax ?? Infinity)) return old;
+    const values = Object.fromEntries(Object.entries(next).map(([k, v]) => [k, JSON.stringify(v)]));
+    const key = this.key(userId);
+    await this.redis
+      .multi()
+      .hset(key, values)
+      .expire(key, this.options?.ttlSeconds ?? 2592000)
+      .exec();
+    return next;
   }
 
   /** 清除偏好（用户要求「忘掉我的偏好」/隐私删除请求时调用）。 */
   async forget(userId: string): Promise<void> {
-    throw new Error("Not implemented: UserPreferenceStore.forget", { cause: userId });
+    await this.redis.del(this.key(userId));
   }
 
   /**
@@ -64,13 +90,34 @@ export class UserPreferenceStore {
     messages: ChatMessage[];
     signal?: AbortSignal;
   }): Promise<UserPreference> {
-    throw new Error("Not implemented: UserPreferenceStore.extractFromConversation", {
-      cause: params
+    // 只取顾客自己说过的文字。助手推荐过的游戏不等于顾客真的喜欢。
+    const recent = params.messages
+      .filter((m) => m.role === "user" && typeof m.content === "string")
+      .slice(-6);
+    if (!recent.length) return this.get(params.userId);
+    const patch = await params.llm.generateStructured({
+      schema: userPreferenceSchema,
+      schemaName: "preference",
+      signal: params.signal,
+      messages: [
+        {
+          role: "system",
+          content:
+            "只从明确的长期习惯提取 favoriteGames、budgetMin、budgetMax、preferredRegion、serviceGoals。忽略本次临时预算和个人身份信息。没有偏好返回空对象。"
+        },
+        { role: "user", content: JSON.stringify(recent) }
+      ]
     });
+    return this.merge(params.userId, patch);
   }
 
   /** 把偏好渲染为注入 system prompt 的短文本（无偏好时返回空字符串，不浪费 token）。 */
   toPromptText(preference: UserPreference): string {
-    throw new Error("Not implemented: UserPreferenceStore.toPromptText", { cause: preference });
+    const fields = Object.entries(preference).filter(([, v]) =>
+      Array.isArray(v) ? v.length > 0 : v !== undefined
+    );
+    return fields.length
+      ? "历史偏好仅供参考，以本次明确要求为准：" + JSON.stringify(Object.fromEntries(fields))
+      : "";
   }
 }

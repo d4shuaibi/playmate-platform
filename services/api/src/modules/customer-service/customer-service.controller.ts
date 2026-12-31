@@ -14,12 +14,22 @@ import { AdminAuthGuard } from "../auth/admin-auth.guard";
 import { AdminPermissionGuard } from "../auth/admin-permission.guard";
 import { RequireAdminPermissions } from "../auth/admin-permission.decorator";
 import { CustomerServiceService } from "./customer-service.service";
+import { AgentCustomerService } from "./agent-customer.service";
 
 type Actor = { adminAuth?: { role: string } };
 @Controller("customer-service")
 @UseGuards(AdminAuthGuard, AdminPermissionGuard)
 export class CustomerServiceController {
-  constructor(private readonly customerServiceService: CustomerServiceService) {}
+  constructor(
+    private readonly customerServiceService: CustomerServiceService,
+    private readonly agentCustomer: AgentCustomerService
+  ) {}
+  @Get("agent/connection")
+  @Header("Cache-Control", "no-store")
+  @RequireAdminPermissions("customer_service.write")
+  async checkAgentConnection() {
+    return { code: 0, message: "ok", data: await this.agentCustomer.checkConnection() };
+  }
 
   /**
    * GET /api/customer-service/agents?keyword=&disabled=&page=&pageSize=

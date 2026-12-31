@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "target": "ES2022",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "outDir": "dist-server",
+    "rootDir": "src",
+    "declaration": true
+  },
+  "include": ["src/integration/server.ts", "src/rag/ingest.ts"]
+}

@@ -336,3 +336,146 @@ describe("AgentRuntime.run 非流式对话", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 });
+it("strict retrieval hands off when vector search is unavailable", async () => {
+  const retrieve = vi.fn().mockRejectedValue(new Error("offline"));
+  const runtime = new AgentRuntime({
+    llm: {} as never,
+    tools: new ToolRegistry(),
+    knowledgeBase: { retrieve } as never,
+    requireVector: true,
+    env: { timeoutMs: 5000, maxSteps: 4, historyLimit: 8 }
+  });
+  const message = { role: "user" as const, content: "物资搜撤的目标物资归谁" };
+  const result = await runtime.run({ messages: [message] }, context);
+  expect(retrieve).toHaveBeenCalledWith({
+    question: message.content,
+    source: "manual:public",
+    requireVector: true
+  });
+  expect(result.answer).toContain("人工");
+  await runtime.run({ messages: [message], knowledgeSource: "product:P-71128" }, context);
+  expect(retrieve).toHaveBeenLastCalledWith({
+    question: message.content,
+    source: "product:P-71128",
+    requireVector: true
+  });
+  for await (const event of runtime.runStream(
+    { messages: [message], knowledgeSource: "product:P-16213" },
+    context
+  )) {
+    void event;
+  }
+  expect(retrieve).toHaveBeenLastCalledWith({
+    question: message.content,
+    source: "product:P-16213",
+    requireVector: true
+  });
+});
+it("strict mode hands off without a knowledge base", async () => {
+  const runtime = new AgentRuntime({
+    llm: {} as never,
+    tools: new ToolRegistry(),
+    requireVector: true,
+    env: { timeoutMs: 5000, maxSteps: 4, historyLimit: 8 }
+  });
+  const result = await runtime.run(
+    { messages: [{ role: "user", content: "航天探路的物资归谁" }] },
+    context
+  );
+  expect(result.answer).toContain("人工");
+});
+it("returns the retrieved evidence in strict mode", async () => {
+  const http = vi.fn<typeof fetch>().mockResolvedValue(reply("回答"));
+  vi.stubGlobal("fetch", http);
+  const hit = {
+    chunk: { id: "K1", source: "product:P-71128", title: "物资搜撤", text: "原文" },
+    score: 0.1,
+    matchedBy: "vector"
+  };
+  const retrieve = vi.fn().mockResolvedValue([hit]);
+  const knowledgeBase = { retrieve, buildContextText: vi.fn().mockReturnValue("原文") };
+  const llm = new QwenProvider({
+    baseUrl: "https://model.invalid/v1",
+    apiKey: "test-only",
+    model: "qwen-test",
+    vlModel: "unused",
+    embeddingModel: "unused"
+  });
+  const runtime = new AgentRuntime({
+    llm,
+    tools: new ToolRegistry(),
+    knowledgeBase: knowledgeBase as never,
+    requireVector: true,
+    env: { timeoutMs: 5000, maxSteps: 4, historyLimit: 8 }
+  });
+  const message = { role: "user" as const, content: "端游物资搜撤的目标物资归谁" };
+  const result = await runtime.run(
+    { messages: [message], knowledgeSource: "product:P-71128" },
+    context
+  );
+  expect(result.knowledgeHits).toEqual([hit]);
+  expect(retrieve).toHaveBeenCalledWith({
+    question: message.content,
+    source: "product:P-71128",
+    requireVector: true
+  });
+});
+it("customer service resolves scope and requires vector retrieval", async () => {
+  const { CustomerService } = await import("../../src/integration/customer-service");
+  const retrieve = vi.fn().mockRejectedValue(new Error("offline"));
+  const service = new CustomerService({
+    llm: {} as never,
+    knowledgeBase: { retrieve } as never,
+    env: { timeoutMs: 5000, maxSteps: 4, historyLimit: 8 }
+  });
+  expect((await service.answer({ question: "物资搜撤的目标物资归谁" }, context)).kind).toBe(
+    "ambiguous"
+  );
+  expect(retrieve).not.toHaveBeenCalled();
+  expect(
+    (await service.answer({ question: "目标物资归谁", productId: "P-71128" }, context)).kind
+  ).toBe("handoff");
+  expect(retrieve).toHaveBeenLastCalledWith({
+    question: "目标物资归谁",
+    source: "product:P-71128",
+    requireVector: true
+  });
+});
+it("customer service exposes scoped vector evidence and fails closed", async () => {
+  const { CustomerService } = await import("../../src/integration/customer-service");
+  const good = {
+    chunk: { source: "product:P-71128", title: "规则", text: "原文", tags: ["internal"] },
+    matchedBy: "vector",
+    score: 1
+  };
+  const run = vi
+    .spyOn(AgentRuntime.prototype, "run")
+    .mockResolvedValue({
+      finishReason: "completed",
+      answer: "回答",
+      knowledgeHits: [good]
+    } as never);
+  const service = new CustomerService({
+    llm: {} as never,
+    knowledgeBase: {} as never,
+    env: { timeoutMs: 5000, maxSteps: 4, historyLimit: 8 }
+  });
+  const input = { question: "目标物资归谁", productId: "P-71128" };
+  const result = await service.answer(input, context);
+  expect(result.kind).toBe("answer");
+  if (result.kind === "answer")
+    expect(result.evidence).toEqual([{ title: "规则", text: "原文", matchedBy: "vector" }]);
+  run.mockResolvedValueOnce({
+    finishReason: "completed",
+    answer: "回答",
+    knowledgeHits: [good, { ...good, chunk: { ...good.chunk, source: "product:P-16213" } }]
+  } as never);
+  expect((await service.answer(input, context)).kind).toBe("handoff");
+  run.mockResolvedValueOnce({
+    finishReason: "completed",
+    answer: "回答",
+    knowledgeHits: [good, { ...good, matchedBy: "keyword" }]
+  } as never);
+  expect((await service.answer(input, context)).kind).toBe("handoff");
+  run.mockRestore();
+});

@@ -18,6 +18,7 @@ export const DEFAULT_PRICING: Record<string, ModelPricing> = {
   "qwen-plus": { inputPer1k: 0.0008, outputPer1k: 0.002 },
   "qwen-vl-plus": { inputPer1k: 0.0015, outputPer1k: 0.0045 },
   "deepseek-chat": { inputPer1k: 0.001, outputPer1k: 0.002 },
+  "text-embedding-v4": { inputPer1k: 0.0005, outputPer1k: 0 },
   "text-embedding-v3": { inputPer1k: 0.0005, outputPer1k: 0 }
 };
 

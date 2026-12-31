@@ -12,7 +12,7 @@ export type SessionMeta = {
   userId: string;
   createdAt: number;
   updatedAt: number;
-  /** 最近一次上下文压缩时间（压缩摘要作为一条 system 消息保留在 messages 头部） */
+  /** 最近一次上下文压缩时间（压缩摘要作为一条 assistant 消息保留在 messages 头部） */
   compressedAt?: number;
 };
 
@@ -43,27 +43,78 @@ export class RedisConversationStore implements ConversationStore {
     private readonly options?: { ttlSeconds?: number }
   ) {}
 
-  async loadMessages(sessionId: string): Promise<ChatMessage[]> {
-    throw new Error("Not implemented: RedisConversationStore.loadMessages", { cause: sessionId });
+  private keys(id: string) {
+    if (!id) throw new Error("缺少会话编号");
+    // 花括号让同一会话的两个键落在同一个 Redis Cluster 分片上。
+    const root = "agent:session:{" + encodeURIComponent(id) + "}:";
+    return [root + "messages", root + "meta"];
   }
 
-  async loadMeta(sessionId: string): Promise<SessionMeta | null> {
-    throw new Error("Not implemented: RedisConversationStore.loadMeta", { cause: sessionId });
+  async loadMessages(id: string): Promise<ChatMessage[]> {
+    const raw = await this.redis.get(this.keys(id)[0]);
+    try {
+      const messages = JSON.parse(raw ?? "[]");
+      return Array.isArray(messages) ? messages : [];
+    } catch {
+      return [];
+    }
   }
 
-  async appendMessages(sessionId: string, userId: string, messages: ChatMessage[]): Promise<void> {
-    throw new Error("Not implemented: RedisConversationStore.appendMessages", {
-      cause: { sessionId, userId, messages }
-    });
+  async loadMeta(id: string): Promise<SessionMeta | null> {
+    const raw = await this.redis.get(this.keys(id)[1]);
+    try {
+      const meta = JSON.parse(raw ?? "null");
+      return meta?.sessionId === id && meta.userId ? meta : null;
+    } catch {
+      return null;
+    }
   }
 
-  async replaceMessages(sessionId: string, messages: ChatMessage[]): Promise<void> {
-    throw new Error("Not implemented: RedisConversationStore.replaceMessages", {
-      cause: { sessionId, messages }
-    });
+  // 合并和写回在 Redis 内一次完成。两个窗口同时发消息，不会互相覆盖。
+  // 已编码的数组直接拼接，避免 Lua 把空数组重新编码成空对象。
+  private async write(id: string, userId: string, messages: ChatMessage[], replace: boolean) {
+    if (!userId) throw new Error("缺少会话归属");
+    const script = `
+      local meta = redis.call('get',KEYS[2])
+      local now = tonumber(ARGV[3])
+      local info = meta and cjson.decode(meta) or {userId=ARGV[1],sessionId=ARGV[2],createdAt=now}
+      if info.userId ~= ARGV[1] then return redis.error_reply('session owner mismatch') end
+      local next = ARGV[4]
+      if ARGV[5]=='replace' then
+        if not meta then return redis.error_reply('session expired') end
+        info.compressedAt=now
+      else
+        local old = redis.call('get',KEYS[1]) or '[]'
+        if old~='[]' then
+          if next=='[]' then next=old else next=string.sub(old,1,-2)..','..string.sub(next,2) end
+        end
+      end
+      info.updatedAt=now
+      redis.call('set',KEYS[2],cjson.encode(info),'EX',ARGV[6])
+      redis.call('set',KEYS[1],next,'EX',ARGV[6])
+      return 1`;
+    await this.redis.eval(
+      script,
+      2,
+      ...this.keys(id),
+      userId,
+      id,
+      Date.now(),
+      JSON.stringify(messages),
+      replace ? "replace" : "append",
+      this.options?.ttlSeconds ?? 604800
+    );
   }
 
-  async clear(sessionId: string): Promise<void> {
-    throw new Error("Not implemented: RedisConversationStore.clear", { cause: sessionId });
+  async appendMessages(id: string, userId: string, messages: ChatMessage[]) {
+    await this.write(id, userId, messages, false);
+  }
+  async replaceMessages(id: string, messages: ChatMessage[]) {
+    const meta = await this.loadMeta(id);
+    if (!meta) throw new Error("会话已过期");
+    await this.write(id, meta.userId, messages, true);
+  }
+  async clear(id: string) {
+    await this.redis.del(...this.keys(id));
   }
 }

@@ -51,6 +51,8 @@ export * from "./rag/chunker";
 export * from "./rag/hybrid-search";
 export * from "./rag/knowledge-base";
 
+export * from "./rag/service";
+
 // workflows
 export * from "./workflows/complaint-state";
 export * from "./workflows/complaint-graph";

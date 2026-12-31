@@ -423,3 +423,13 @@
   color: #121416;
   letter-spacing: 1.2px;
 }
+
+.agentChat { margin: 16px 0 24px; padding: 18px; border: 1px solid #345344; border-radius: 16px; background: #1b2922; }
+.agentChat__title { display: block; font-size: 18px; font-weight: 700; color: #f3f6f4; }
+.agentChat__tip { display: block; margin-top: 6px; font-size: 13px; color: #aabbb1; }
+.agentChat__input { box-sizing: border-box; width: 100%; min-height: 88px; margin-top: 12px; padding: 12px; border-radius: 10px; color: #edf4ef; background: #101c15; font-size: 14px; line-height: 1.5; }
+.agentChat__submit, .agentChat__result button { margin-top: 12px; border-radius: 10px; background: #43865e; color: #fff; font-size: 14px; }
+.agentChat__result, .agentChat__message { display: block; margin-top: 14px; color: #e4eee7; font-size: 14px; line-height: 1.6; }
+.agentChat__answer { display: block; margin: 10px 0; white-space: pre-wrap; font-weight: 600; }
+.agentChat__evidence { margin-top: 10px; padding: 10px; border-radius: 8px; background: #101c15; }
+.agentChat__evidence text { display: block; white-space: pre-wrap; word-break: break-word; }
