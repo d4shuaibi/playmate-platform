@@ -1,0 +1,407 @@
+/* 只由 H5 模板加载。头部和底栏沿用原来的几何尺寸，避免遮挡滚动内容。 */
+html body {
+  --surface: #1c1c21;
+  --separator: rgba(235, 235, 255, 0.095);
+  --tint: #c4b5ff;
+  --press: cubic-bezier(0.18, 0.85, 0.26, 1);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+}
+body .taro_router {
+  :is(.userHome, .ordersPage, .mePage, .categoryPage, .flow-page, .goodsDetail) {
+    background: #0b0b0e;
+    color: #f5f5f7;
+  }
+  :is(
+    .userHome__brandName,
+    .ordersPage__heroTitle,
+    .mePage__nickname,
+    .goodsDetail__title,
+    .lc-title,
+    .ageGate__title
+  ) {
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.25;
+    color: #fafafa;
+  }
+  :is(
+    .flow-title,
+    .mePage__sectionTitle,
+    .userHome__sectionTitle,
+    .goodsDetail__cardTitle,
+    .categoryPage__contentTitle
+  ) {
+    font-size: 18px;
+    letter-spacing: -0.015em;
+    color: #f6f6fa;
+    font-weight: 650;
+  }
+  :is(
+    .ordersPage__amount,
+    .goodsDetail__price,
+    .userHome__servicePrice,
+    .categoryPage__price,
+    .mePage__balanceAmount
+  ) {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.025em;
+    font-weight: 650;
+  }
+  :is(
+    .userHome__serviceSub,
+    .categoryPage__cardDesc,
+    .flow-copy,
+    .mePage__profileMeta,
+    .goodsDetail__descText,
+    .lc-sub
+  ) {
+    color: #b6b6c1;
+    line-height: 1.55;
+  }
+  :is(
+    .userHome__topFixed,
+    .ordersPage__topBar,
+    .categoryPage__topBar,
+    .lc-header,
+    .bottom-bar,
+    .webBack
+  ) {
+    background: rgba(19, 19, 23, 0.96);
+    @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      background: rgba(16, 16, 20, 0.79);
+      -webkit-backdrop-filter: saturate(165%) blur(22px);
+      backdrop-filter: saturate(165%) blur(22px);
+    }
+  }
+  .userHome__avatar {
+    border-radius: 9px;
+    position: relative;
+    background: linear-gradient(145deg, #b7a6ff, #6952e6 74%);
+    box-shadow: inset 0 1px 1px #ffffff70;
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 24%;
+      transform: skew(-26deg);
+      background:
+        linear-gradient(90deg, white 28%, transparent 28% 45%, white 45% 74%, transparent 74%),
+        linear-gradient(white, white) right bottom/14% 40% no-repeat;
+    }
+  }
+  .userHome__brandName {
+    font-size: 20px;
+  }
+  .userHome__iconBtn,
+  .ordersPage__menuBtn,
+  .mePage__headerIcon {
+    border-radius: 50%;
+    background: #ffffff10;
+  }
+  :is(.userHome__search, .ordersPage__search, .categoryPage__searchBox, .flow-field, .lc-input) {
+    background: #ffffff13;
+    border-radius: 14px;
+    box-shadow: inset 0 0 0 1px #ffffff06;
+    &:focus-within {
+      box-shadow: inset 0 0 0 1.5px #baabff;
+      background: #282631;
+    }
+  }
+  .userHome__bannerSwiper {
+    border-radius: 21px;
+  }
+  .userHome__banner {
+    border-radius: inherit;
+  }
+  .userHome__announcement {
+    border-radius: 13px;
+    background: #1a1a20;
+  }
+  :is(
+    .userHome__serviceCard,
+    .goodsDetail__card,
+    .mePage__sectionCard,
+    .categoryPage__card,
+    .flow-card,
+    .lc-topics,
+    .listSkeleton__row
+  ) {
+    border-radius: 20px;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px #ffffff08;
+  }
+  .userHome__serviceCard {
+    padding: 8px 8px 12px;
+  }
+  .userHome__serviceCover > :is(taro-text-core, span):first-child:not(.userHome__coverChip) {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    box-sizing: border-box;
+    padding-top: 16px;
+    color: #d1cbd9;
+    font-size: 12px;
+  }
+  .categoryPage__card .flow-cover {
+    background: linear-gradient(130deg, #29273b, #22272f);
+    border-radius: 13px;
+  }
+  .categoryPage__searchIcon {
+    font-size: 0;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    position: relative;
+    &::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border: 1.6px solid #b8b8c2;
+      border-radius: 50%;
+    }
+    &::after {
+      content: "";
+      position: absolute;
+      width: 6px;
+      height: 2px;
+      right: 0;
+      bottom: 2px;
+      rotate: 45deg;
+      background: #b8b8c2;
+      border-radius: 2px;
+    }
+  }
+  .userHome__serviceCover {
+    border-radius: 13px;
+  }
+  .userHome__serviceName,
+  .userHome__serviceSub,
+  .userHome__serviceBottom {
+    margin-inline: 4px;
+  }
+  .userHome__serviceName,
+  .categoryPage__cardTitle {
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .userHome__servicePrice,
+  .categoryPage__price {
+    color: var(--tint);
+  }
+  .ordersPage__card {
+    border-radius: 20px;
+  }
+  .mePage__profileCard {
+    background: linear-gradient(125deg, #302946, #1c1c24 80%);
+    border-radius: 22px;
+  }
+  :is(.mePage__menuRow, .lc-topic) {
+    border-color: var(--separator);
+  }
+  .userHome__tab:not(.userHome__tab--active),
+  .ordersPage__tab:not(.ordersPage__tab--active) {
+    background: #ffffff0d;
+    border-color: transparent;
+  }
+  .userHome__tab--active,
+  .ordersPage__tab--active {
+    background: #ece8ff;
+    border-color: transparent;
+  }
+  .userHome__tab--active .userHome__tabText,
+  .ordersPage__tab--active .ordersPage__tabText {
+    color: #201836;
+    font-weight: 600;
+  }
+  .bottom-bar {
+    background-color: rgba(16, 16, 20, 0.92);
+    padding: 5px 12px env(safe-area-inset-bottom);
+    align-items: center;
+    border-color: var(--separator);
+  }
+  .bottom-bar__item {
+    height: 44px;
+    justify-content: center;
+    gap: 3px;
+    transform: none;
+    border-radius: 18px;
+    width: 22%;
+  }
+  .bottom-bar__item--active {
+    background: #b6a4ff1c;
+  }
+  .bottom-bar__icon-image {
+    width: 21px;
+    height: 21px;
+  }
+  .bottom-bar__text {
+    font-size: 11px;
+    color: #a6a6b1;
+    font-weight: 500;
+  }
+  .bottom-bar__text--active {
+    color: #cdc0ff;
+    font-weight: 650;
+  }
+  .contactSupportFab {
+    background: linear-gradient(145deg, #9984ff, #6243d3);
+    box-shadow:
+      inset 0 1px 1px #ffffff65,
+      0 5px 18px #08061e61;
+  }
+  .lc-chat {
+    background: radial-gradient(ellipse 85% 40% at 50% 16%, #292541, transparent), #0b0b0f;
+  }
+  .lc-input {
+    border-radius: 26px;
+  }
+  .lc-bubble {
+    background: #202025;
+    border-radius: 18px 18px 18px 6px;
+  }
+  .lc-mine {
+    background: #654cce;
+    color: white;
+    border-radius: 18px 18px 6px 18px;
+  }
+  :is(.ageGate__mask, .loginModal__mask, .lc-mask) {
+    background: #05050988;
+    backdrop-filter: blur(9px);
+    -webkit-backdrop-filter: blur(9px);
+  }
+  .ageGate__card,
+  .lc-sheet,
+  .loginModal__panel {
+    background: #222227;
+    box-shadow:
+      inset 0 1px #ffffff18,
+      0 16px 48px #0004;
+  }
+  .ageGate__card {
+    border-radius: 26px;
+    padding: 24px 20px 12px;
+    max-height: 90dvh;
+    overflow: auto;
+  }
+  .ageGate__brand {
+    letter-spacing: 0.03em;
+    font-weight: 600;
+  }
+  .ageGate__title {
+    font-size: 21px;
+    margin-top: 9px;
+  }
+  .ageGate__copy,
+  .ageGate__checkText {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .ageGate__copy {
+    color: #c6c6ce;
+  }
+  .ageGate__checkRow {
+    background: #ffffff0b;
+    padding: 12px;
+    border-radius: 15px;
+  }
+  .ageGate__exit {
+    line-height: 44px;
+    margin-top: 3px;
+    color: #c1c1ca;
+  }
+  .lc-sheet,
+  .loginModal__panel {
+    border-radius: 26px 26px 0 0;
+  }
+  .ageGate__enter,
+  .flow-action,
+  .loginModal__btn--primary,
+  .goodsDetail__orderBtn {
+    background: #c5b5ff;
+    color: #201638;
+    border-radius: 28px;
+  }
+  .ageGate__enterText,
+  .goodsDetail__orderBtnText,
+  .goodsDetail__orderBtnArrow {
+    color: #201638;
+    font-weight: 650;
+  }
+  :is(
+    .bottom-bar__item,
+    .contactSupportFab,
+    .userHome__serviceCard,
+    .userHome__quickCard,
+    .userHome__iconBtn,
+    .categoryPage__buyBtn,
+    .goodsDetail__orderBtn,
+    .flow-action,
+    .loginModal__btn,
+    .ageGate__enter,
+    .lc-send,
+    .lc-human,
+    .ordersPage__actionBtn,
+    .mePage__switchBtn,
+    .mePage__menuRow,
+    .lc-topic,
+    .userHome__tab,
+    .ordersPage__tab
+  ) {
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      scale 0.32s var(--press),
+      opacity 0.18s,
+      background-color 0.2s;
+    &:active {
+      scale: 0.965;
+      opacity: 0.78;
+      transition-duration: 75ms;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ageGate__card {
+      animation: ld-focus 0.32s var(--press);
+    }
+    .lc-sheet,
+    .loginModal__panel {
+      animation: ld-rise 0.34s var(--press);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0s !important;
+      scroll-behavior: auto !important;
+    }
+    :active {
+      scale: none !important;
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .bottom-bar,
+    .userHome__topFixed,
+    .ordersPage__topBar,
+    .categoryPage__topBar,
+    .lc-header {
+      background: #151518;
+      backdrop-filter: none;
+    }
+  }
+}
+@keyframes ld-focus {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes ld-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
