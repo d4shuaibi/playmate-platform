@@ -1,3 +1,10 @@
+import {
+  SendOutlined,
+  CloudSyncOutlined,
+  DatabaseOutlined,
+  ExperimentOutlined,
+  CommentOutlined
+} from "@ant-design/icons";
 import { KnowledgePanel } from "./KnowledgePanel";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -133,9 +140,16 @@ export function AgentManagement() {
         查看资料不调用模型。模型检测、向量更新和测试问答会使用模型额度。
       </Typography.Text>
       {error && <Alert showIcon type="error" message={error} />}
-      <Row gutter={[16, 16]}>
+      <Row className="ld-probes" gutter={[16, 16]}>
         <Col xs={24} xl={12}>
-          <Card title="知识库">
+          <Card
+            title={
+              <>
+                <DatabaseOutlined />
+                知识库
+              </>
+            }
+          >
             <Space direction="vertical" size={14}>
               <Space>
                 PostgreSQL {badge(status?.database)} pgvector{" "}
@@ -165,6 +179,7 @@ export function AgentManagement() {
               >
                 <Button
                   type="primary"
+                  icon={<CloudSyncOutlined />}
                   loading={busy === "publish"}
                   disabled={locked || !status?.vector}
                 >
@@ -175,13 +190,24 @@ export function AgentManagement() {
           </Card>
         </Col>
         <Col xs={24} xl={12}>
-          <Card title="模型检测">
+          <Card
+            title={
+              <>
+                <ExperimentOutlined />
+                模型检测
+              </>
+            }
+          >
             <Space direction="vertical" size={24} style={{ width: "100%" }}>
               {(["deepseek", "embedding"] as const).map((key) => {
                 const info = models[key];
                 const title = key === "deepseek" ? "DeepSeek 对话" : "百炼向量";
                 return (
-                  <div key={key}>
+                  <div
+                    key={key}
+                    className={"ld-model " + key + (busy === key ? " is-running" : "")}
+                  >
+                    <span className="ld-orbit" aria-hidden="true" />
                     <Row justify="space-between" align="middle">
                       <Space>
                         <b>{title}</b>
@@ -226,32 +252,50 @@ export function AgentManagement() {
         </Col>
       </Row>
       <KnowledgePanel version={version} />
-      <Card title="问答测试" extra="使用顾客端检索和回答流程">
+      <Card
+        title={
+          <>
+            <CommentOutlined />
+            问答测试
+          </>
+        }
+        extra="使用顾客端检索和回答流程"
+      >
         <Space direction="vertical" style={{ width: "100%" }} size={12}>
-          <Space wrap>
+          <Space wrap className="ld-samples">
             {samples.map((s) => (
               <Button size="small" disabled={locked} key={s} onClick={() => change(s)}>
                 {s}
               </Button>
             ))}
           </Space>
-          <Input.TextArea
-            value={question}
-            disabled={locked}
-            onChange={(e) => change(e.target.value)}
-            rows={3}
-            maxLength={200}
-            showCount
-            placeholder="输入店规或商品问题，请勿填写客户隐私"
-          />
+          <div className={"ld-composer" + (busy === "ask" ? " waiting" : "")}>
+            <Input.TextArea
+              value={question}
+              disabled={locked}
+              onChange={(e) => change(e.target.value)}
+              rows={3}
+              maxLength={200}
+              showCount
+              placeholder="输入店规或商品问题，请勿填写客户隐私"
+            />
+          </div>
           <Button
             type="primary"
             disabled={locked || !question.trim()}
+            icon={<SendOutlined />}
             loading={busy === "ask"}
             onClick={() => void ask()}
           >
             发送测试
           </Button>
+          {busy === "ask" && (
+            <span className="ld-thinking" role="status" aria-label="正在等待回答">
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
           {result?.answer && (
             <Alert
               type={result.kind === "answer" ? "success" : "warning"}

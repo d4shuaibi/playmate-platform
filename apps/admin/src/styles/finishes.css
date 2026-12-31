@@ -1,0 +1,232 @@
+/* 后台通用视觉层。浮层由 Ant 挂载到 body，因此单独覆盖。 */
+:root {
+  --ld-ring: 0 0 0 3px #7056ef21;
+  --ld-glide: cubic-bezier(0.23, 1, 0.32, 1);
+}
+.ld-content .ant-card,
+.ant-modal .ant-modal-content,
+.ant-drawer .ant-drawer-content {
+  background-image: linear-gradient(165deg, #f8f8ff75, transparent 120px);
+}
+.ld-content .ant-card-head,
+.ant-drawer .ant-drawer-header {
+  border-bottom-color: #eaeaf4;
+}
+.ld-content .ant-card-head-title,
+.ant-drawer-title,
+.ant-modal-title {
+  letter-spacing: 0.01em;
+}
+.ld-content .ant-card-head-wrapper {
+  gap: 12px;
+}
+.ld-content .ant-card-head-title {
+  min-width: 0;
+}
+.ld-content .ant-tabs-top > .ant-tabs-nav {
+  margin-bottom: 16px;
+}
+.ld-content :is(.ant-card, .ant-alert) + .ant-tabs-top {
+  margin-top: 18px;
+}
+.ld-content .ld-desk > .ant-tabs-top {
+  margin-top: 0;
+}
+.ld-content .ant-tabs-top > .ant-tabs-nav .ant-tabs-tab-active {
+  background: linear-gradient(150deg, #393850, #222138);
+  box-shadow:
+    inset 0 1px #ffffff26,
+    0 2px 5px #21194818;
+}
+.ld-content .ant-table-tbody > tr.ant-table-row-selected > td {
+  background-color: #f1efff;
+}
+.ld-content .ant-table-row-selected > td:first-child {
+  box-shadow: inset 3px 0 #7966ed;
+}
+.ld-content .ant-pagination .ant-pagination-item-active {
+  background: #393653;
+  border-color: #393653;
+  box-shadow: inset 0 1px #ffffff36;
+}
+.ld-content .ant-pagination .ant-pagination-item-active a {
+  color: white;
+}
+.ant-select-dropdown,
+.ant-picker-dropdown .ant-picker-panel-container,
+.ant-dropdown .ant-dropdown-menu,
+.ant-popover .ant-popover-inner {
+  border-radius: 15px;
+  border: 1px solid #e4e5f2;
+  box-shadow:
+    0 14px 40px -10px #2015442b,
+    0 2px 6px #20154409;
+}
+.ant-select-dropdown .ant-select-item,
+.ant-dropdown .ant-dropdown-menu-item {
+  border-radius: 9px;
+}
+.ant-modal .ant-modal-content,
+.ant-drawer .ant-drawer-content {
+  box-shadow: 0 24px 88px #17143330;
+}
+.ant-modal .ant-modal-footer,
+.ant-drawer .ant-drawer-footer {
+  border-top: 1px solid #ececf4;
+  padding-top: 16px;
+}
+.ant-form-item .ant-form-item-label > label {
+  font-weight: 500;
+}
+:is(.ld-shell, .ant-modal, .ant-drawer, .ld-login)
+  :is(
+    .ant-picker-focused,
+    .ant-select-focused:not(.ant-select-disabled) .ant-select-selector,
+    .ant-input-affix-wrapper-focused
+  ) {
+  box-shadow: var(--ld-ring);
+}
+:is(.ld-shell, .ant-modal, .ant-drawer, .ld-login) :is(button, a, [role="tab"]):focus-visible {
+  outline: 2px solid #907bff;
+  outline-offset: 2px;
+}
+.ld-link.selected:after {
+  box-shadow:
+    0 0 0 4px #ffffff16,
+    0 0 10px #b1ccff;
+}
+.ld-thinking {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  vertical-align: middle;
+  margin-inline-start: 12px;
+  color: #6854dd;
+}
+.ld-thinking i {
+  grid-area: 1 / 1;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px dotted currentColor;
+}
+.ld-thinking i:nth-child(2) {
+  width: 15px;
+  color: #8773fe;
+}
+.ld-thinking i:nth-child(3) {
+  width: 7px;
+  color: #51acdf;
+}
+
+/* 只在真实等待时显示轨道，短请求沿用按钮本身的加载状态。 */
+@media (prefers-reduced-motion: no-preference) {
+  .ld-thinking {
+    animation: ld-appear 0.2s 2s both;
+  }
+  .ld-thinking i {
+    animation: ld-orbit-spin 4s linear 2s infinite;
+  }
+  .ld-thinking i:nth-child(2) {
+    animation-direction: reverse;
+    animation-duration: 2.7s;
+  }
+  .ld-thinking i:nth-child(3) {
+    animation-duration: 1.8s;
+  }
+  .ld-model.is-running .ld-orbit {
+    animation-delay: 2s;
+  }
+  .ld-content .ant-tabs-tabpane-active,
+  .ant-message .ant-message-notice-content {
+    animation: ld-appear 0.22s var(--ld-glide);
+  }
+  @keyframes ld-appear {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  .ld-content .ant-tabs-tab,
+  .ld-content .ant-pagination-item,
+  .ld-content .ant-card,
+  .ld-queue-tile,
+  .ld-content .ant-tag {
+    transition:
+      background-color 0.18s,
+      color 0.18s,
+      border-color 0.18s,
+      box-shadow 0.22s;
+  }
+  .ant-select .ant-select-arrow .anticon-down {
+    transition: rotate 0.24s var(--ld-glide);
+  }
+  .ant-select-open .ant-select-arrow .anticon-down {
+    rotate: 180deg;
+  }
+  .ld-content .ant-switch-checked .ant-switch-handle:before {
+    box-shadow:
+      inset 0 -1px 2px #5749be33,
+      0 1px 3px #352a7b40;
+  }
+  /* 登录主按钮只沿边缘扫光，文字区域保持原对比度。 */
+  .ld-login button[type="submit"] {
+    position: relative;
+  }
+  .ld-login button[type="submit"]::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 2px;
+    background: linear-gradient(
+        110deg,
+        transparent 32%,
+        #84edff 46%,
+        white 50%,
+        #eab2ff 54%,
+        transparent 68%
+      )
+      100% 0/350% 100%;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    animation: ld-beam 1.6s var(--ld-glide) both;
+  }
+  @keyframes ld-beam {
+    to {
+      background-position: 0 0;
+    }
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .ld-content .ant-card:hover {
+    border-color: #d3d2ed;
+    box-shadow: 0 5px 18px #25154f0a;
+  }
+  .ld-content .ant-table-row:hover > td:first-child {
+    box-shadow: inset 3px 0 #8772f5;
+  }
+  .ld-queue-tile:hover {
+    box-shadow:
+      inset 0 1px #ffffff40,
+      0 6px 16px #17143826;
+  }
+}
+@media (max-width: 640px) {
+  .ld-content .ant-card-head-wrapper {
+    gap: 8px;
+  }
+  .ld-content .ant-tabs-top > .ant-tabs-nav .ant-tabs-tab {
+    padding: 6px 11px;
+  }
+  .ld-content .ant-pagination {
+    padding-inline: 6px;
+    row-gap: 8px;
+  }
+}

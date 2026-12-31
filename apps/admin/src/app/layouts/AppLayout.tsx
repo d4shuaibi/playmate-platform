@@ -1,6 +1,14 @@
+import { Brand } from "../../ConsoleBrand";
 import { DeskBar, DeskProvider } from "../../pages/Desk";
 import { PasswordDialog } from "../../pages/PasswordDialog";
 import {
+  LayoutOutlined,
+  RightOutlined,
+  LockOutlined,
+  LogoutOutlined,
+  CustomerServiceOutlined,
+  FileDoneOutlined,
+  TagsOutlined,
   RobotOutlined,
   WalletOutlined,
   DashboardOutlined,
@@ -13,7 +21,7 @@ import {
   SoundOutlined
 } from "@ant-design/icons";
 import { useState, type ReactNode } from "react";
-import { Button, Tag, Typography } from "antd";
+import { Button } from "antd";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { appEnv } from "../../config/env";
 import { clearAdminAuthSession, getAdminAuthSession } from "../../services/auth/session";
@@ -70,21 +78,21 @@ export const AppLayout = () => {
     {
       key: "productCategoryManagement",
       label: "商品大类管理",
-      icon: <AppstoreOutlined />,
+      icon: <TagsOutlined />,
       path: "/product-category-management",
       permission: "product.write"
     },
     {
       key: "desk",
       label: "客服工作台",
-      icon: <DashboardOutlined />,
+      icon: <CustomerServiceOutlined />,
       path: "/desk",
       permission: "order.read"
     },
     {
       key: "club",
       label: "工单与运营",
-      icon: <DashboardOutlined />,
+      icon: <FileDoneOutlined />,
       path: "/club",
       permission: "order.read"
     },
@@ -147,95 +155,101 @@ export const AppLayout = () => {
     void navigate("/login", { replace: true });
   };
 
+  const groups = [
+    ["业务中心", ["overview", "desk", "orders", "finance", "club"]],
+    [
+      "商品与内容",
+      ["products", "productCategoryManagement", "bannerManagement", "noticeManagement"]
+    ],
+    ["团队与服务", ["workers", "customerServiceManagement", "agent", "adminManagement"]]
+  ] as const;
+  const role =
+    session?.profile.role === "owner"
+      ? "老板"
+      : session?.profile.role === "admin"
+        ? "管理员"
+        : "客服";
+  const name = session?.profile.displayName || session?.profile.username || role;
+  const active = visibleNavItems.find(
+    (item) =>
+      item.path &&
+      (location.pathname === item.path || location.pathname.startsWith(item.path + "/"))
+  );
   return (
     <DeskProvider enabled={!!session?.profile.permissions.includes("order.read")}>
-      <div className="min-h-screen bg-surface text-on-surface">
-        <aside className="fixed left-0 top-0 z-50 flex h-screen w-64 flex-col border-r border-slate-200/70 bg-slate-50 p-4">
-          <div className="mb-4 flex items-center gap-3 px-2 py-5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-container text-white">
-              <AppstoreOutlined />
-            </div>
-            <div>
-              <Typography.Title level={5} className="!mb-0">
-                Game Services
-              </Typography.Title>
-              <Typography.Text className="!text-[10px] !uppercase !tracking-widest !text-slate-500">
-                Management Console
-              </Typography.Text>
-            </div>
-          </div>
-
-          <nav className="overflow-y-auto flex flex-1 flex-col gap-1">
-            {visibleNavItems.map((item) => {
-              const isActive = Boolean(item.path) && location.pathname === item.path;
+      <div className="ld-shell">
+        <aside className="ld-side">
+          <Brand />
+          <nav aria-label="后台导航">
+            {groups.map(([title, keys]) => {
+              const entries = keys.flatMap((key) =>
+                visibleNavItems.filter((item) => item.key === key)
+              );
               return (
-                <NavLink
-                  key={item.key}
-                  to={item.path ?? "#"}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-l font-medium transition-all ${
-                    isActive
-                      ? "bg-white text-blue-600 shadow-sm"
-                      : "text-slate-500 hover:bg-slate-100 hover:text-slate-700"
-                  }`}
-                >
-                  <span>{item.icon}</span>
-                  <span>{item.label}</span>
-                </NavLink>
+                entries.length > 0 && (
+                  <section key={title}>
+                    <h2>{title}</h2>
+                    {entries.map((item) => (
+                      <NavLink
+                        key={item.key}
+                        title={item.label}
+                        to={item.path ?? "#"}
+                        className={item === active ? "ld-link selected" : "ld-link"}
+                      >
+                        {item.icon}
+                        <span>{item.label}</span>
+                      </NavLink>
+                    ))}
+                  </section>
+                )
               );
             })}
           </nav>
-        </aside>
-
-        <main className="ml-64 min-h-screen">
-          <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-slate-200/60 bg-slate-50/80 px-8 backdrop-blur-xl">
-            <div className="flex items-center gap-6">
-              <Typography.Title level={4} className="!mb-0 !text-slate-900">
-                {appEnv.appName}
-              </Typography.Title>
-              <DeskBar />
+          <div className="ld-account">
+            <span className="ld-avatar">{name.slice(0, 1)}</span>
+            <div>
+              {name}
+              <small>{role}</small>
             </div>
-            <div className="flex items-center gap-3">
-              <Tag
-                color={
-                  session?.profile.role === "owner"
-                    ? "gold"
-                    : session?.profile.role === "admin"
-                      ? "blue"
-                      : "default"
-                }
-              >
-                {session?.profile.role === "owner"
-                  ? "老板"
-                  : session?.profile.role === "admin"
-                    ? "管理员"
-                    : "客服"}
-              </Tag>
-              <Typography.Text className="!text-slate-600">
-                {session?.profile.displayName ?? appEnv.appEnv}
-              </Typography.Text>
+          </div>
+        </aside>
+        <main className="ld-main">
+          <header className="ld-header">
+            <div className="ld-crumb">
+              <LayoutOutlined />
+              <span>管理后台</span>
+              <RightOutlined />
+              <b>{active?.label ?? appEnv.appName}</b>
+            </div>
+            <div className="ld-actions">
+              <DeskBar />
               {session && (
-                <Button size="small" onClick={() => setChanging(true)}>
+                <Button
+                  icon={<LockOutlined />}
+                  type="text"
+                  title="修改密码"
+                  onClick={() => setChanging(true)}
+                >
                   修改密码
                 </Button>
               )}
-              {session && changing && (
-                <PasswordDialog
-                  username={session.profile.username}
-                  remember={session.remember}
-                  onCancel={() => setChanging(false)}
-                  onSuccess={() => {
-                    setChanging(false);
-                    window.location.reload();
-                  }}
-                />
-              )}
-              <Button size="small" onClick={handleLogout}>
+              <Button type="text" icon={<LogoutOutlined />} title="退出登录" onClick={handleLogout}>
                 退出登录
               </Button>
             </div>
           </header>
-
-          <div className="mx-auto max-w-[1280px] p-8">
+          {session && changing && (
+            <PasswordDialog
+              username={session.profile.username}
+              remember={session.remember}
+              onCancel={() => setChanging(false)}
+              onSuccess={() => {
+                setChanging(false);
+                window.location.reload();
+              }}
+            />
+          )}
+          <div className="ld-content">
             <Outlet />
           </div>
         </main>

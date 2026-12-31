@@ -1,3 +1,14 @@
+import { Waves } from "../../ConsoleBrand";
+import {
+  WalletOutlined,
+  RiseOutlined,
+  RollbackOutlined,
+  UserAddOutlined,
+  ShoppingCartOutlined,
+  CreditCardOutlined,
+  TeamOutlined,
+  UsergroupAddOutlined
+} from "@ant-design/icons";
 import type { ApiEnvelope } from "../../services/auth/types";
 import { useEffect, useState } from "react";
 import { InputNumber, Alert, Button, Spin, Tooltip } from "antd";
@@ -98,7 +109,7 @@ function Trend({ data }: { data: Data }) {
                         ? "#e88150"
                         : key === "registrations"
                           ? "#0d9488"
-                          : "#4776ef"
+                          : "linear-gradient(#9182ff,#6150e6)"
                   }}
                 />
                 {i % step === 0 && <span>{label}</span>}
@@ -138,6 +149,7 @@ function Report({ data }: { data: Data }) {
   return (
     <>
       <div className="ov-lifetime">
+        <Waves />
         {[
           ["累计支付流水", money(t.gross)],
           ["累计成功退款", money(t.refunds)],
@@ -163,6 +175,20 @@ function Report({ data }: { data: Data }) {
           const format = i < 3 ? money : (n: number) => n.toLocaleString();
           return (
             <div key={key} className="ov-panel">
+              <span className="ld-metric" aria-hidden="true">
+                {
+                  [
+                    <WalletOutlined />,
+                    <RiseOutlined />,
+                    <RollbackOutlined />,
+                    <UserAddOutlined />,
+                    <ShoppingCartOutlined />,
+                    <CreditCardOutlined />,
+                    <TeamOutlined />,
+                    <UsergroupAddOutlined />
+                  ][i]
+                }
+              </span>
               {name}
               <strong>{format(c[key])}</strong>
               <span className="ov-caption">

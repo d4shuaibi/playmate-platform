@@ -1,12 +1,7 @@
+import { Brand, Waves } from "../ConsoleBrand";
 import { PasswordDialog } from "./PasswordDialog";
 import { useEffect, useState } from "react";
-import {
-  AppstoreOutlined,
-  EyeInvisibleOutlined,
-  EyeTwoTone,
-  LockOutlined,
-  UserOutlined
-} from "@ant-design/icons";
+import { EyeInvisibleOutlined, EyeTwoTone, LockOutlined, UserOutlined } from "@ant-design/icons";
 import { Button, Checkbox, Form, Input, Typography, message } from "antd";
 import { Link, useNavigate } from "react-router-dom";
 import { PasswordRequired, requestAdminChallenge, requestAdminLogin } from "../services/auth/api";
@@ -71,13 +66,7 @@ export const LoginPage = () => {
   };
 
   return (
-    <div className="bg-tech relative flex min-h-screen flex-col items-center justify-center overflow-hidden text-on-surface">
-      <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
-        <div className="absolute -left-[5%] -top-[10%] h-[50%] w-[40%] rounded-full bg-primary/10 blur-[120px]" />
-        <div className="absolute -bottom-[10%] -right-[5%] h-[40%] w-[30%] rounded-full bg-indigo-200/40 blur-[100px]" />
-        <div className="subtle-grid absolute inset-0 opacity-50" />
-      </div>
-
+    <div className="ld-login">
       {first && (
         <PasswordDialog
           username={first.username}
@@ -90,28 +79,21 @@ export const LoginPage = () => {
           }}
         />
       )}
-      <header className="fixed top-0 z-50 mx-auto flex h-16 w-full max-w-screen-2xl items-center justify-between px-8">
-        <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-white">
-            <AppstoreOutlined />
-          </div>
-          <span className="text-xl font-semibold tracking-tight text-on-surface">
-            Ethereal Admin
-          </span>
+      <section className="ld-login-art">
+        <Brand />
+        <Waves />
+        <div>
+          <p>LANDONG / CONSOLE</p>
+          <h1>
+            澜动电竞
+            <br />
+            运营管理中心
+          </h1>
         </div>
-        <div className="hidden items-center gap-6 md:flex">
-          <span className="cursor-default text-sm font-medium text-on-surface-variant">
-            系统状态
-          </span>
-          <span className="cursor-default text-sm font-medium text-on-surface-variant">
-            技术支持
-          </span>
-        </div>
-      </header>
-
-      <main className="z-10 w-full max-w-md px-6 py-12">
-        <section className="glass-panel rounded-[1.5rem] border border-white/60 p-8 shadow-[0_20px_50px_rgba(0,0,0,0.06)] md:p-10">
-          <div className="mb-10 text-center">
+      </section>
+      <main>
+        <section>
+          <div className="mb-10">
             <Typography.Title
               level={2}
               className="!mb-2 !text-3xl !font-bold !tracking-tight !text-on-surface"
@@ -119,7 +101,7 @@ export const LoginPage = () => {
               欢迎回来
             </Typography.Title>
             <Typography.Paragraph className="!mb-0 !text-sm !tracking-wide !text-on-surface-variant">
-              管理您的游戏资产全球交易生态
+              登录你的澜动电竞管理账号
             </Typography.Paragraph>
           </div>
 
@@ -204,9 +186,9 @@ export const LoginPage = () => {
         </section>
       </main>
 
-      <footer className="z-10 mt-auto flex w-full flex-col items-center justify-between border-t border-white/20 bg-white/20 px-6 py-6 backdrop-blur-sm md:flex-row md:px-12">
+      <footer>
         <span className="mb-4 text-xs font-medium uppercase tracking-wider text-on-surface-variant md:mb-0">
-          © 2024 Aetheris Game Systems. All rights reserved.
+          © 澜动电竞 · LANDONG ESPORTS
         </span>
         <div className="flex gap-5 md:gap-8">
           <Link

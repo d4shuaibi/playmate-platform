@@ -1,3 +1,4 @@
+import { TextureButton } from "../TextureButton";
 import { useEffect, useState, useRef, useCallback, useMemo, type ReactNode } from "react";
 import {
   Badge,
@@ -188,7 +189,7 @@ export function DeskBar() {
   return (
     <Space>
       <Button icon={<SearchOutlined />} onClick={() => open("搜索")}>
-        全局搜索 Ctrl K
+        全局搜索 <kbd>Ctrl K</kbd>
       </Button>
       <Badge count={unread.length}>
         <Button icon={<BellOutlined />} onClick={() => open("通知")} />
@@ -617,7 +618,7 @@ export function DeskPage() {
     </Card>
   );
   return (
-    <div className="space-y-4">
+    <div className="ld-desk">
       <div className="rounded-2xl bg-slate-900 p-6 text-white">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -636,7 +637,7 @@ export function DeskPage() {
               checked={!!me?.duty}
               onChange={(duty) => void send({ kind: "值班", duty })}
             />
-            <Button onClick={() => change("我的")}>我的待办 · {me?.load || 0}</Button>
+            <TextureButton onClick={() => change("我的")}>我的待办 · {me?.load || 0}</TextureButton>
           </Space>
         </div>
         <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -645,7 +646,7 @@ export function DeskPage() {
               key={k}
               onClick={() => change(k)}
               className={
-                "rounded-xl p-4 text-left hover:bg-indigo-600 " +
+                "ld-queue-tile rounded-xl p-4 text-left hover:bg-indigo-600 " +
                 (filter === k ? "bg-indigo-600" : "bg-slate-800")
               }
             >
@@ -657,8 +658,8 @@ export function DeskPage() {
           ))}
         </div>
       </div>
-      <Card size="small">
-        <Space wrap>
+      <Card size="small" className="ld-availability">
+        <Space wrap size={[12, 10]}>
           打手在线 {(b.resources["空闲"] || 0) + (b.resources["服务中"] || 0)}
           {["空闲", "服务中", "暂离", "休息"].map((k) => (
             <Tag key={k}>

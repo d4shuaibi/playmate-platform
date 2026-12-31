@@ -1,7 +1,7 @@
 import { useDesk } from "../desk-context";
 import { Candidates } from "../Desk";
 import { requestOrderDetail } from "../../services/order/api";
-import { ReloadOutlined } from "@ant-design/icons";
+import { ReloadOutlined, SearchOutlined, UndoOutlined } from "@ant-design/icons";
 import {
   Button,
   Card,
@@ -518,10 +518,12 @@ export const OrderManagementPage = () => {
           </Form.Item>
           <Form.Item className="mb-0">
             <div className="flex items-end gap-2">
-              <Button type="primary" htmlType="submit">
+              <Button icon={<SearchOutlined />} type="primary" htmlType="submit">
                 查询
               </Button>
-              <Button onClick={handleResetSearch}>重置</Button>
+              <Button icon={<UndoOutlined />} onClick={handleResetSearch}>
+                重置
+              </Button>
               <Button icon={<ReloadOutlined />} onClick={handleRefresh} loading={loading}>
                 刷新
               </Button>
@@ -532,6 +534,7 @@ export const OrderManagementPage = () => {
 
       <Card className="rounded-2xl border-0 shadow-sm" bodyStyle={{ padding: 0 }}>
         <Table
+          className="ld-orders"
           rowKey="id"
           rowClassName={(r) => (r.id === saved.id ? "bg-blue-50" : "")}
           loading={loading}

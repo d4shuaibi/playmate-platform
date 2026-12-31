@@ -1,6 +1,6 @@
 import { Cascader } from "antd";
 import { catalogTree } from "./catalog-tree";
-import { PlusOutlined, ReloadOutlined } from "@ant-design/icons";
+import { PlusOutlined, ReloadOutlined, SearchOutlined, UndoOutlined } from "@ant-design/icons";
 import {
   Avatar,
   Button,
@@ -313,10 +313,12 @@ export const ProductManagementPage = () => {
           </Form.Item>
           <Form.Item className="mb-0">
             <div className="flex items-end gap-2">
-              <Button type="primary" htmlType="submit">
+              <Button icon={<SearchOutlined />} type="primary" htmlType="submit">
                 查询
               </Button>
-              <Button onClick={handleResetSearch}>重置</Button>
+              <Button icon={<UndoOutlined />} onClick={handleResetSearch}>
+                重置
+              </Button>
               <Button icon={<ReloadOutlined />} onClick={handleRefresh} loading={loading}>
                 刷新
               </Button>
@@ -327,6 +329,7 @@ export const ProductManagementPage = () => {
 
       <Card className="rounded-2xl border-0 shadow-sm" bodyStyle={{ padding: 0 }}>
         <Table
+          className="ld-products"
           rowKey="id"
           loading={loading}
           columns={columns}

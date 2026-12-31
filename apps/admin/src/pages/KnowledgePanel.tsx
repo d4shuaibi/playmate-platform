@@ -1,3 +1,4 @@
+import { ReadOutlined, PlusOutlined, ReloadOutlined } from "@ant-design/icons";
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Alert,
@@ -87,7 +88,14 @@ export function KnowledgePanel({ version }: { version: number }) {
     [r.title, r.content, r.source, r.id].join(" ").includes(search.trim())
   );
   return (
-    <Card title="知识库管理">
+    <Card
+      title={
+        <>
+          <ReadOutlined />
+          知识库管理
+        </>
+      }
+    >
       <Space direction="vertical" style={{ width: "100%" }} size={14}>
         {error && <Alert type="error" message={error} />}
         {data && (
@@ -127,11 +135,14 @@ export function KnowledgePanel({ version }: { version: number }) {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="搜索标题、正文或编号"
           />
-          <Button onClick={() => void refresh()}>刷新</Button>
+          <Button icon={<ReloadOutlined />} onClick={() => void refresh()}>
+            刷新
+          </Button>
           {!products && (
             <>
               <Button
                 type="primary"
+                icon={<PlusOutlined />}
                 onClick={() => setDraft({ title: "", content: "", enabled: false })}
               >
                 新增店规
