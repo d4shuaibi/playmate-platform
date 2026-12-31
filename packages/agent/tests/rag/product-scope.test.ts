@@ -41,3 +41,12 @@ it("does not select when multiple modes or platforms are mentioned", () => {
   expect(resolveProductScope("物资搜撤和航天探路")).toMatchObject({ kind: "ambiguous" });
   expect(resolveProductScope("端游手游物资搜撤")).toMatchObject({ kind: "ambiguous" });
 });
+
+it("使用后台在售目录，旧编号不能绕过下架", () => {
+  const p = { id: "new", source: "product:new", platform: "端游" as const, mode: "新手教学" };
+  expect(resolveProductScope("新手教学怎么换人", undefined, [p])).toEqual({
+    kind: "product",
+    product: p
+  });
+  expect(resolveProductScope("退款", products[0].id, [p])).toEqual({ kind: "invalid" });
+});

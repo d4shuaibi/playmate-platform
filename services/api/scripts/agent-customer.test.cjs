@@ -141,7 +141,7 @@ const manager = {adminAuth:{sub:'staff',role:'admin'}};
 test('管理接口同时要求管理登录、客服管理权限和管理角色',async()=>{
  const controller=new AgentManagementController({});
  assert.deepEqual(Reflect.getMetadata('__guards__',AgentManagementController).map(g=>g.name),['AdminAuthGuard','AdminPermissionGuard']);
- for(const method of ['status','preview','publish','probe']){
+ for(const method of ['status','preview','publish','probe','knowledgeList','knowledgeChange']){
    const handler=controller[method];
    assert.ok(Reflect.getMetadataKeys(handler).map(k=>Reflect.getMetadata(k,handler)).flat().includes('customer_service.write'));
    await assert.rejects(controller[method]({adminAuth:{role:'customer_service',sub:'cs'}},{}),e=>e.getStatus()===403);
@@ -227,4 +227,31 @@ test('百炼检测区分配置、鉴权、工作空间、额度、超时和响�
   process.env.DEEPSEEK_API_KEY='fake-private';
   reply=()=>Response.json({error:{message:'fake-private'}},{status:402});
   await assert.rejects(controller.probe(manager,{target:'deepseek'}),e=>e.getResponse().reason==='billing'&&!JSON.stringify(e.getResponse()).includes('fake-private'));
+});
+
+const { AgentKnowledgeService } = require('../dist/modules/customer-service/agent-knowledge.service');
+test('知识目录只使用公开字段并隔离草稿，商品变化触发版本失效', async () => {
+  const item = { id:'new', name:'新手教学 · 单陪', category:{gameName:'三角洲',gamePlatform:'mobile'},
+    serviceSpecs:{退款说明:'审核后处理',内部成本:'私密'}, notices:[{text:'确认平台'}], descriptionLines:['说明'] };
+  const svc = new AgentKnowledgeService({
+    $transaction: tasks => Promise.all(tasks),
+    agentRule:{findMany:()=>[{enabled:false,content:'私密'}]},
+    product:{findMany:({where})=>{
+      assert.deepEqual(where,{status:'enabled',soldOut:false,category:{disabled:false}});
+      return [item];
+    }}
+  });
+  const first=await svc.snapshot();
+  assert.equal(first.scopes[0].platform,'手游');
+  assert.equal(first.docs.length,2);
+  assert.ok(first.docs.every(d=>d.source==='product:new'));
+  assert.doesNotMatch(JSON.stringify(first.docs),/私密/);
+  item.serviceSpecs.退款说明='修改后';
+  assert.notEqual((await svc.snapshot()).digest,first.digest);
+});
+test('店规修改拒绝非法内容及过期的编辑版本', async()=>{
+  const svc=new AgentKnowledgeService({agentRule:{updateMany:async()=>({count:0})}});
+  const save={action:'save',title:'售后',content:'有效',enabled:true,id:'a',revision:1};
+  await assert.rejects(svc.change('admin',{...save,content:' '}),e=>e.getStatus()===400);
+  await assert.rejects(svc.change('admin',save),e=>e.getStatus()===409);
 });

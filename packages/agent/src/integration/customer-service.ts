@@ -2,7 +2,7 @@ import { AgentRuntime } from "../runtime/agent-loop";
 import { ToolRegistry } from "../tools/registry";
 import type { ToolContext } from "../tools/types";
 import type { KnowledgeBase } from "../rag/knowledge-base";
-import { resolveProductScope } from "../rag/product-scope";
+import { resolveProductScope, type ProductScope } from "../rag/product-scope";
 import { handoff, publicSource, isPolicyQuestion } from "../rag/service";
 
 type RuntimeDeps = ConstructorParameters<typeof AgentRuntime>[0];
@@ -16,12 +16,17 @@ export class CustomerService {
     this.runtime = new AgentRuntime({ ...deps, tools: new ToolRegistry(), requireVector: true });
   }
 
-  async answer(input: { question: string; productId?: string }, context: ToolContext) {
+  async answer(
+    input: { question: string; productId?: string },
+    context: ToolContext,
+    available?: ProductScope[]
+  ) {
     const question = input.question.trim();
     if (!question || Array.from(question).length > 200) return { kind: "invalid" as const };
-    const scope = resolveProductScope(question, input.productId);
+    const scope = resolveProductScope(question, input.productId, available);
     // 顾客只问通用店规时查公开资料。商品有歧义时先请他选择，不能拿全店规则代替商品承诺。
-    const general = scope.kind === "unresolved" && isPolicyQuestion(question);
+    const general =
+      scope.kind === "unresolved" && (available !== undefined || isPolicyQuestion(question));
     if (scope.kind !== "product" && !general) return scope;
     const product = scope.kind === "product" ? scope.product : null;
     const source = product?.source ?? publicSource;

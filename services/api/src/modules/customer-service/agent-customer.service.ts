@@ -1,3 +1,4 @@
+import { AgentKnowledgeService } from "./agent-knowledge.service";
 import {
   BadRequestException,
   HttpException,
@@ -10,6 +11,7 @@ import { createCustomerServer } from "@playmate/agent/server";
 
 @Injectable()
 export class AgentCustomerService implements OnModuleDestroy {
+  constructor(private readonly knowledge: AgentKnowledgeService) {}
   private server?: ReturnType<typeof createCustomerServer>;
   private active = 0;
   private readonly running = new Set<string>();
@@ -41,6 +43,9 @@ export class AgentCustomerService implements OnModuleDestroy {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 30000);
     try {
+      const scopes = await this.knowledge?.current();
+      if (scopes === null)
+        return { kind: "handoff" as const, answer: "店铺规则正在更新，请稍后再问或联系人工客服。" };
       const result = await this.getServer().answer(
         {
           question: input.question,
@@ -52,7 +57,8 @@ export class AgentCustomerService implements OnModuleDestroy {
           callId: randomUUID(),
           role: "user",
           signal: abort.signal
-        }
+        },
+        scopes
       );
       if (
         result.kind === "ambiguous" ||

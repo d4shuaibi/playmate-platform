@@ -67,3 +67,11 @@ body,
   border-radius: 14px;
   overflow: hidden;
 }
+
+/* 保留鼠标、键盘和触屏滚动，避免微信桌面端显示白色轨道和双层滚动条。 */
+html,body,.taro_router,.taro_router * {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display:none; width:0; height:0; }
+}
+.taro_router > .taro_page:has(.lc-chat) {overflow:hidden;}
+.lc-chat .lc-scroll { min-height:0; overflow-x:hidden; }

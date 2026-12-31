@@ -1,3 +1,4 @@
+import { KnowledgePanel } from "./KnowledgePanel";
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
@@ -43,6 +44,7 @@ const badge = (ok?: boolean) =>
 const samples = ["端游物资搜撤的目标物资归谁？", "手游航天探路有什么保障？", "退款需要哪些凭证？"];
 
 export function AgentManagement() {
+  const [version, setVersion] = useState(0);
   const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -54,6 +56,7 @@ export function AgentManagement() {
     setBusy("status");
     setError("");
     try {
+      setVersion((v) => v + 1);
       setStatus(await agentRequest<Status>("status"));
     } catch (e) {
       setStatus(undefined);
@@ -127,12 +130,12 @@ export function AgentManagement() {
         </Button>
       </Row>
       <Typography.Text type="secondary">
-        打开页面仅检测数据库。手动检测模型、导入知识和测试问答会使用模型额度。
+        查看资料不调用模型。模型检测、向量更新和测试问答会使用模型额度。
       </Typography.Text>
       {error && <Alert showIcon type="error" message={error} />}
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={12}>
-          <Card title="知识库" extra={<Tag>本版资料 {status?.bundled ?? "—"} 条</Tag>}>
+          <Card title="知识库">
             <Space direction="vertical" size={14}>
               <Space>
                 PostgreSQL {badge(status?.database)} pgvector{" "}
@@ -150,25 +153,22 @@ export function AgentManagement() {
               {status?.vector && status.documents === null && (
                 <Alert type="info" message="知识表尚未建立或当前账号无读取权限。" />
               )}
-              {status?.bundled === null && (
-                <Alert type="error" message="无法读取当前版本的知识库文件" />
-              )}
               <Typography.Text type="secondary">
-                使用随版本发布的店规和商品资料，不会自动同步商品后台。
+                首次启用后每 30 秒检查变更，仅为新增或修改的知识生成向量。
               </Typography.Text>
               <Popconfirm
-                title="确认导入并更新知识库？"
-                description="将重新生成全部向量，覆盖同编号资料，移除本入口上次导入但本版已取消的条目。"
-                okText="确认导入"
+                title="确认启用自动同步并立即更新？"
+                description="将用下方已启用店规和在售商品替换旧版知识。未启用的旧资料会移除，空目录会清空本入口管理的知识。"
+                okText="确认同步"
                 cancelText="取消"
                 onConfirm={() => void publish()}
               >
                 <Button
                   type="primary"
                   loading={busy === "publish"}
-                  disabled={locked || !status?.vector || !status.bundled}
+                  disabled={locked || !status?.vector}
                 >
-                  导入 / 更新知识库
+                  启用自动同步 / 立即同步
                 </Button>
               </Popconfirm>
             </Space>
@@ -225,6 +225,7 @@ export function AgentManagement() {
           </Card>
         </Col>
       </Row>
+      <KnowledgePanel version={version} />
       <Card title="问答测试" extra="使用顾客端检索和回答流程">
         <Space direction="vertical" style={{ width: "100%" }} size={12}>
           <Space wrap>

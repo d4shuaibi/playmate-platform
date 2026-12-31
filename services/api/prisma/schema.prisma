@@ -815,3 +815,22 @@ model PaymentReceipt {
   tx String @unique
   verifiedAt DateTime @default(now())
 }
+
+// 可编辑的店规留在 MySQL，商品规则始终由 Product 生成。
+model AgentRule {
+  id String @id
+  title String @db.VarChar(120)
+  content String @db.Text
+  enabled Boolean @default(false)
+  revision Int @default(1)
+  editor String
+  updatedAt DateTime @updatedAt
+}
+
+model AgentSync {
+  id String @id
+  digest String @default("")
+  error String @default("")
+  publishedAt DateTime?
+  retryAt DateTime?
+}

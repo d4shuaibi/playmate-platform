@@ -29,6 +29,9 @@ export function createCustomerServer() {
   };
 }
 
-export { inspectAgent, probeModel, publishCatalog } from "./management";
+export { inspectAgent, probeModel, publishCatalog, catalog } from "./management";
 
 export { explainProbe } from "./probe-error";
+
+export type { KnowledgeDocument } from "../rag/types";
+export type { ProductScope } from "../rag/product-scope";

@@ -250,7 +250,7 @@ export const requestEnableCustomerServiceAgent = async (accessToken: string, age
 };
 
 export async function agentRequest<T>(
-  action: "status" | "probe" | "publish" | "preview",
+  action: "status" | "probe" | "publish" | "knowledge" | "preview",
   body?: object
 ) {
   const res = await fetch(buildUrl("/customer-service/agent/" + action), {

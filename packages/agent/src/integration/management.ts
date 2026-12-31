@@ -11,7 +11,7 @@ import { createEmbeddings } from "../rag/service";
 import { PgVectorStore } from "../rag/pgvector-store";
 
 // 只读取随版本发布的资料，浏览器不能指定文件路径、SQL 或模型地址。
-async function catalog() {
+export async function catalog() {
   const path = existsSync(resolve(process.cwd(), "knowledge/landong.json"))
     ? resolve(process.cwd(), "knowledge/landong.json")
     : resolve(__dirname, "../../knowledge/landong.json");
@@ -94,8 +94,10 @@ export async function probeModel(target: "deepseek" | "embedding") {
 }
 
 // 导入账号可单独配置。核对连接目标，避免把知识写进另一个库却在当前库显示成功。
-export async function publishCatalog() {
-  const docs = await catalog();
+export async function publishCatalog(
+  load: () => ReturnType<typeof catalog> = catalog,
+  committed?: () => Promise<void>
+) {
   const read = loadAgentEnv().pgvectorUrl;
   const write = process.env.PGVECTOR_IMPORT_URL || read;
   const target = (v: string) => {
@@ -103,9 +105,7 @@ export async function publishCatalog() {
     return [u.hostname, u.port || "5432", u.pathname].join("/");
   };
   if (!read || target(read) !== target(write)) throw Error("unexpected database");
-  const { embeddings, dimensions } = createEmbeddings();
-  const chunks = docs.flatMap((d) => chunkDocument(d));
-  if (new Set(chunks.map((c) => c.documentId)).size !== docs.length) throw Error("empty rule");
+  const { embeddings, dimensions, model } = createEmbeddings();
   const pool = new Pool({
     connectionString: write,
     max: 2,
@@ -120,9 +120,46 @@ export async function publishCatalog() {
       if (!lock.rows[0].acquired) return { busy: true };
       const store = new PgVectorStore(pool, { dimensions });
       await store.init();
-      // 百炼每批最多十条。全部向量准备好再开事务，任何一批失败都保留旧知识。
-      const vectors = await embeddings.embedBatch(chunks.map((c) => c.title + "\n" + c.text));
-      await store.replaceCatalog(chunks, vectors);
+      // 获得跨实例锁后再读取 MySQL，慢任务不能把较新的商品规则覆盖掉。
+      const docs = await load();
+      const chunks = docs
+        .flatMap((d) => chunkDocument(d))
+        .map((c) => ({ ...c, tags: [...c.tags, "embedding:" + model] }));
+      if (new Set(chunks.map((c) => c.documentId)).size !== docs.length) throw Error("empty rule");
+      // 逐篇比较切分结果。正文、来源和模型都未改变的文档直接保留，不重复付费。
+      const old = await db.query(
+        "SELECT id,document_id,title,source,text,tags FROM knowledge_chunks"
+      );
+      const counts = new Map<string, number>();
+      const previous = new Map(
+        old.rows.map((row) => {
+          counts.set(row.document_id, (counts.get(row.document_id) ?? 0) + 1);
+          return [row.id, row] as const;
+        })
+      );
+      const matching = new Map<string, number>();
+      const changed = new Set<string>();
+      for (const c of chunks) {
+        const before = previous.get(c.id);
+        if (
+          !before ||
+          before.title !== c.title ||
+          before.source !== c.source ||
+          before.text !== c.text ||
+          JSON.stringify(before.tags) !== JSON.stringify(c.tags)
+        )
+          changed.add(c.documentId);
+        matching.set(c.documentId, (matching.get(c.documentId) ?? 0) + 1);
+      }
+      const retained = docs
+        .filter((d) => !changed.has(d.id) && counts.get(d.id) === matching.get(d.id))
+        .map((d) => d.id);
+      const delta = chunks.filter((c) => !retained.includes(c.documentId));
+      const vectors = delta.length
+        ? await embeddings.embedBatch(delta.map((c) => c.title + "\n" + c.text))
+        : [];
+      await store.replaceCatalog(delta, vectors, retained);
+      await committed?.();
       return { busy: false, documents: docs.length, chunks: chunks.length };
     } finally {
       // 锁属于数据库会话，销毁连接确保异常路径也会释放。

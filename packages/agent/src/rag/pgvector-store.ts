@@ -91,12 +91,13 @@ export class PgVectorStore {
     return this.write(chunks, embeddings, documentId ? [documentId] : []);
   }
 
-  async replaceCatalog(chunks: KnowledgeChunk[], embeddings: number[][]) {
+  async replaceCatalog(chunks: KnowledgeChunk[], embeddings: number[][], retained: string[] = []) {
     return this.write(
       chunks,
       embeddings,
       [...new Set(chunks.map((c) => c.documentId))].sort(),
-      true
+      true,
+      retained
     );
   }
 
@@ -104,7 +105,8 @@ export class PgVectorStore {
     chunks: KnowledgeChunk[],
     embeddings: number[][],
     ids: string[],
-    catalog = false
+    catalog = false,
+    retained: string[] = []
   ) {
     if (chunks.length !== embeddings.length) throw new Error("条款与向量数量不一致");
     const db = await this.pool.connect(); // 事务内所有语句必须走同一个数据库连接。
@@ -115,8 +117,12 @@ export class PgVectorStore {
         await db.query("CREATE TABLE IF NOT EXISTS agent_catalog_ids (id text primary key)");
         const old = await db.query<{ id: string }>("SELECT id FROM agent_catalog_ids");
         await db.query("DELETE FROM agent_catalog_ids");
-        await db.query("INSERT INTO agent_catalog_ids SELECT unnest($1::text[])", [ids]);
-        ids = [...new Set([...ids, ...old.rows.map((r) => r.id)])].sort();
+        await db.query("INSERT INTO agent_catalog_ids SELECT unnest($1::text[])", [
+          [...ids, ...retained]
+        ]);
+        ids = [
+          ...new Set([...ids, ...old.rows.map((r) => r.id).filter((id) => !retained.includes(id))])
+        ].sort();
       }
       for (const documentId of ids) {
         // 同一篇文档并发重建时排队，避免两次导入互相留下尾块。

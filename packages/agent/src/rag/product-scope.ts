@@ -4,7 +4,7 @@ export type ProductScope = {
   platform: "端游" | "手游";
   source: string;
 };
-// 与 knowledge/landong.json 的商品来源保持同步；商品变更后需重新核对。
+// 仅供离线练习；API 每次传入实际在售目录。
 const pairs = [
   ["任务协作", "P-13065", "P-43813"],
   ["物资搜撤", "P-71128", "P-78093"],
@@ -32,10 +32,16 @@ export type ScopeResolution =
   | { kind: "conflict" | "invalid" | "unresolved" };
 
 // 不猜平台或商品；页面指定的商品也需与问题中明确提到的模式和平台一致。
-export function resolveProductScope(question: string, productId?: string): ScopeResolution {
-  const selected = productId ? products.find((p) => p.id === productId) : undefined;
+export function resolveProductScope(
+  question: string,
+  productId?: string,
+  available: readonly ProductScope[] = products
+): ScopeResolution {
+  const selected = productId ? available.find((p) => p.id === productId) : undefined;
   if (productId && !selected) return { kind: "invalid" };
-  const modes = pairs.map(([mode]) => mode).filter((mode) => question.includes(mode));
+  const modes = [...new Set(available.map((p) => p.mode))].filter((mode) =>
+    question.includes(mode)
+  );
   const pc = /端游|电脑|(?:^|[^a-z])pc(?:[^a-z]|$)/i.test(question);
   const mobile = /手游|手机/.test(question);
   if (modes.length > 1 || (pc && mobile)) return { kind: "ambiguous", candidates: [] };
@@ -49,7 +55,7 @@ export function resolveProductScope(question: string, productId?: string): Scope
           product: selected
         };
   if (modes.length === 0) return { kind: "unresolved" };
-  const candidates = products.filter(
+  const candidates = available.filter(
     (p) =>
       p.mode === modes[0] && (!pc || p.platform === "端游") && (!mobile || p.platform === "手游")
   );
