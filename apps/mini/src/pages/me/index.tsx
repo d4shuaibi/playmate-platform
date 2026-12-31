@@ -24,7 +24,6 @@ import { syncOrderReads, waitForOrderReads } from "../../services/refund-inbox";
 import type { MiniOrderTabCounts } from "../../services/orders";
 import WorkerJoinPage, { type WorkerJoinSubmitResult } from "../worker-join/WorkerJoinForm";
 import WorkerJoinProgressPage from "../worker-join-progress/WorkerJoinProgress";
-import { CustomerServicePage } from "../customer-service/index";
 
 type MenuItem = {
   key: string;
@@ -79,7 +78,6 @@ const MePage = () => {
   const [savingNickname, setSavingNickname] = useState(false);
   const [avatarFailure, setAvatarFailure] = useState<{ url: string; src: string } | null>(null);
   const [joinPanel, setJoinPanel] = useState<"loading" | "form" | "progress" | null>(null);
-  const [customerPanelOpen, setCustomerPanelOpen] = useState(false);
   const [joinProgressSeed, setJoinProgressSeed] = useState<WorkerJoinSubmitResult | null>(null);
 
   const loadId = useRef(0);
@@ -209,7 +207,7 @@ const MePage = () => {
   };
 
   const handleOpenCustomerService = () => {
-    setCustomerPanelOpen(true);
+    void openAppPage("/pages/customer-service/index?from=me&role=" + role);
   };
 
   const handleOpenWorkerJoin = () => {
@@ -579,16 +577,7 @@ const MePage = () => {
         ) : null}
       </View>
 
-      {joinPanel || customerPanelOpen ? null : <ContactSupportFab from="me" role={role} />}
-
-      {customerPanelOpen ? (
-        <CustomerServicePage
-          embedded
-          from="me"
-          role={role}
-          onBack={() => setCustomerPanelOpen(false)}
-        />
-      ) : null}
+      {joinPanel ? null : <ContactSupportFab from="me" role={role} />}
 
       <View className="mePage__joinPanel" style={{ display: joinPanel ? "block" : "none" }}>
         {joinPanel === "loading" ? (

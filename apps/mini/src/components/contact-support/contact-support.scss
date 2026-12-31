@@ -31,3 +31,27 @@
   color: #ffffff;
   line-height: 1;
 }
+
+/* 以页面百分比保存位置，窗口缩放后仍要给底栏和安全区留出空间。 */
+.contactSupportFab {
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+  &:active {
+    cursor: grabbing;
+  }
+  > * {
+    pointer-events: none;
+  }
+  &--moved {
+    right: auto;
+    bottom: auto;
+    left: clamp(8px, var(--fab-x), 100% - 60px);
+    top: clamp(
+      calc(8px + env(safe-area-inset-top)),
+      var(--fab-y),
+      100% - 60px - var(--tab-bar-height, 56px)
+    );
+  }
+}

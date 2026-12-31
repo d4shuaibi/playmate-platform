@@ -23,7 +23,6 @@ import { getToken } from "../../utils/session";
 import { openAppPage } from "../../utils/tab-nav";
 import { useTabBarSync } from "../../hooks/useTabBarSync";
 import WorkerHomePage from "../home-worker/index";
-import { CustomerServicePage } from "../customer-service/index";
 
 import {
   fetchMiniProductCategories,
@@ -195,7 +194,6 @@ const UserHomePage = () => {
   const [noticePanelOpen, setNoticePanelOpen] = useState(false);
   const [noticeFocusId, setNoticeFocusId] = useState<string | undefined>();
   const [guidePanelOpen, setGuidePanelOpen] = useState(false);
-  const [customerPanelOpen, setCustomerPanelOpen] = useState(false);
 
   const [home, personalize] = useState<ReturnHome>();
   const [retry, reload] = useState(0);
@@ -394,11 +392,7 @@ const UserHomePage = () => {
         <View className="userHome__header">
           <HomeBanners banners={banners} play={play} openPage={openPage} />
 
-          <HomeNotices
-            notices={notices}
-            play={play && !customerPanelOpen}
-            onOpen={openNoticePanel}
-          />
+          <HomeNotices notices={notices} play={play} onOpen={openNoticePanel} />
 
           <View className="userHome__quickGrid">
             <View
@@ -657,7 +651,7 @@ const UserHomePage = () => {
         </View>
       </View>
 
-      {customerPanelOpen ? null : <ContactSupportFab from="home-user" role={role} />}
+      <ContactSupportFab from="home-user" role={role} />
 
       <LoginModal visible={loginOpen} onClose={() => setLoginOpen(false)} />
 
@@ -726,22 +720,13 @@ const UserHomePage = () => {
               className="userHome__guidePanelAction"
               onClick={() => {
                 setGuidePanelOpen(false);
-                setCustomerPanelOpen(true);
+                void openAppPage("/pages/customer-service/index?from=home-user&role=" + role);
               }}
             >
               <Text className="userHome__guidePanelActionText">联系客服1</Text>
             </View>
           </View>
         </View>
-      ) : null}
-
-      {customerPanelOpen ? (
-        <CustomerServicePage
-          embedded
-          from="guide"
-          role={role}
-          onBack={() => setCustomerPanelOpen(false)}
-        />
       ) : null}
     </View>
   );

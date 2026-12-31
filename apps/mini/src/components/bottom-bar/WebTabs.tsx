@@ -51,6 +51,7 @@ export function WebTabs() {
   }
   if (
     [
+      "customer-service",
       "worker-join",
       "worker-join-progress",
       "home-worker",

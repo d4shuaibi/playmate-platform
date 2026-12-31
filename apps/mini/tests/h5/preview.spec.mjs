@@ -34,6 +34,7 @@ test.beforeEach(async ({ page }) => {
       "/api/mini/products/p1": product,
       "/api/mini/public/product": { reviews: [], workers: [], good: 0, total: 0, free: 0 },
       "/api/mini/me": me,
+      "/api/mini/club/home": { active: [], frequent: [] },
       "/api/mini/worker-join/progress": { status: "approved" },
       "/api/worker/access": { allowed: true },
       "/api/worker/workbench": { presence: "rest", pendingOrders: [], summary: {} },
@@ -225,6 +226,8 @@ test("分类浏览、打手列表和客服空状态", async ({ page }) => {
   await page.locator(".categoryPage__buyBtn").first().click();
   await expect(page.locator(".goodsDetail__price")).toBeVisible();
   await page.locator(".goodsDetail__smallBtn").click();
+  await expect(page.locator(".lc-chat")).toBeVisible();
+  await page.getByText("人工客服", { exact: true }).click();
   await expect(page.getByText(/暂无可用客服/)).toBeVisible();
   await page.goto("/#/pages/workers/index");
   await expect(page.locator(".roster")).toBeVisible();
@@ -276,4 +279,65 @@ test.describe("桌面微信", () => {
     expect(bar.width).toBeCloseTo(480, 0);
     expect(bar.y + bar.height).toBeCloseTo(610, 0);
   });
+});
+
+test("客服独立页面可以问答、查看人工客服并返回首页", async ({ page }, info) => {
+  await accepted(page, true);
+  await page.route("**/api/mini/customer-service/chat", (route) =>
+    route.fulfill({
+      json: {
+        code: 0,
+        data: { kind: "answer", answer: "请核对游戏平台。", product: null, evidence: [] }
+      }
+    })
+  );
+  await page.goto("/#/pages/home-user/index");
+  await page.locator(".contactSupportFab").first().click();
+  await expect(page).toHaveURL(/pages\/customer-service/);
+  await expect(page.locator(".lc-topic")).toHaveCount(4);
+  await expect(page.locator(".bottom-bar")).not.toBeVisible();
+  await expect(page.locator(".lc-hero")).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("chat.png"), animations: "disabled" });
+  await page.locator(".lc-topic").first().click();
+  await expect(page.locator(".lc-bubble")).toContainText("请核对游戏平台");
+  await page.locator(".lc-human").click();
+  await page.locator(".lc-close").click();
+  await expect(page.locator(".lc-mine")).toBeVisible();
+  await page.locator(".lc-input input").fill("怎么申请退款？");
+  await page.locator(".lc-send").click();
+  await expect(page.locator(".lc-bubble")).toHaveCount(2);
+  await page.locator(".lc-back").click();
+  await expect(page.locator(".userHome__serviceCard").first()).toBeVisible();
+});
+
+test("客服悬浮球拖动不误触，缩放后仍可点击", async ({ page }) => {
+  await accepted(page);
+  await page.goto("/#/pages/home-user/index");
+  const fab = page.locator(".contactSupportFab").first();
+  await expect(fab).toBeVisible();
+  const box = await fab.boundingBox();
+  await page.mouse.move(box.x + 20, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(80, 200, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await fab.boundingBox()).x).toBeCloseTo(60, 0);
+  await expect(page).toHaveURL(/home-user/);
+  await page.setViewportSize({ width: 1200, height: 600 });
+  await expect.poll(async () => (await fab.boundingBox()).x).toBeGreaterThan(360);
+  await page.setViewportSize({ width: 320, height: 600 });
+  await expect(fab).toBeInViewport({ ratio: 1 });
+  const touch = await page.context().newCDPSession(page);
+  const current = await fab.boundingBox();
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: current.x + 16, y: current.y + 16 }]
+  });
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: 170, y: 320 }]
+  });
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(async () => (await fab.boundingBox()).x).toBeCloseTo(154, -1);
+  await fab.tap();
+  await expect(page.locator(".lc-chat")).toBeVisible();
 });
