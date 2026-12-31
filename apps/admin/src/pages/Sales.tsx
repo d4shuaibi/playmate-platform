@@ -91,8 +91,17 @@ const label = (p: Item) =>
     p.titleAccent,
     money(p.priceFen)
   ].join(" · ");
+type SaleFields = {
+  source: string;
+  productId: string;
+  worker?: string;
+  discount?: number;
+  channel: "jsapi" | "code";
+  note?: string;
+};
+
 function NewSale({ qr, jsapi, done }: { jsapi: boolean; qr: boolean; done: () => void }) {
-  const [form] = Form.useForm(),
+  const [form] = Form.useForm<SaleFields>(),
     [items, set] = useState<Item[]>([]),
     [workers, list] = useState<{ id: string; name: string }[]>([]),
     [busy, lock] = useState(false);
@@ -131,25 +140,27 @@ function NewSale({ qr, jsapi, done }: { jsapi: boolean; qr: boolean; done: () =>
       layout="vertical"
       form={form}
       initialValues={{ channel: "jsapi", discount: 0 }}
-      onFinish={async (v) => {
-        if (!product || busy) return;
-        lock(true);
-        try {
-          const result = await api<{ state: string }>("open", {
-            ...v,
-            priceFen: product.priceFen,
-            requestKey: key.current,
-            discountFen: Math.round(discount * 100)
-          });
-          message.success(
-            result.state === "review" ? "已提交折扣审批" : "已开单，请在列表复制专属链接"
-          );
-          done();
-        } catch (e) {
-          notice(e);
-        } finally {
-          lock(false);
-        }
+      onFinish={(v: SaleFields) => {
+        void (async () => {
+          if (!product || busy) return;
+          lock(true);
+          try {
+            const result = await api<{ state: string }>("open", {
+              ...v,
+              priceFen: product.priceFen,
+              requestKey: key.current,
+              discountFen: Math.round(discount * 100)
+            });
+            message.success(
+              result.state === "review" ? "已提交折扣审批" : "已开单，请在列表复制专属链接"
+            );
+            done();
+          } catch (e) {
+            notice(e);
+          } finally {
+            lock(false);
+          }
+        })();
       }}
     >
       <Form.Item label="来源 / 点单群" name="source" rules={[{ required: true, whitespace: true }]}>
@@ -233,7 +244,7 @@ export function Sales({ finance = false }: { finance?: boolean }) {
     const n = ++version.current;
     try {
       const result = await api<List>(
-        "list?" + new URLSearchParams({ state, q, page: String(page) })
+        "list?" + new URLSearchParams({ state, q, page: String(page) }).toString()
       );
       if (version.current === n) set(result);
     } catch (e) {
@@ -422,7 +433,7 @@ export function Sales({ finance = false }: { finance?: boolean }) {
                   <Popconfirm
                     key={a}
                     title="确认此审批结果？"
-                    onConfirm={() => mutate("review", { id: row.id, action: a })}
+                    onConfirm={() => void mutate("review", { id: row.id, action: a })}
                   >
                     <Button loading={busy}>{a === "approve" ? "批准优惠" : "驳回"}</Button>
                   </Popconfirm>
@@ -430,7 +441,7 @@ export function Sales({ finance = false }: { finance?: boolean }) {
               {["review", "ready"].includes(row.state) && (
                 <Popconfirm
                   title="原链接将立即失效"
-                  onConfirm={() => mutate("review", { id: row.id, action: "cancel" })}
+                  onConfirm={() => void mutate("review", { id: row.id, action: "cancel" })}
                 >
                   <Button danger>作废</Button>
                 </Popconfirm>
@@ -450,7 +461,7 @@ export function Sales({ finance = false }: { finance?: boolean }) {
                   <Form
                     layout="vertical"
                     key={row.id}
-                    onFinish={(v) =>
+                    onFinish={(v: { trade: string; tx: string }) =>
                       Modal.confirm({
                         title: "确认已核对公司商户原始账单？",
                         content: row.order?.orderNo + " · " + money(row.priceFen - row.discountFen),
@@ -590,18 +601,20 @@ function CompanyCode() {
             return;
           }
           const reader = new FileReader();
-          reader.onload = () => set(String(reader.result));
+          reader.onload = () => {
+            if (typeof reader.result === "string") set(reader.result);
+          };
           reader.readAsDataURL(file);
         }}
       />
       {src && <img src={src} width={220} alt="收款码预览" />}
       <Space>
-        <Popconfirm title="已核对为本公司商户收款码？" onConfirm={() => save(src)}>
+        <Popconfirm title="已核对为本公司商户收款码？" onConfirm={() => void save(src)}>
           <Button type="primary" loading={busy} disabled={!src}>
             保存公司码
           </Button>
         </Popconfirm>
-        <Popconfirm title="停止展示公司收款码？" onConfirm={() => save("")}>
+        <Popconfirm title="停止展示公司收款码？" onConfirm={() => void save("")}>
           <Button danger>移除</Button>
         </Popconfirm>
       </Space>
@@ -836,7 +849,7 @@ export function TradeFinance() {
                         <Popconfirm
                           title="今天登记一笔反向记录？原记录保留。"
                           onConfirm={() =>
-                            post({
+                            void post({
                               requestKey: "reverse_" + x.id,
                               day: today(),
                               reverse: x.id,
@@ -861,9 +874,13 @@ export function TradeFinance() {
           form={form}
           layout="vertical"
           initialValues={{ day: today(), kind: "客服成本" }}
-          onFinish={(v) =>
-            void post({ ...v, requestKey: key.current, fen: Math.round(v.amount * 100) })
-          }
+          onFinish={(v: {
+            amount: number;
+            day: string;
+            kind: string;
+            orderNo?: string;
+            memo: string;
+          }) => void post({ ...v, requestKey: key.current, fen: Math.round(v.amount * 100) })}
         >
           <Form.Item label="发生日期" name="day" rules={[{ required: true }]}>
             <Input type="date" max={today()} />

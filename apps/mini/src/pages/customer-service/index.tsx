@@ -1,3 +1,4 @@
+import { AgentChat } from "./AgentChat";
 import { View, Text, ScrollView, Swiper, SwiperItem, Image } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -170,6 +171,7 @@ export const CustomerServicePage = ({
           <Text className="customerService__headline">扫码添加</Text>
           <Text className="customerService__subHeadline">专属客服</Text>
         </View>
+        <AgentChat />
 
         {contextText ? (
           <View className="customerService__contextBanner">

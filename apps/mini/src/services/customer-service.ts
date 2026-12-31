@@ -22,3 +22,25 @@ export const fetchMiniCustomerServiceAgents = async () => {
   );
   return envelope.data.items;
 };
+
+export type CustomerProduct = { id: string; mode: string; platform: string };
+export type AgentChatResult =
+  | {
+      kind: "answer";
+      product: CustomerProduct | null;
+      answer: string;
+      evidence: { title: string; text: string; matchedBy: "vector" | "both" }[];
+    }
+  | { kind: "ambiguous"; candidates: CustomerProduct[] }
+  | { kind: "handoff"; answer: string }
+  | { kind: "conflict" | "invalid" | "unresolved" };
+export const askCustomerAgent = async (
+  question: string,
+  productId?: string
+): Promise<AgentChatResult> => {
+  const envelope = await request<AgentChatResult>(apiPaths.miniCustomerServiceChat, {
+    method: "POST",
+    body: { question, productId }
+  });
+  return envelope.data;
+};

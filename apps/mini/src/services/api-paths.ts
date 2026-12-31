@@ -43,6 +43,7 @@ export const apiPaths = {
 
   /** GET 公开客服列表（启用账号）：头像、微信、二维码、在线状态（无需登录） */
   miniCustomerServiceAgents: "/api/mini/customer-service/agents",
+  miniCustomerServiceChat: "/api/mini/customer-service/chat",
 
   /** GET 当前用户订单列表（含 Tab 数量）；POST body `{ productId }` 创建订单。Query：keyword、status、page、pageSize */
   miniOrders: "/api/mini/orders",

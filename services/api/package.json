@@ -7,6 +7,10 @@
     "seed": "node prisma/seed.cjs"
   },
   "scripts": {
+    "predev": "pnpm -C ../../packages/agent build:server",
+    "prebuild": "pnpm -C ../../packages/agent build:server",
+    "pretype-check": "pnpm -C ../../packages/agent build:server",
+    "test:agent": "node --test scripts/agent-customer.test.cjs",
     "dev": "nest start --watch",
     "build": "nest build",
     "start": "node dist/main.js",
@@ -20,6 +24,7 @@
     "check": "pnpm run lint && pnpm run type-check && pnpm run build"
   },
   "dependencies": {
+    "@playmate/agent": "workspace:*",
     "@nestjs/common": "^11.1.6",
     "@nestjs/config": "^4.0.2",
     "@nestjs/core": "^11.1.6",
