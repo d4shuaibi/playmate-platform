@@ -259,6 +259,39 @@ export async function agentRequest<T>(
     headers: { "Content-Type": "application/json", ...buildAuthHeader(ensureAccessToken()) },
     body: body ? JSON.stringify(body) : undefined
   });
+  if (action === "probe" && !res.ok) {
+    // 只展示管理接口给出的诊断字段，不把代理服务器的错误页当作模型响应。
+    const info = (await res.json().catch(() => null)) as {
+      target?: string;
+      message?: string;
+      upstreamStatus?: number;
+      providerCode?: string;
+      traceId?: string;
+    } | null;
+    const detail = info?.target === "embedding" || info?.target === "deepseek";
+    const fallback =
+      res.status === 401
+        ? "后台登录已过期，请重新登录"
+        : res.status === 403
+          ? "没有模型检测权限"
+          : res.status === 429
+            ? "正在检测，请稍候"
+            : res.status === 504
+              ? "网关超时，请稍后重试"
+              : "检测接口不可用，请核对 API 版本与运行日志";
+    throw Error(
+      [
+        detail && info.message ? info.message : fallback,
+        detail && info.upstreamStatus
+          ? "模型服务 HTTP " + info.upstreamStatus
+          : "检测接口 HTTP " + res.status,
+        detail ? info.providerCode : null,
+        info?.traceId ? "请求编号 " + info.traceId : null
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    );
+  }
   if (res.status === 429) throw Error("操作过快，请稍后再试");
   if (res.status === 504) throw Error("请求超时，请先刷新核对结果");
   return unwrapEnvelope<T>(res);

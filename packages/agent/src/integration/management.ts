@@ -1,3 +1,4 @@
+import { validateProbe } from "./probe-error";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -74,7 +75,7 @@ export async function probeModel(target: "deepseek" | "embedding") {
   const start = Date.now();
   if (target === "deepseek") {
     const { deepseek } = loadAgentEnv();
-    if (!deepseek.apiKey) throw Error("missing key");
+    validateProbe(deepseek.apiKey, deepseek.baseUrl, deepseek.model);
     const llm = new DeepSeekProvider(deepseek);
     const result = await llm.chat({
       messages: [{ role: "user", content: "请只回复 OK" }],
@@ -83,8 +84,12 @@ export async function probeModel(target: "deepseek" | "embedding") {
     if (!result.text.trim() || result.finishReason !== "stop") throw Error("invalid response");
     return { model: llm.model, ms: Date.now() - start };
   }
-  const { embeddings, model } = createEmbeddings();
-  const vector = await embeddings.embed("客服知识库连接检测");
+  const dim = Number(process.env.AGENT_EMBEDDING_DIMENSIONS ?? 1024);
+  if (!Number.isInteger(dim) || dim < 1 || dim > 2000) throw Error("bad dimensions");
+  const { embeddings, model, embeddingKey, baseUrl } = createEmbeddings();
+  validateProbe(embeddingKey, baseUrl, model);
+  // 手动检测只发一次，直接显示首次失败原因，正常业务继续使用重试策略。
+  const [vector] = await embeddings.embedBatch(["客服知识库连接检测"], 0);
   return { model, dimensions: vector.length, ms: Date.now() - start };
 }
 

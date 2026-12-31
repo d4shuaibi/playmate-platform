@@ -46,6 +46,7 @@ export function AgentManagement() {
   const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [diagnostics, setDiagnostics] = useState<Partial<Record<Model, string>>>({});
   const [models, setModels] = useState<Partial<Record<Model, Probe | null>>>({});
   const [question, setQuestion] = useState(samples[0]);
   const [result, setResult] = useState<Result>();
@@ -66,13 +67,18 @@ export function AgentManagement() {
   }, [refresh]);
   const probe = async (target: Model) => {
     setBusy(target);
+    setDiagnostics((prev) => ({ ...prev, [target]: undefined }));
+    setModels((prev) => ({ ...prev, [target]: undefined }));
     setError("");
     try {
       const data = await agentRequest<Probe>("probe", { target });
       setModels((prev) => ({ ...prev, [target]: data }));
     } catch (e) {
       setModels((prev) => ({ ...prev, [target]: null }));
-      setError(failure(e));
+      setDiagnostics((prev) => ({
+        ...prev,
+        [target]: e instanceof TypeError ? "浏览器无法访问后台，请检查网络后重试" : failure(e)
+      }));
     } finally {
       setBusy("");
     }
@@ -189,19 +195,29 @@ export function AgentManagement() {
                         检测{title}
                       </Button>
                     </Row>
-                    <Typography.Text type="secondary">
-                      {info
-                        ? [
-                            info.model,
-                            info.ms + " ms",
-                            info.dimensions ? info.dimensions + " 维" : ""
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")
-                        : key === "deepseek"
-                          ? "发送一条简短测试消息"
-                          : "将一条测试文字转换为向量"}
-                    </Typography.Text>
+                    {diagnostics[key] ? (
+                      <Alert
+                        style={{ marginTop: 10, overflowWrap: "anywhere" }}
+                        showIcon
+                        type="error"
+                        message={title + "检测失败"}
+                        description={diagnostics[key]}
+                      />
+                    ) : (
+                      <Typography.Text type="secondary">
+                        {info
+                          ? [
+                              info.model,
+                              info.ms + " ms",
+                              info.dimensions ? info.dimensions + " 维" : ""
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")
+                          : key === "deepseek"
+                            ? "发送一条简短测试消息"
+                            : "将一条测试文字转换为向量"}
+                      </Typography.Text>
+                    )}
                   </div>
                 );
               })}

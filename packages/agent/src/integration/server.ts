@@ -30,3 +30,5 @@ export function createCustomerServer() {
 }
 
 export { inspectAgent, probeModel, publishCatalog } from "./management";
+
+export { explainProbe } from "./probe-error";

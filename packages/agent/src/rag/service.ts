@@ -76,15 +76,17 @@ export function createEmbeddings() {
     .parse(process.env.AGENT_EMBEDDING_DIMENSIONS ?? 1024);
   const embeddingKey =
     process.env.AGENT_EMBEDDING_KEY?.trim() || (process.env.AGENT_EMBEDDING_URL ? "" : qwen.apiKey);
+  const baseUrl = process.env.AGENT_EMBEDDING_URL ?? qwen.baseUrl;
   const embeddings = new QwenEmbeddingProvider({
     apiKey: embeddingKey,
-    baseUrl: process.env.AGENT_EMBEDDING_URL ?? qwen.baseUrl,
+    baseUrl,
     model: process.env.AGENT_EMBEDDING_MODEL ?? qwen.embeddingModel,
     dimensions
   });
   return {
     embeddings,
     embeddingKey,
+    baseUrl,
     dimensions,
     model: process.env.AGENT_EMBEDDING_MODEL ?? qwen.embeddingModel
   };

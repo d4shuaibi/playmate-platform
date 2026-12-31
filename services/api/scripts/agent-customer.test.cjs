@@ -176,3 +176,55 @@ test('模型检测分离凭据，仅返回耗时和模型信息，拒绝重复�
  assert.ok(!JSON.stringify(response).includes('fake-'));
  assert.deepEqual(calls,['Bearer fake-vector','Bearer fake-chat']);
 });
+
+test('百炼检测区分配置、鉴权、工作空间、额度、超时和响应格式，不泄漏上游原文',async(t)=>{
+  const saved=process.env;
+  process.env={...saved,AGENT_EMBEDDING_URL:'https://mock.invalid/v1',AGENT_EMBEDDING_KEY:'fake-private',AGENT_EMBEDDING_DIMENSIONS:'1024'};
+  t.after(()=>{process.env=saved});
+  const controller=new AgentManagementController({});
+  let reply, calls=0;
+  t.mock.method(globalThis,'fetch',async()=>{calls++;return reply()});
+  async function check(reason,http,upstream,code){
+    await assert.rejects(controller.probe(manager,{target:'embedding'}),err=>{
+      const result=err.getResponse();
+      assert.equal(err.getStatus(),http);
+      assert.equal(result.target,'embedding');
+      assert.equal(result.reason,reason);
+      assert.equal(result.upstreamStatus,upstream);
+      assert.equal(result.providerCode,code);
+      assert.ok(!JSON.stringify(result).includes('fake-private'));
+      return true;
+    });
+  }
+  process.env.AGENT_EMBEDDING_KEY='';
+  await check('missing_key',503);
+  process.env.AGENT_EMBEDDING_KEY='Bearer fake-private';
+  await check('key_format',503);
+  process.env.AGENT_EMBEDDING_KEY='fake-private';
+  process.env.AGENT_EMBEDDING_URL='https://mock.invalid/v1/embeddings';
+  await check('endpoint',503);
+  process.env.AGENT_EMBEDDING_URL='https://mock.invalid/v1';
+  process.env.AGENT_EMBEDDING_DIMENSIONS='bad';
+  await check('dimensions',503);
+  process.env.AGENT_EMBEDDING_DIMENSIONS='1024';
+  assert.equal(calls,0);
+  const cases=[[401,'InvalidApiKey','auth'],[403,'AllocationQuota.FreeTierOnly','free_quota'],[403,'Arrearage','billing'],[403,'AccessDenied','permission'],[404,'ModelNotFound','model'],[429,'fake-private','rate'],[503,'fake-private','upstream'],[400,'InvalidParameter','parameters']];
+  for(const [status,code,reason] of cases){
+    reply=()=>Response.json({error:{message:'fake-private',code}},{status});
+    await check(reason,502,status,code==='fake-private'?undefined:code);
+  }
+  assert.equal(calls,cases.length);
+  reply=()=>Response.json({code:'Arrearage',message:'fake-private'},{status:403});
+  await check('billing',502,403,'Arrearage');
+  reply=()=>{throw new DOMException('fake-private','TimeoutError')};
+  await check('timeout',504);
+  reply=()=>{throw new TypeError('fetch failed',{cause:{code:'ENOTFOUND'}})};
+  await check('dns',502);
+  reply=()=>Response.json({data:[{index:0,embedding:[1]}]});
+  await check('dimension_mismatch',502);
+  reply=()=>new Response('fake-private',{status:502});
+  await check('upstream',502,502);
+  process.env.DEEPSEEK_API_KEY='fake-private';
+  reply=()=>Response.json({error:{message:'fake-private'}},{status:402});
+  await assert.rejects(controller.probe(manager,{target:'deepseek'}),e=>e.getResponse().reason==='billing'&&!JSON.stringify(e.getResponse()).includes('fake-private'));
+});

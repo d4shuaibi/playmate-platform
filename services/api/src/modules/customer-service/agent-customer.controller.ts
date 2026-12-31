@@ -14,7 +14,7 @@ import {
 import { AdminAuthGuard } from "../auth/admin-auth.guard";
 import { AdminPermissionGuard } from "../auth/admin-permission.guard";
 import { RequireAdminPermissions } from "../auth/admin-permission.decorator";
-import { inspectAgent, probeModel, publishCatalog } from "@playmate/agent/server";
+import { explainProbe, inspectAgent, probeModel, publishCatalog } from "@playmate/agent/server";
 import { AgentCustomerService } from "./agent-customer.service";
 
 type Actor = { adminAuth?: { sub: string; role: string } };
@@ -54,8 +54,9 @@ export class AgentManagementController {
     this.pending.add(id);
     try {
       return ok(await probeModel(target));
-    } catch {
-      throw new ServiceUnavailableException("检测失败，请检查模型地址、密钥、额度和公网出口");
+    } catch (error) {
+      const { http, body: detail } = explainProbe(target, error);
+      throw new HttpException(detail, http);
     } finally {
       this.pending.delete(id);
     }
