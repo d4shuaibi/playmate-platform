@@ -1,0 +1,729 @@
+/* H5 内页。导航使用半透明材质，正文用实色，金额和操作不受背景图片干扰。 */
+body .taro_router {
+  color-scheme: dark;
+  .taro_page {
+    background-color: #0b0b0e;
+  }
+  .webPageTitle {
+    isolation: isolate;
+  }
+  .ordersPage__hero {
+    margin-top: 0;
+    padding-top: 12px;
+  }
+  .mePage__menuLabel,
+  .mePage__switchText {
+    font-size: 16px;
+    font-weight: 550;
+  }
+  .mePage__menuArrow {
+    font-size: 19px;
+  }
+  .mePage__menuRow {
+    min-height: 50px;
+    height: auto;
+  }
+  .mePage__switchCard {
+    padding: 4px;
+    border-radius: 17px;
+    background: #202025;
+  }
+  .mePage__switchBtn {
+    height: 42px;
+    border-radius: 13px;
+  }
+  .mePage__stateIconWrap {
+    border-radius: 16px;
+  }
+  .bottom-bar__icon-image:not(.bottom-bar__icon-image--active) {
+    filter: brightness(0) invert(78%);
+  }
+  .deskPad {
+    padding-bottom: calc(150px + env(safe-area-inset-bottom));
+  }
+  .deskPad .dbTools {
+    padding-right: 58px;
+  }
+  .deskPad .dbTools taro-text-core {
+    width: 33.33%;
+    font-size: 12px;
+  }
+  @media (max-width: 350px) {
+    .deskPad .dbTools taro-text-core {
+      width: 50%;
+    }
+  }
+  .flow-field textarea,
+  .offer textarea,
+  .workerJoin__field textarea,
+  .flow-field input,
+  .offer input {
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    line-height: 1.4;
+    border: none;
+    &::placeholder {
+      color: #a09eaa;
+    }
+  }
+  .flow-field textarea,
+  .offer textarea,
+  .workerJoin__field textarea {
+    width: 100%;
+    box-sizing: border-box;
+    resize: none;
+  }
+  .incomeWorker__heroLabel,
+  .incomeWorker__hintDesc,
+  .incomeWorker__hintTitle,
+  .incomeWorker__historyBtnText {
+    font-size: 13px;
+    letter-spacing: 0;
+    line-height: 1.55;
+  }
+  .incomeWorker__heroSub {
+    font-size: 14px;
+  }
+  .workerIncomeHistory__heroLabel,
+  .workerIncomeHistory__recordTime {
+    letter-spacing: 0;
+    font-size: 13px;
+  }
+  .offer__box > .offer__amount {
+    font-size: 27px;
+  }
+  --page-bg: #0b0b0e;
+  --secondary: #b6b6c1;
+  --key: #c5b5ff;
+  --key-ink: #201638;
+  --edge: inset 0 0 0 1px var(--separator);
+  --group: 20px;
+  --control: 14px;
+
+  :is(
+    .agreementPage,
+    .blankPage,
+    .desk,
+    .ordersWorker,
+    .incomeWorker,
+    .workerIncomeDetail,
+    .workerIncomeHistory,
+    .workerJoin,
+    .workerJoinProgress,
+    .wd,
+    .offer,
+    .workerOrderDetail,
+    .orderDetail,
+    .webGuest,
+    .roleHome
+  ) {
+    background-color: var(--page-bg);
+    color: #f5f5f7;
+  }
+  .webPageTitle {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 96;
+    padding: env(safe-area-inset-top) 55px 0;
+    line-height: 52px;
+    text-align: center;
+    color: #fafafa;
+    font-size: 17px;
+    font-weight: 600;
+    box-shadow: inset 0 -1px var(--separator);
+    pointer-events: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .webBack {
+    display: block;
+    width: 40px;
+    height: 40px;
+    top: calc(6px + env(safe-area-inset-top));
+    left: 10px;
+    font-size: 0;
+    background: #29292ee6;
+    box-shadow: var(--edge);
+    &::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border: solid #f6f6fa;
+      border-width: 0 0 2px 2px;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-35%, -50%) rotate(45deg);
+    }
+  }
+  :is(
+    .webPageTitle,
+    .ordersWorker__topBar,
+    .incomeWorker__topBar,
+    .workerJoin__topBar,
+    .workerJoinProgress__topBar,
+    .goodsDetail__footer,
+    .orderDetail__footerDock,
+    .workerOrderDetail__footer
+  ) {
+    background: #151519f7;
+    @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      background: rgba(20, 20, 24, 0.85);
+      -webkit-backdrop-filter: saturate(160%) blur(20px);
+      backdrop-filter: saturate(160%) blur(20px);
+    }
+  }
+  :is(
+    .flow-page,
+    .agreementPage,
+    .blankPage,
+    .offer,
+    .wd,
+    .orderDetail__scroll,
+    .workerOrderDetail__scroll
+  ) {
+    box-sizing: border-box;
+    min-height: calc(100dvh - 52px - env(safe-area-inset-top));
+  }
+  .workerOrderDetail__scroll,
+  .orderDetail__scroll {
+    padding-top: 16px;
+  }
+  :is(
+    .dbTitle,
+    .workerJoin__heroTitle,
+    .workerJoinProgress__heroTitle,
+    .orderDetail__statusTitle,
+    .workerOrderDetail__heroTitle,
+    .agreementPage__title,
+    .blankPage__title,
+    .flow-page > .flow-title:first-child
+  ) {
+    font-size: 24px;
+    line-height: 1.27;
+    letter-spacing: -0.025em;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  :is(
+    .dbHead,
+    .dbName,
+    .ordersWorker__title,
+    .incomeWorker__sectionTitle,
+    .workerIncomeHistory__sectionTitle,
+    .workerOrderDetail__sectionTitle,
+    .orderDetail__manifestTitle,
+    .offer__title,
+    .roster-name
+  ) {
+    font-size: 17px;
+    line-height: 1.35;
+    letter-spacing: -0.012em;
+    font-weight: 600;
+  }
+  :is(
+    .flow-card,
+    .offer__box,
+    .blankPage__card,
+    .dbCard,
+    .dbTools,
+    .wdBox,
+    .ordersWorker__card,
+    .orderDetail__section,
+    .workerOrderDetail__section,
+    .workerIncomeDetail__noteCard,
+    .workerIncomeDetail__orderCard,
+    .workerIncomeHistory__record,
+    .incomeWorker__record,
+    .workerJoin__field,
+    .workerJoinProgress__timelineCard,
+    .incomeWorker__hintCard
+  ) {
+    background: var(--surface);
+    border-radius: var(--group);
+    box-shadow: inset 0 1px #ffffff0b;
+  }
+  /* 主流程的内容组与嵌套选择项采用不同层级。 */
+  .flow-page {
+    padding: 18px 16px calc(32px + env(safe-area-inset-bottom));
+    line-height: 1.55;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+  }
+  .flow-card,
+  .offer__box {
+    padding: 17px;
+    line-height: 1.6;
+    font-size: 15px;
+    color: #e5e5eb;
+  }
+  .flow-card .flow-card,
+  .offer__box .offer__box {
+    margin: 12px 0;
+    padding: 13px;
+    background: #29292f;
+    border-radius: 14px;
+  }
+  .flow-page > .flow-links:first-child,
+  .flow-page > .flow-title + .flow-links {
+    margin-bottom: 18px;
+  }
+  .flow-links {
+    gap: 10px 14px;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .flow-links > .flow-active {
+    color: var(--key);
+    border-color: currentColor;
+  }
+  .flow-page .flow-copy,
+  .offer__error,
+  .wdNote,
+  .dbSub,
+  .roster-sub,
+  .blankPage__desc,
+  .orderDetail__statusDesc,
+  .workerOrderDetail__heroDesc,
+  .workerJoin__heroDesc,
+  .workerJoinProgress__heroDesc {
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .flow-cover {
+    border-radius: 14px;
+  }
+  .flow-field,
+  .offer :is(taro-input-core, taro-textarea-core) {
+    padding: 12px;
+    border-radius: var(--control);
+    background: #ffffff0c;
+    color: #f7f7fa;
+    font-size: 16px;
+    box-shadow: var(--edge);
+    border: none;
+  }
+  .flow-field:focus-within,
+  .offer :is(taro-input-core, taro-textarea-core):focus-within,
+  .workerJoin__field:focus-within {
+    box-shadow: inset 0 0 0 1.5px var(--key);
+    background: #27252e;
+  }
+  .flow-action,
+  .offer taro-button-core:not([disabled]),
+  .wdButton:not([disabled]),
+  .dbButton,
+  .roster-pick,
+  .ordersWorker__detailBtn,
+  .workerJoinProgress__primaryBtn,
+  .workerJoin__submitBtn--active,
+  .orderDetail__payBtn,
+  .workerOrderDetail__primaryBtn:not(.workerOrderDetail__primaryBtn--muted) {
+    background: var(--key);
+    color: var(--key-ink);
+    border-radius: 24px;
+    box-shadow: inset 0 1px #ffffff40;
+    font-weight: 600;
+  }
+  .flow-action,
+  .offer taro-button-core,
+  .wdButton {
+    min-height: 46px;
+    box-sizing: border-box;
+    font-size: 16px;
+    line-height: 1.5;
+    padding: 11px 16px;
+  }
+  .ordersWorker__detailBtnText,
+  .workerJoinProgress__primaryBtnText,
+  .workerJoin__submitBtn--active .workerJoin__submitBtnText,
+  .orderDetail__payBtnText,
+  .workerOrderDetail__primaryBtn:not(.workerOrderDetail__primaryBtn--muted)
+    .workerOrderDetail__primaryBtnText {
+    color: var(--key-ink);
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  .offer__tag {
+    letter-spacing: 0;
+    color: var(--secondary);
+    font-size: 13px;
+  }
+  .offer__error,
+  .dbWarn {
+    background: #ffb46714;
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .offer__qr {
+    background: white;
+    border-radius: 12px;
+    box-sizing: border-box;
+    padding: 8px;
+    aspect-ratio: 1;
+    height: auto;
+  }
+  .offer taro-button-core[disabled] {
+    color: #aaaab5;
+    background: #38383e;
+  }
+  .roster-avatar {
+    flex: none;
+    background: #37304c;
+    color: #d7cbff;
+    font-weight: 600;
+  }
+  .roster-head {
+    gap: 12px;
+  }
+  .roster-product,
+  .wdRow,
+  .dbCash {
+    border-color: var(--separator);
+  }
+  .roster-album taro-image-core,
+  .workerHub taro-image-core {
+    border-radius: 12px;
+  }
+  .workerHub {
+    height: auto;
+  }
+  .workerHub > .flow-links:first-child {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    background: var(--surface);
+    border-radius: 18px;
+    gap: 4px;
+    padding: 5px;
+    text-align: center;
+  }
+  .workerHub > .flow-links:first-child > * {
+    padding: 9px 2px;
+    border-radius: 13px;
+    font-size: 13px;
+  }
+  .workerHub > .flow-links:first-child > .flow-active {
+    border: 0;
+    background: #38383f;
+    color: white;
+  }
+  /* 服务进度与金额。保持处理中、退款和失败状态的原有语义色。 */
+  .ordersWorker__tab {
+    border-radius: 22px;
+    background: #ffffff10;
+  }
+  .ordersWorker__tab--active {
+    background: #ebe6ff;
+    border-color: transparent;
+  }
+  .ordersWorker__tabText--active {
+    color: #241a3a;
+    font-weight: 600;
+  }
+  .ordersWorker__card--completed {
+    background: #17171b;
+  }
+  .ordersWorker__amountBox,
+  .workerJoinProgress__hintBox {
+    border-radius: 14px;
+  }
+  .orderDetail__kvRow,
+  .workerOrderDetail__kvRow,
+  .workerIncomeDetail__kvRow {
+    gap: 12px;
+    align-items: baseline;
+  }
+  .orderDetail__kvKey,
+  .workerOrderDetail__kvKey,
+  .workerIncomeDetail__kvKey {
+    color: var(--secondary);
+    flex-shrink: 0;
+  }
+  .orderDetail__kvValueWrap,
+  .orderDetail__kvValue,
+  .workerOrderDetail__kvValue,
+  .workerIncomeDetail__kvValue,
+  .incomeWorker__recordMain,
+  .workerIncomeHistory__recordMain {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .orderDetail__refundBanner {
+    border-radius: 14px;
+  }
+  .orderDetail__progressLine,
+  .workerOrderDetail__line,
+  .wdTrack {
+    border-radius: 8px;
+    background-color: #ffffff19;
+  }
+  .orderDetail__progressDot--done,
+  .workerOrderDetail__stepDot--active,
+  .workerJoinProgress__stepIcon--active {
+    box-shadow: 0 0 0 4px #baa7ff1a;
+  }
+  :is(
+    .orderDetail__totalValue,
+    .orderDetail__serviceAmount,
+    .offer__amount,
+    .workerOrderDetail__incomeValue,
+    .ordersWorker__amount,
+    .dbNum,
+    .dbBig,
+    .incomeWorker__heroIncome,
+    .wdMoney,
+    .workerIncomeDetail__heroAmount,
+    .workerIncomeHistory__heroAmount,
+    .workerIncomeHistory__recordAmount,
+    .incomeWorker__recordAmount
+  ) {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+  .dbMoney,
+  .wdHero,
+  .incomeWorker__heroCard,
+  .workerIncomeHistory__hero,
+  .workerJoinProgress__heroCard,
+  .workerOrderDetail__hero {
+    border-radius: 23px;
+    background:
+      radial-gradient(ellipse at 95% 0, #55428966, transparent 74%),
+      linear-gradient(135deg, #292737, #1c1b24);
+    box-shadow: var(--edge);
+  }
+  .dbBig,
+  .incomeWorker__heroIncome,
+  .wdMoney,
+  .workerIncomeHistory__heroAmount,
+  .workerIncomeDetail__heroAmount {
+    font-size: clamp(28px, 8.6vw, 38px);
+    line-height: 1.2;
+    letter-spacing: -0.035em;
+  }
+  .dbModes,
+  .dbCounts {
+    background: #202025;
+    border-radius: 16px;
+  }
+  .dbModes taro-text-core,
+  .dbCounts > taro-view-core {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 0;
+    border-radius: 12px;
+  }
+  .dbModes .picked,
+  .dbCounts .picked {
+    background: #3a3942;
+    color: #fff;
+    box-shadow: 0 1px 4px #0003;
+  }
+  .dbTools taro-text-core {
+    width: 25%;
+    text-align: center;
+    color: var(--key);
+    padding: 10px 0;
+    font-size: 13px;
+  }
+  .wdTrack > taro-view-core {
+    height: 100%;
+    background: #57d6aa;
+    border-radius: inherit;
+  }
+  .workerIncomeHistory__monthBtn,
+  .workerIncomeHistory__filter {
+    background: #ffffff0e;
+    border-radius: 14px;
+  }
+  .workerJoin__label,
+  .workerJoinProgress__timelineLabel {
+    color: var(--secondary);
+    font-size: 13px;
+    letter-spacing: 0;
+  }
+  .workerJoin__input,
+  .workerJoin__selectText,
+  .workerJoin__submitBtnText {
+    font-size: 16px;
+  }
+  .workerJoin__idCardBox {
+    background: #25252c;
+    border-radius: 16px;
+    border-color: #777283;
+  }
+  .workerJoinProgress__timelineCard {
+    padding: 18px;
+  }
+  .workerJoinProgress__stepSub,
+  .workerJoin__agreementHint,
+  .incomeWorker__recordSub,
+  .workerIncomeHistory__recordSub {
+    color: var(--secondary);
+    line-height: 1.55;
+  }
+  .agreementPage {
+    padding: 20px;
+  }
+  .agreementPage__subtitle {
+    font-size: 17px;
+    letter-spacing: -0.01em;
+    margin: 24px 0 8px;
+    color: #f6f5fa;
+  }
+  .agreementPage__paragraph {
+    font-size: 15px;
+    line-height: 1.75;
+    color: #c5c5ce;
+  }
+  .blankPage__card,
+  .orderDetail__emptyHint,
+  .workerOrderDetail__hint,
+  .workerIncomeDetail__hint {
+    padding: 24px 18px;
+    text-align: center;
+    line-height: 1.6;
+  }
+  .flow-page > .flow-copy:only-child,
+  .ordersWorker__empty,
+  .dbEmpty,
+  .categoryPage__empty,
+  .userHome__emptyState {
+    padding: 36px 16px;
+    text-align: center;
+    color: var(--secondary);
+  }
+  .flow-skeleton,
+  .listSkeleton__row {
+    border-radius: 18px;
+  }
+  :is(
+    .webBack,
+    .flow-action,
+    .roster-pick,
+    .dbButton,
+    .dbModes > *,
+    .dbCounts > *,
+    .dbTools > *,
+    .workerHub > .flow-links:first-child > *,
+    .wdButton,
+    .offer taro-button-core,
+    .ordersWorker__tab,
+    .ordersWorker__detailBtn,
+    .incomeWorker__record,
+    .workerIncomeHistory__record,
+    .workerIncomeHistory__monthBtn,
+    .workerIncomeDetail__actionBtn,
+    .workerJoin__submitBtn--active,
+    .workerJoinProgress__primaryBtn,
+    .orderDetail__primaryBtn,
+    .orderDetail__payBtn,
+    .workerOrderDetail__primaryBtn,
+    .workerOrderDetail__secondaryBtn,
+    .goodsDetail__smallBtn,
+    .mePage__stateItem,
+    .ordersPage__tab,
+    .ordersPage__actionBtn
+  ) {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      opacity 0.16s,
+      scale 0.32s var(--press),
+      background-color 0.18s;
+    &:active:not(
+        [disabled],
+        .workerOrderDetail__primaryBtn--muted,
+        .workerIncomeHistory__monthBtn--disabled
+      ) {
+      opacity: 0.76;
+      scale: 0.97;
+      transition-duration: 70ms;
+    }
+  }
+  :focus-visible {
+    outline: 2px solid var(--key);
+    outline-offset: 2px;
+  }
+  :is(input, textarea):focus-visible {
+    outline: none;
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    :is(
+      .webPageTitle,
+      .ordersWorker__topBar,
+      .incomeWorker__topBar,
+      .workerJoin__topBar,
+      .workerJoinProgress__topBar,
+      .goodsDetail__footer,
+      .orderDetail__footerDock,
+      .workerOrderDetail__footer
+    ) {
+      background: #151519;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :active {
+      scale: none !important;
+    }
+  }
+  @media (max-width: 350px) {
+    .flow-card,
+    .offer__box,
+    .workerJoinProgress__timelineCard {
+      padding: 13px;
+    }
+    .flow-links {
+      gap: 8px;
+    }
+    .workerHub > .flow-links:first-child {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .dbTools taro-text-core {
+      width: 50%;
+    }
+  }
+}
+
+body .taro_router .categoryPage__card .catalogFallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 12px;
+  background:
+    linear-gradient(
+      115deg,
+      transparent 48%,
+      #ffffff09 48% 56%,
+      transparent 56% 60%,
+      #ffffff06 60% 67%,
+      transparent 67%
+    ),
+    linear-gradient(125deg, #372d57, #202233);
+  color: #eeeaff;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 650;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+body .taro_router .deskPad .dbTools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-items: stretch;
+  taro-text-core {
+    width: auto;
+  }
+  @media (max-width: 350px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

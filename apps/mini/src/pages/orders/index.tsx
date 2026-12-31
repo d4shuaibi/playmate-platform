@@ -168,6 +168,21 @@ function OrderTabs({
   const drag = useRef({ x: 0, left: 0, moved: false });
   const target = useRef<OrderStatusKey | undefined>(activeTab);
   const measureTabs = useCallback(() => {
+    // H5 使用浏览器原生滚动。仅在带状态进入时定位，刷新订单数量不打断用户拖动。
+    if (process.env.TARO_ENV === "h5") {
+      if (!target.current) return;
+      Taro.nextTick(() => {
+        if (!target.current) return;
+        const tab = document.getElementById("order-tab-" + target.current);
+        const bar = tab?.closest<HTMLElement>(".ordersPage__tabs");
+        if (!tab || !bar || !bar.clientWidth) return;
+        const item = tab.getBoundingClientRect();
+        bar.scrollLeft +=
+          item.left - bar.getBoundingClientRect().left - (bar.clientWidth - item.width) / 2;
+        target.current = undefined;
+      });
+      return;
+    }
     Taro.nextTick(() => {
       const query = Taro.createSelectorQuery();
       query.select(".ordersPage__tabs").boundingClientRect();
@@ -205,9 +220,11 @@ function OrderTabs({
     <View
       className="ordersPage__tabs"
       onTouchStart={(e) => {
+        if (process.env.TARO_ENV === "h5") return;
         drag.current = { x: (e as ITouchEvent).touches[0].clientX, left: offset, moved: false };
       }}
       onTouchMove={(e) => {
+        if (process.env.TARO_ENV === "h5") return;
         const delta = drag.current.x - (e as ITouchEvent).touches[0].clientX;
         if (Math.abs(delta) > 5) drag.current.moved = true;
         if (drag.current.moved)

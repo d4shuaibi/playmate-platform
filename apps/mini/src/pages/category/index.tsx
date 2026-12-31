@@ -278,13 +278,19 @@ const CategoryPage = () => {
           <View className="categoryPage__grid">
             {visibleServices.slice(0, batch.size).map((service) => (
               <View key={service.id} className="categoryPage__card">
-                <Image
-                  className="flow-cover"
-                  mode="aspectFill"
-                  src={service.image}
-                  lazyLoad
-                  onClick={() => handleBuy(service)}
-                />
+                {process.env.TARO_ENV === "h5" && !service.image ? (
+                  <View className="flow-cover catalogFallback" onClick={() => handleBuy(service)}>
+                    <Text>{service.gameName || service.title}</Text>
+                  </View>
+                ) : (
+                  <Image
+                    className="flow-cover"
+                    mode="aspectFill"
+                    src={service.image}
+                    lazyLoad
+                    onClick={() => handleBuy(service)}
+                  />
+                )}
                 <View className="categoryPage__cardTop">
                   <Text className="flow-old">{service.old}</Text>
                   <Text className="categoryPage__sold">{service.soldText}</Text>

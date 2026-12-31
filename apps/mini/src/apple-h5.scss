@@ -405,3 +405,87 @@ body .taro_router {
     transform: translateY(24px);
   }
 }
+
+body .taro_router :is(.userHome__tabsScroll, .ordersPage__tabs, .ordersWorker__tabs) {
+  touch-action: auto;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grab;
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+/* 登录提示覆盖当前页面，避免底栏把面板托在半空。 */
+body .taro_router .loginPrompt {
+  align-items: center;
+  padding: 20px;
+  box-sizing: border-box;
+  .loginModal__panel {
+    max-width: 334px;
+    max-height: calc(100% - 24px);
+    overflow: auto;
+    margin: 0;
+    border-radius: 28px;
+    padding: 26px 22px 20px;
+    background: linear-gradient(155deg, #2a2b31, #1c1c21);
+    text-align: center;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: ld-focus 0.28s var(--press);
+    }
+  }
+  .loginModal__content {
+    margin: 0;
+  }
+  .loginPrompt__icon {
+    width: 52px;
+    height: 52px;
+    margin: 0 auto 16px;
+    border-radius: 16px;
+    background:
+      url("./assets/font/login-chat.svg") center / 37px no-repeat,
+      linear-gradient(#38d77a, #0baa58);
+    box-shadow:
+      inset 0 1px 1px #ffffff52,
+      0 5px 18px #051c1426;
+  }
+  .loginPrompt__title {
+    display: block;
+    font-size: 20px;
+    font-weight: 650;
+    color: #fafafa;
+    line-height: 1.35;
+  }
+  .loginModal__intro {
+    margin: 9px auto 0;
+    line-height: 1.6;
+    font-size: 14px;
+    color: #c7c7cf;
+    text-wrap: pretty;
+  }
+  .loginModal__link {
+    display: block;
+    margin: 12px auto 0;
+    color: #c9baff;
+    text-decoration: none;
+  }
+  .loginModal__btn {
+    display: block;
+    width: 100%;
+    height: 46px;
+    line-height: 46px;
+    margin: 20px 0 0;
+    border-radius: 16px;
+    font-size: 16px;
+  }
+  .loginModal__btn--ghost {
+    border: 0;
+    margin-top: 5px;
+    color: #c7c7cf;
+  }
+  .loginModal__btn::after {
+    border: 0;
+  }
+}

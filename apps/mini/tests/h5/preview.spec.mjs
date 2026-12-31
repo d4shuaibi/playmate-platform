@@ -25,6 +25,11 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
+    // 缺少商品编号时，详情接口不能返回列表对象，否则金额等字段会缺失。
+    if (path === "/api/mini/products/")
+      return route.fulfill({ status: 404, json: { message: "商品不存在" } });
+    if (path.startsWith("/api/mini/orders/game-account/"))
+      return route.fulfill({ json: { code: 0, data: null } });
     const data = {
       "/api/mini/products": { items: [product], total: 1 },
       "/api/mini/product-categories": {
@@ -34,6 +39,10 @@ test.beforeEach(async ({ page }) => {
       "/api/mini/products/p1": product,
       "/api/mini/public/product": { reviews: [], workers: [], good: 0, total: 0, free: 0 },
       "/api/mini/me": me,
+      // 直达页面时，登录提示和页面请求可能同时加载。空结果也要保留各接口的字段。
+      "/api/mini/club/wallet": { coupons: [] },
+      "/api/mini/club/inbox": { events: [], unread: 0 },
+      "/api/mini/club/worker-hub": { lines: [], stats: { policy: {} }, reviews: [], cases: [] },
       "/api/mini/club/home": { active: [], frequent: [] },
       "/api/mini/worker-join/progress": { status: "approved" },
       "/api/worker/access": { allowed: true },
@@ -182,6 +191,14 @@ test("隔离上传仅使用像素图，检查证件授权和私有回执", async
 const routes = [
   ...readFileSync("src/app.config.ts", "utf8").matchAll(/^    "(pages\/[a-z-]+\/index)"/gm)
 ].map((m) => m[1]);
+test("游客打开缺少商品编号的确认订单页仍可返回首页", async ({ page }) => {
+  await accepted(page);
+  await page.goto("/#/pages/checkout/index");
+  await expect(page.locator(".webGuest")).toBeVisible();
+  await page.getByText("知道了", { exact: true }).click();
+  await expect(page.locator(".userHome__serviceCard").first()).toBeVisible();
+});
+
 test("所有路由直达，游客访问受限页面显示说明", async ({ page }) => {
   test.setTimeout(60000);
   expect(routes).toHaveLength(26);
@@ -189,7 +206,7 @@ test("所有路由直达，游客访问受限页面显示说明", async ({ page 
   for (const path of routes) {
     await test.step(path, async () => {
       await page.goto("about:blank");
-      await page.goto("/#/" + path + (path.includes("goods-detail") ? "?id=p1" : ""));
+      await page.goto("/#/" + path + (/goods-detail|checkout/.test(path) ? "?id=p1" : ""));
       await expect(page.locator(".taro_page_show"), path).toBeVisible();
       const guest =
         !/^pages\/(home-user|category|goods-detail|customer-service|orders|me|agreement|workers|guide|announcements)\//.test(
@@ -340,4 +357,45 @@ test("客服悬浮球拖动不误触，缩放后仍可点击", async ({ page }) 
   await expect.poll(async () => (await fab.boundingBox()).x).toBeCloseTo(154, -1);
   await fab.tap();
   await expect(page.locator(".lc-chat")).toBeVisible();
+});
+
+test("首页分类可拖动，拖完不误选，再点击可选中", async ({ page }) => {
+  await accepted(page);
+  const items = Array.from({ length: 12 }, (_, i) => ({
+    id: "c" + i, name: "端游 · 搜撤协作" + i, gamePlatform: "pc", gameName: "三角洲行动"
+  }));
+  await page.route("**/api/mini/product-categories*", route =>
+    route.fulfill({ json: { code: 0, data: { items, total: items.length } } })
+  );
+  await page.goto("/");
+  const bar = page.locator(".userHome__tabsScroll");
+  await expect(bar.locator(".userHome__tab")).toHaveCount(13);
+  const box = await bar.boundingBox();
+  const y = box.y + box.height / 2;
+  await page.mouse.move(300, y);
+  await page.mouse.down();
+  await page.mouse.move(80, y, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => bar.evaluate(node => node.scrollLeft)).toBeGreaterThan(180);
+  await expect(bar.locator(".userHome__tab--active")).toHaveText("全部类型");
+  const next = bar.locator(".userHome__tab").nth(3);
+  await next.click();
+  await expect(next).toHaveClass(/userHome__tab--active/);
+});
+
+test("订单状态横向拖动不误切，松开后可筛选", async ({ page }) => {
+  await accepted(page, true);
+  await page.goto("/#/pages/orders/index");
+  const bar = page.locator(".ordersPage__tabs");
+  await expect(bar).toBeVisible();
+  const box = await bar.boundingBox();
+  const y = box.y + box.height / 2;
+  await page.mouse.move(295, y);
+  await page.mouse.down();
+  await page.mouse.move(65, y, { steps: 10 });
+  await page.mouse.up();
+  await expect.poll(() => bar.evaluate(node => node.scrollLeft)).toBeGreaterThan(160);
+  await expect(bar.locator(".ordersPage__tab--active")).toContainText("全部");
+  await bar.locator("#order-tab-pendingTake").click();
+  await expect(bar.locator(".ordersPage__tab--active")).toContainText("待接单");
 });

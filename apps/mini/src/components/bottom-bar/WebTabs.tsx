@@ -10,6 +10,19 @@ import "./bottom-bar.scss";
 
 const currentPath = () => window.location.hash.split("?")[0].slice(2) || USER_TAB_PATHS[0];
 
+// 只给没有独立标题栏的 H5 内页补标题，保留已有的返回路径。
+const pageTitles: Record<string, string> = {
+  guide: "下单必看",
+  announcements: "平台公告",
+  checkout: "确认订单",
+  offer: "确认订单",
+  withdraw: "提现与押金",
+  "worker-hub": "打手中心",
+  "order-detail": "订单详情",
+  "worker-order-detail": "订单详情",
+  agreement: "协议说明"
+};
+
 const publicPages = new Set([
   "goods-detail",
   "workers",
@@ -64,8 +77,11 @@ export function WebTabs() {
     return null;
   const back = () => (Taro.getCurrentPages().length > 1 ? void Taro.navigateBack() : home());
   return (
-    <View className="webBack" aria-label="返回" onClick={back}>
-      ‹
-    </View>
+    <>
+      {pageTitles[page] && <View className="webPageTitle">{pageTitles[page]}</View>}
+      <View className="webBack" aria-label="返回" onClick={back}>
+        ‹
+      </View>
+    </>
   );
 }

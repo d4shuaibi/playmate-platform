@@ -102,17 +102,20 @@ export const LoginModal = (props: LoginModalProps) => {
   };
 
   if (process.env.TARO_ENV === "h5") {
+    const wechat = inWechat();
     return (
-      <View className="loginModal">
+      <View className="loginModal loginPrompt">
         <View className="loginModal__mask" onClick={onClose} />
         <View className="loginModal__panel">
           <View className="loginModal__content">
+            <View className="loginPrompt__icon" aria-hidden="true" />
+            <Text className="loginPrompt__title">{wechat ? "微信登录" : "请在微信中登录"}</Text>
             <Text className="loginModal__intro">
-              {inWechat()
+              {wechat
                 ? "同意用户协议与隐私说明并确认已满18岁后，使用微信登录。首次登录将创建独立服务号账号。"
-                : "请从微信内打开此页面登录，可继续浏览服务。"}
+                : "在微信中打开此页面即可登录。暂时不登录，也可以继续浏览服务。"}
             </Text>
-            {inWechat() && (
+            {wechat && (
               <>
                 <Text className="loginModal__link" onClick={handleOpenAgreement}>
                   查看协议与隐私说明
@@ -125,8 +128,15 @@ export const LoginModal = (props: LoginModalProps) => {
                 </Button>
               </>
             )}
-            <Button className="loginModal__btn loginModal__btn--ghost" onClick={onClose}>
-              知道了
+            <Button
+              className={
+                wechat
+                  ? "loginModal__btn loginModal__btn--ghost"
+                  : "loginModal__btn loginModal__btn--primary"
+              }
+              onClick={onClose}
+            >
+              {wechat ? "暂不登录" : "知道了"}
             </Button>
           </View>
         </View>

@@ -1,3 +1,4 @@
+import { useTabDrag } from "./hooks/useTabDrag";
 import { finishLogin } from "./services/official";
 import { watchWorkerAccess } from "./services/worker-access";
 import { PropsWithChildren, useRef, useEffect } from "react";
@@ -10,6 +11,7 @@ import { WebTabs } from "./components/bottom-bar/WebTabs";
 import "./app.scss";
 
 const App = ({ children }: PropsWithChildren) => {
+  useTabDrag();
   const stop = useRef<(() => void) | null>(null);
   useDidShow(() => {
     stop.current?.();
